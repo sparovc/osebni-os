@@ -1,6 +1,10 @@
-/** Parses the command line, e.g. "jutri 10:00 kolokvij PIS", "pet 18:00 trening", "20.12. rojstni dan", "z: ideja". */
+/**
+ * Parses the command line, e.g. "jutri 10:00 kolokvij PIS", "pet 18:00-19:30 trening", "20.12. rojstni dan", "z: ideja".
+ * With a time it becomes an event (end defaults to one hour later), otherwise a task.
+ */
 export type Parsed =
-  | { kind: "task"; title: string; date: string | null; time: string | null }
+  | { kind: "event"; title: string; date: string; start: string; end: string }
+  | { kind: "task"; title: string; date: string | null; time: null }
   | { kind: "note"; text: string }
   | { kind: "empty" };
 
@@ -52,12 +56,24 @@ export function parseCommand(input: string, now = new Date()): Parsed {
       if (cand.getMonth() === m - 1) date = ymd(cand);
     }
   }
-  const tm = take(/(^|\s)(?:ob\s)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
-  if (tm) {
-    time = `${tm[2].padStart(2, "0")}:${tm[3]}`;
-    if (!date) date = ymd(day);
+  let end: string | null = null;
+  const range = take(/(^|\s)(?:od\s)?([01]?\d|2[0-3])[:.]([0-5]\d)\s?(?:-|–|do)\s?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
+  if (range) {
+    time = `${range[2].padStart(2, "0")}:${range[3]}`;
+    end = `${range[4].padStart(2, "0")}:${range[5]}`;
+  } else {
+    const tm = take(/(^|\s)(?:ob\s)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
+    if (tm) time = `${tm[2].padStart(2, "0")}:${tm[3]}`;
   }
   const title = s.trim();
   if (!title) return { kind: "empty" };
-  return { kind: "task", title: title[0].toUpperCase() + title.slice(1), date, time };
+  const nice = title[0].toUpperCase() + title.slice(1);
+  if (time) {
+    if (!end || end <= time) {
+      const [h, m] = time.split(":").map(Number);
+      end = h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+    return { kind: "event", title: nice, date: date ?? ymd(day), start: time, end };
+  }
+  return { kind: "task", title: nice, date, time: null };
 }
