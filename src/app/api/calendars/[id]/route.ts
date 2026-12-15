@@ -1,0 +1,13 @@
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { bad, UUID_RE } from "@/lib/http";
+
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const u = await requireUser();
+  if (u instanceof Response) return u;
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return bad("Neveljaven koledar.");
+  const sql = await db();
+  const r = await sql`delete from calendars where id = ${id} and user_id = ${u.id}`;
+  return r.count ? Response.json({ ok: true }) : bad("Koledarja ni.", 404);
+}

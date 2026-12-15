@@ -1,0 +1,83 @@
+import postgres from "postgres";
+
+declare global {
+  var __oosSql: ReturnType<typeof postgres> | undefined;
+  var __oosMigrated: Promise<void> | undefined;
+}
+
+function client() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url) throw new Error("DATABASE_URL ni nastavljen");
+  if (!globalThis.__oosSql) {
+    const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+    globalThis.__oosSql = postgres(url, { ssl: local ? false : "require", max: 5, idle_timeout: 20, onnotice: () => {} });
+  }
+  return globalThis.__oosSql;
+}
+
+const SCHEMA = `
+create extension if not exists pgcrypto;
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null unique,
+  name text not null default '',
+  password_hash text not null,
+  place text not null default 'Ljubljana',
+  lat double precision not null default 46.0569,
+  lon double precision not null default 14.5058,
+  created_at timestamptz not null default now()
+);
+create table if not exists sessions (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create table if not exists calendars (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  url text not null,
+  color text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  title text not null,
+  day date not null,
+  start_time text,
+  end_time text,
+  place text,
+  created_at timestamptz not null default now()
+);
+create index if not exists events_user_day on events(user_id, day);
+create table if not exists tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  title text not null,
+  day date,
+  time text,
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists notes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+`;
+
+/** Returns the SQL client, creating the tables on first use. */
+export async function db() {
+  const sql = client();
+  if (!globalThis.__oosMigrated) {
+    const p = sql.unsafe(SCHEMA).then(() => undefined);
+    globalThis.__oosMigrated = p;
+    p.catch(() => {
+      globalThis.__oosMigrated = undefined;
+    });
+  }
+  await globalThis.__oosMigrated;
+  return sql;
+}

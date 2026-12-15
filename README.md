@@ -1,49 +1,60 @@
 # Osebni OS
 
-Osebna nadzorna plošča: uvoz koledarjev (Google, Apple, šolski .ics), pregled »Danes«, vreme, naloge, zapiski in ukazna vrstica. Next.js na Vercelu, deluje kot aplikacija na domačem zaslonu telefona (PWA).
+Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže svoje koledarje (Google, Apple, šolski .ics) in vnaša svoje dogodke, naloge in zapiske. Pregled »Danes« z vremenom in briefingom. Next.js na Vercelu, baza Postgres, deluje kot aplikacija na domačem zaslonu telefona (PWA).
+
+## Kaj zna
+
+- **Računi:** registracija z uporabniškim imenom in geslom, prijava na več napravah, odjava, sprememba gesla, izbris računa z vsemi podatki. Vsak vidi samo svoje podatke.
+- **Koledarji:** v Nastavitvah poveži poljubno število koledarjev (do 10) prek povezave .ics ali webcal://. Povezava se preveri ob dodajanju, dogodki se osvežujejo na 10 minut. Povezava je shranjena samo na strežniku, brskalnik vidi le ime strežnika.
+- **Lastni dogodki:** prek ukazne vrstice ali gumba »+ Dogodek«; klik na lasten dogodek ga odpre za urejanje ali brisanje.
+- **Naloge in zapiski** v bazi, na vseh napravah. Naloge in zapiski iz prve različice (shranjeni v brskalniku) se ob prvi prijavi samodejno prenesejo v račun.
+- **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
 
 ## Ukazna vrstica
 
 | Vpišeš | Zgodi se |
 | --- | --- |
-| `jutri 10:00 kolokvij PIS` | naloga jutri ob 10:00 |
-| `pet 18:00 trening` | naloga v petek ob 18:00 (pon, tor, sre, čet, pet, sob, ned) |
+| `jutri 10:00 kolokvij PIS` | dogodek jutri 10:00–11:00 |
+| `pet 18:00-19:30 trening` | dogodek v petek 18:00–19:30 (pon, tor, sre, čet, pet, sob, ned) |
+| `danes ob 15.30 frizer` | dogodek danes ob 15:30 |
 | `20.12. rojstni dan` | naloga na datum |
-| `danes ob 15.30 frizer` | naloga danes ob 15:30 |
 | `kupi mleko` | naloga brez datuma |
 | `z: ideja za darilo` | zapisek |
 
-Naloge in zapiski so v tej različici shranjeni v brskalniku (vsaka naprava ima svoje). Skupna baza pride v naslednjem koraku.
+## Objava na Vercelu
 
-## Nastavitve (spremenljivke okolja na Vercelu)
+1. **Baza:** v projektu na Vercelu odpri **Storage → Create Database → Neon (Postgres)**, brezplačni paket, regija Frankfurt. Vercel sam doda spremenljivko `DATABASE_URL`. Tabele se ustvarijo same ob prvem zagonu.
+2. **Spremenljivke** (Settings → Environment Variables):
 
-| Spremenljivka | Primer | Opis |
-| --- | --- | --- |
-| `APP_PASSWORD` | dolgo geslo | Obvezno na Vercelu: brez njega je stran s tvojim koledarjem javna. |
-| `CAL_GOOGLE` | `https://calendar.google.com/calendar/ical/.../basic.ics` | Tajni iCal naslov Google Koledarja |
-| `CAL_APPLE` | `webcal://p123-caldav.icloud.com/published/2/...` | Javna povezava Apple koledarja (`webcal://` je v redu) |
-| `CAL_FOV` | povezava `.ics` s strani šole | Šolski urnik |
-| `WEATHER_PLACE`, `WEATHER_LAT`, `WEATHER_LON` | `Kranj`, `46.239`, `14.355` | Kraj za vreme (privzeto Ljubljana) |
+   | Spremenljivka | Opis |
+   | --- | --- |
+   | `DATABASE_URL` | Doda jo Vercel pri koraku 1. |
+   | `SIGNUP_CODE` | Priporočeno. Koda, ki jo mora vpisati, kdor si ustvari račun. Brez nje si lahko račun ustvari kdorkoli s povezavo. Kodo daš prijateljem, ki jim dovoliš dostop. |
 
-Vsaka spremenljivka, ki se začne s `CAL_`, je en koledar; ime za `CAL_` se pokaže kot oznaka. Koledarji se osvežujejo na 10 minut.
+   Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Nastavitvah. Lahko jih izbrišeš.
+3. **Redeploy**, nato odpri stran, ustvari račun in poveži koledarje.
+4. Na iPhonu odpri stran v Safariju → Deli → **Dodaj na začetni zaslon**.
 
 ### Kje dobiš povezave koledarjev
 
-- **Google:** calendar.google.com → nastavitve (zobnik) → levo izberi koledar → »Integriraj koledar« → **Tajni naslov v formatu iCal**. Naslov je kot geslo: nikomur ga ne pošiljaj in ga ne objavi v kodi.
-- **Apple (iCloud):** v aplikaciji Koledar na iPhonu tapni »Koledarji« → (i) ob koledarju → vklopi **Javni koledar** → »Deli povezavo«. Na Macu: desni klik na koledar → Skupna raba → Javni koledar. Kdor ima povezavo, lahko vidi koledar, zato jo hrani skrivaj.
-- **Šola:** povezava `.ics` s spletne strani, kot jo že dobiš.
+- **Google:** calendar.google.com → nastavitve (zobnik) → levo izberi koledar → »Integriraj koledar« → **Tajni naslov v formatu iCal**. Naslov je kot geslo: nikomur ga ne pošiljaj.
+- **Apple (iCloud):** na iPhonu Koledar → Koledarji → (i) ob koledarju → vklopi **Javni koledar** → »Deli povezavo«. Na Macu: desni klik na koledar → Skupna raba → Javni koledar.
+- **Šola:** povezava `.ics` s spletne strani urnika.
 
-## Objava na Vercelu
+## Varnost
 
-1. vercel.com → prijava z GitHubom → **Add New → Project** → izberi repozitorij `osebni-os` → Import.
-2. Pred »Deploy« odpri **Environment Variables** in dodaj spremenljivke iz tabele zgoraj (vsaj `APP_PASSWORD` in koledarje).
-3. Deploy. Ob spremembi spremenljivk na Vercelu naredi **Redeploy**.
-4. Na iPhonu odpri stran v Safariju → Deli → **Dodaj na začetni zaslon**.
+- Gesla so shranjena kot scrypt zgoščene vrednosti, seje kot naključni žetoni (v bazi le njihova SHA-256 vrednost), piškotek je HttpOnly.
+- Po 5 napačnih prijavah za isto ime je prijava za minuto zaklenjena.
+- Strežnik bere samo javne `https://` koledarje: notranji in zasebni naslovi so zavrnjeni, največ 3 preusmeritve, 10 s in 5 MB.
+- Vsaka poizvedba v bazo je omejena na prijavljenega uporabnika.
 
 ## Lokalni razvoj
 
 ```bash
 npm install
-CAL_FOV="https://..." npm run dev   # brez APP_PASSWORD ni prijave
-npm test                            # testi ukazne vrstice in uvoza koledarja
+# lokalni Postgres, npr. postgres://user:pass@localhost:5432/oos
+DATABASE_URL="postgres://..." npm run dev
+npm test   # ukazna vrstica, uvoz .ics, časovni pasovi, zaščita povezav
 ```
+
+Za preizkus s koledarjem na lastnem računalniku nastavi `ALLOW_PRIVATE_CALENDARS=1` (deluje samo v razvoju, nikoli v produkciji).
