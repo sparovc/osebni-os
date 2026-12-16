@@ -141,6 +141,7 @@ create table if not exists traffic_prefs (
   routes text[] not null default '{}',
   cameras text[] not null default '{}'
 );
+alter table traffic_prefs add column if not exists trips jsonb not null default '[]'::jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

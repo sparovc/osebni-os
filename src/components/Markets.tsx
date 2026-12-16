@@ -3,11 +3,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Heatmap from "./Heatmap";
 
-type Quote = { symbol: string; name: string; currency: string; price: number; prev: number; change: number; points: [number, number][]; type: string; at: number };
+type Quote = {
+  symbol: string;
+  name: string;
+  currency: string;
+  price: number;
+  prev: number;
+  change: number;
+  points: [number, number][];
+  type: string;
+  at: number;
+};
 type Item = { symbol: string; name: string; quote: Quote | null };
 type Range = "1d" | "5d" | "1mo" | "1y";
 type Found = { symbol: string; name: string; exchange: string; type: string };
-type Why = { text: string | null; ai: boolean; headlines: { title: string; publisher: string; link: string; at: number }[] };
+type Why = {
+  text: string | null;
+  ai: boolean;
+  headlines: { title: string; publisher: string; link: string; at: number }[];
+};
 
 const RANGES: { id: Range; label: string }[] = [
   { id: "1d", label: "1D" },
@@ -27,31 +41,61 @@ const QUICK: [string, string][] = [
 ];
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
-  const r = await fetch(url, { method, headers: data ? { "Content-Type": "application/json" } : undefined, body: data ? JSON.stringify(data) : undefined });
+  const r = await fetch(url, {
+    method,
+    headers: data ? { "Content-Type": "application/json" } : undefined,
+    body: data ? JSON.stringify(data) : undefined,
+  });
   if (r.status === 401) location.href = "/login";
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j as T;
 }
 
-const decimals = (v: number) => (Math.abs(v) < 10 ? 4 : Math.abs(v) < 1000 ? 2 : 0);
-const fmt = (v: number) => v.toLocaleString("en-GB", { minimumFractionDigits: decimals(v), maximumFractionDigits: decimals(v) });
-const pct = (c: number) => `${c >= 0 ? "▲" : "▼"} ${Math.abs(c * 100).toFixed(2)} %`;
-const tone = (c: number) => (Math.abs(c) < 0.0005 ? "flat" : c > 0 ? "up" : "down");
-const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const yearFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const decimals = (v: number) =>
+  Math.abs(v) < 10 ? 4 : Math.abs(v) < 1000 ? 2 : 0;
+const fmt = (v: number) =>
+  v.toLocaleString("en-GB", {
+    minimumFractionDigits: decimals(v),
+    maximumFractionDigits: decimals(v),
+  });
+const pct = (c: number) =>
+  `${c >= 0 ? "▲" : "▼"} ${Math.abs(c * 100).toFixed(2)} %`;
+const tone = (c: number) =>
+  Math.abs(c) < 0.0005 ? "flat" : c > 0 ? "up" : "down";
+const timeFmt = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const dateFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+const yearFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
 function Spark({ q }: { q: Quote }) {
   const pts = q.points;
-  if (pts.length < 2) return <svg className="spark" viewBox="0 0 100 32" aria-hidden />;
+  if (pts.length < 2)
+    return <svg className="spark" viewBox="0 0 100 32" aria-hidden />;
   const ys = pts.map((p) => p[1]).concat(q.prev);
-  const lo = Math.min(...ys), hi = Math.max(...ys);
+  const lo = Math.min(...ys),
+    hi = Math.max(...ys);
   const x = (i: number) => (i / (pts.length - 1)) * 100;
   const y = (v: number) => 30 - ((v - lo) / (hi - lo || 1)) * 28;
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  const d = pts
+    .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`)
+    .join("");
   return (
-    <svg className={`spark ${tone(q.change)}`} viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden>
+    <svg
+      className={`spark ${tone(q.change)}`}
+      viewBox="0 0 100 32"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
       <line x1="0" x2="100" y1={y(q.prev)} y2={y(q.prev)} className="base" />
       <path d={d} />
     </svg>
@@ -62,15 +106,36 @@ function Spark({ q }: { q: Quote }) {
 function BigChart({ q, range }: { q: Quote; range: Range }) {
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
-  const W = 640, H = 220, P = { l: 8, r: 56, t: 10, b: 22 };
+  const W = 640,
+    H = 220,
+    P = { l: 8, r: 56, t: 10, b: 22 };
   const pts = q.points;
   const ys = pts.map((p) => p[1]).concat(q.prev);
-  const lo = Math.min(...ys), hi = Math.max(...ys);
-  const x = (i: number) => P.l + (i / Math.max(1, pts.length - 1)) * (W - P.l - P.r);
-  const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
-  const area = pts.length ? `${d}L${x(pts.length - 1)},${H - P.b}L${x(0)},${H - P.b}Z` : "";
-  const when = (t: number) => (range === "1d" ? timeFmt : range === "1y" ? yearFmt : range === "5d" ? new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : dateFmt).format(new Date(t));
+  const lo = Math.min(...ys),
+    hi = Math.max(...ys);
+  const x = (i: number) =>
+    P.l + (i / Math.max(1, pts.length - 1)) * (W - P.l - P.r);
+  const y = (v: number) =>
+    P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
+  const d = pts
+    .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`)
+    .join("");
+  const area = pts.length
+    ? `${d}L${x(pts.length - 1)},${H - P.b}L${x(0)},${H - P.b}Z`
+    : "";
+  const when = (t: number) =>
+    (range === "1d"
+      ? timeFmt
+      : range === "1y"
+        ? yearFmt
+        : range === "5d"
+          ? new Intl.DateTimeFormat("en-GB", {
+              weekday: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : dateFmt
+    ).format(new Date(t));
   const ticks = [hi, (hi + lo) / 2, lo];
   const h = hover !== null ? pts[hover] : null;
 
@@ -80,33 +145,64 @@ function BigChart({ q, range }: { q: Quote; range: Range }) {
     const i = Math.round(((px - P.l) / (W - P.l - P.r)) * (pts.length - 1));
     setHover(Math.max(0, Math.min(pts.length - 1, i)));
   }
-  if (pts.length < 2) return <p className="muted">No chart data for this range.</p>;
+  if (pts.length < 2)
+    return <p className="muted">No chart data for this range.</p>;
   return (
     <div className="bigchart">
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className={tone(q.change)} onPointerMove={move} onPointerLeave={() => setHover(null)} role="img" aria-label={`${q.name} price chart`}>
+      <svg
+        ref={ref}
+        viewBox={`0 0 ${W} ${H}`}
+        className={tone(q.change)}
+        onPointerMove={move}
+        onPointerLeave={() => setHover(null)}
+        role="img"
+        aria-label={`${q.name} price chart`}
+      >
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} className="grid" />
-            <text x={W - P.r + 6} y={y(t) + 4} className="axis">{fmt(t)}</text>
+            <text x={W - P.r + 6} y={y(t) + 4} className="axis">
+              {fmt(t)}
+            </text>
           </g>
         ))}
-        <line x1={P.l} x2={W - P.r} y1={y(q.prev)} y2={y(q.prev)} className="base" />
+        <line
+          x1={P.l}
+          x2={W - P.r}
+          y1={y(q.prev)}
+          y2={y(q.prev)}
+          className="base"
+        />
         <path d={area} className="area" />
         <path d={d} className="line" />
-        <text x={P.l} y={H - 6} className="axis">{when(pts[0][0])}</text>
-        <text x={W - P.r} y={H - 6} className="axis" textAnchor="end">{when(pts[pts.length - 1][0])}</text>
+        <text x={P.l} y={H - 6} className="axis">
+          {when(pts[0][0])}
+        </text>
+        <text x={W - P.r} y={H - 6} className="axis" textAnchor="end">
+          {when(pts[pts.length - 1][0])}
+        </text>
         {h && hover !== null && (
           <g>
-            <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} className="cross" />
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={P.t}
+              y2={H - P.b}
+              className="cross"
+            />
             <circle cx={x(hover)} cy={y(h[1])} r="4.5" className="dot" />
           </g>
         )}
       </svg>
       {h && hover !== null && (
         <div className="tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <b>{fmt(h[1])} {q.currency}</b>
+          <b>
+            {fmt(h[1])} {q.currency}
+          </b>
           <span>{when(h[0])}</span>
-          <span className={tone(h[1] / q.prev - 1)}>{pct(h[1] / q.prev - 1)}</span>
+          <span className={tone(h[1] / q.prev - 1)}>
+            {pct(h[1] / q.prev - 1)}
+          </span>
         </div>
       )}
     </div>
@@ -137,17 +233,29 @@ export default function Markets() {
 
   useEffect(() => {
     load();
-    const t = setInterval(() => document.visibilityState === "visible" && load(), 120_000);
+    const t = setInterval(
+      () => document.visibilityState === "visible" && load(),
+      120_000,
+    );
     return () => clearInterval(t);
   }, [load]);
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
-    const t = setTimeout(() => api<Found[]>(`/api/markets/search?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), 300);
+    const t = setTimeout(
+      () =>
+        api<Found[]>(`/api/markets/search?q=${encodeURIComponent(q.trim())}`)
+          .then(setFound)
+          .catch(() => setFound([])),
+      300,
+    );
     return () => clearTimeout(t);
   }, [q]);
 
-  const live = useMemo(() => (items ?? []).filter((i) => i.quote) as (Item & { quote: Quote })[], [items]);
+  const live = useMemo(
+    () => (items ?? []).filter((i) => i.quote) as (Item & { quote: Quote })[],
+    [items],
+  );
   const selected = live.find((i) => i.symbol === sel) ?? live[0];
 
   async function add(symbol: string, name?: string) {
@@ -168,12 +276,17 @@ export default function Markets() {
   }
   async function remove(symbol: string) {
     setItems((l) => (l ? l.filter((i) => i.symbol !== symbol) : l));
-    await api(`/api/markets?symbol=${encodeURIComponent(symbol)}`, "DELETE").catch(() => load());
+    await api(
+      `/api/markets?symbol=${encodeURIComponent(symbol)}`,
+      "DELETE",
+    ).catch(() => load());
   }
   async function explain(symbol: string) {
     setWhy((w) => ({ ...w, [symbol]: "loading" }));
     try {
-      const r = await api<Why>(`/api/markets/why?symbol=${encodeURIComponent(symbol)}`);
+      const r = await api<Why>(
+        `/api/markets/why?symbol=${encodeURIComponent(symbol)}`,
+      );
       setWhy((w) => ({ ...w, [symbol]: r }));
     } catch (e) {
       setWhy((w) => ({ ...w, [symbol]: (e as Error).message }));
@@ -188,8 +301,15 @@ export default function Markets() {
       {live.length > 0 && (
         <div className="ticker" aria-label="Prices">
           {live.map((i) => (
-            <button key={i.symbol} onClick={() => setSel(i.symbol)} className={i.symbol === selected?.symbol ? "on" : ""}>
-              <b>{i.name}</b> {fmt(i.quote.price)} <span className={tone(i.quote.change)}>{pct(i.quote.change)}</span>
+            <button
+              key={i.symbol}
+              onClick={() => setSel(i.symbol)}
+              className={i.symbol === selected?.symbol ? "on" : ""}
+            >
+              <b>{i.name}</b> {fmt(i.quote.price)}{" "}
+              <span className={tone(i.quote.change)}>
+                {pct(i.quote.change)}
+              </span>
             </button>
           ))}
         </div>
@@ -198,29 +318,59 @@ export default function Markets() {
       <div className="mk-top">
         <div className="tabs" role="tablist" aria-label="Period">
           {RANGES.map((r) => (
-            <button key={r.id} role="tab" aria-selected={range === r.id} className={range === r.id ? "on" : ""} onClick={() => setRange(r.id)}>
+            <button
+              key={r.id}
+              role="tab"
+              aria-selected={range === r.id}
+              className={range === r.id ? "on" : ""}
+              onClick={() => setRange(r.id)}
+            >
               {r.label}
             </button>
           ))}
         </div>
-        <p className="small muted">Change over the period. Prices from Yahoo Finance, may be delayed. Not investment advice.</p>
+        <p className="small muted">
+          Change over the period. Prices from Yahoo Finance, may be delayed. Not
+          investment advice.
+        </p>
       </div>
 
-      {err && <p className="err">{err} <button className="link" onClick={load}>Try again</button></p>}
+      {err && (
+        <p className="err">
+          {err}{" "}
+          <button className="link" onClick={load}>
+            Try again
+          </button>
+        </p>
+      )}
       {!items && !err && <p className="muted">Loading prices…</p>}
-      {items && live.length === 0 && !err && <p className="muted">Prices aren&apos;t available right now. The data source may be busy; try again in a minute.</p>}
+      {items && live.length === 0 && !err && (
+        <p className="muted">
+          Prices aren&apos;t available right now. The data source may be busy;
+          try again in a minute.
+        </p>
+      )}
 
       {selected && (
         <section className="card mk-main">
           <div className="head">
             <div>
-              <h2>{selected.name} · {selected.symbol}</h2>
+              <h2>
+                {selected.name} · {selected.symbol}
+              </h2>
               <div className="mk-price">
-                {fmt(selected.quote.price)} <small>{selected.quote.currency}</small>
-                <span className={`chg ${tone(selected.quote.change)}`}>{pct(selected.quote.change)}</span>
+                {fmt(selected.quote.price)}{" "}
+                <small>{selected.quote.currency}</small>
+                <span className={`chg ${tone(selected.quote.change)}`}>
+                  {pct(selected.quote.change)}
+                </span>
               </div>
             </div>
-            <button className="btn ghost" onClick={() => explain(selected.symbol)} disabled={w === "loading"}>
+            <button
+              className="btn ghost"
+              onClick={() => explain(selected.symbol)}
+              disabled={w === "loading"}
+            >
               {w === "loading" ? "Thinking…" : "Why did it move?"}
             </button>
           </div>
@@ -232,18 +382,29 @@ export default function Markets() {
               ) : (
                 <>
                   <p>
-                    {w.ai && <span className="ai">AI</span>} {w.text ?? "No AI explanation right now. Recent headlines:"}
+                    {w.ai && <span className="ai">AI</span>}{" "}
+                    {w.text ?? "No AI explanation right now. Recent headlines:"}
                   </p>
                   {w.headlines.length > 0 && (
                     <ul className="news">
                       {w.headlines.map((h) => (
                         <li key={h.link}>
-                          <a href={h.link} target="_blank" rel="noopener noreferrer">{h.title}</a> <small className="muted">{h.publisher}</small>
+                          <a
+                            href={h.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {h.title}
+                          </a>{" "}
+                          <small className="muted">{h.publisher}</small>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <p className="small muted">Today&apos;s move, explained from recent headlines. Not investment advice.</p>
+                  <p className="small muted">
+                    Today&apos;s move, explained from recent headlines. Not
+                    investment advice.
+                  </p>
                 </>
               )}
             </div>
@@ -253,63 +414,102 @@ export default function Markets() {
 
       <Heatmap range={range} onAdd={add} have={have} />
 
-      {items && items.length > 0 && (
-        <section className="card">
-          <h2>Watchlist</h2>
-          <ul className="list mk-list">
-            {items.map((i) => (
-              <li key={i.symbol} className={i.symbol === selected?.symbol ? "on" : ""}>
-                <button className="what as-link" onClick={() => i.quote && setSel(i.symbol)}>
-                  {i.name}
-                  <small>{i.symbol}</small>
-                </button>
-                {i.quote ? (
-                  <>
-                    <Spark q={i.quote} />
-                    <span className="mk-num">
-                      {fmt(i.quote.price)}
-                      <small className={tone(i.quote.change)}>{pct(i.quote.change)}</small>
-                    </span>
-                  </>
-                ) : (
-                  <span className="muted small">unavailable</span>
-                )}
-                <button className="x" aria-label={`Remove ${i.name}`} onClick={() => remove(i.symbol)}>×</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="card">
-        <h2>Add to watchlist</h2>
-        <input className="mk-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company, ETF, index or coin (e.g. Porsche, VWCE, Solana)" aria-label="Search symbols" />
-        {found.length > 0 && (
-          <ul className="list found">
-            {found.map((f) => (
-              <li key={f.symbol}>
-                <span className="what">
-                  {f.name}
-                  <small>
-                    {f.symbol} · {f.exchange} · {f.type.toLowerCase()}
-                  </small>
-                </span>
-                <button className="btn" disabled={have.has(f.symbol) || busy === f.symbol} onClick={() => add(f.symbol, f.name)}>
-                  {have.has(f.symbol) ? "Added" : busy === f.symbol ? "…" : "Add"}
-                </button>
-              </li>
-            ))}
-          </ul>
+      <div className="mk-pair">
+        {items && items.length > 0 && (
+          <section className="card">
+            <h2>Watchlist</h2>
+            <ul className="list mk-list">
+              {items.map((i) => (
+                <li
+                  key={i.symbol}
+                  className={i.symbol === selected?.symbol ? "on" : ""}
+                >
+                  <button
+                    className="what as-link"
+                    onClick={() => i.quote && setSel(i.symbol)}
+                  >
+                    {i.name}
+                    <small>{i.symbol}</small>
+                  </button>
+                  {i.quote ? (
+                    <>
+                      <Spark q={i.quote} />
+                      <span className="mk-num">
+                        {fmt(i.quote.price)}
+                        <small className={tone(i.quote.change)}>
+                          {pct(i.quote.change)}
+                        </small>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="muted small">unavailable</span>
+                  )}
+                  <button
+                    className="x"
+                    aria-label={`Remove ${i.name}`}
+                    onClick={() => remove(i.symbol)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
-        <div className="chips">
-          {QUICK.filter(([s]) => !have.has(s)).map(([s, n]) => (
-            <button key={s} className="chip" disabled={busy === s} onClick={() => add(s, n)}>
-              + {n}
-            </button>
-          ))}
-        </div>
-        {msg && <p className="small" role="status">{msg}</p>}
-      </section>
+
+        <section className="card">
+          <h2>Add to watchlist</h2>
+          <input
+            className="mk-search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search a company, ETF, index or coin (e.g. Porsche, VWCE, Solana)"
+            aria-label="Search symbols"
+          />
+          {found.length > 0 && (
+            <ul className="list found">
+              {found.map((f) => (
+                <li key={f.symbol}>
+                  <span className="what">
+                    {f.name}
+                    <small>
+                      {f.symbol} · {f.exchange} · {f.type.toLowerCase()}
+                    </small>
+                  </span>
+                  <button
+                    className="btn"
+                    disabled={have.has(f.symbol) || busy === f.symbol}
+                    onClick={() => add(f.symbol, f.name)}
+                  >
+                    {have.has(f.symbol)
+                      ? "Added"
+                      : busy === f.symbol
+                        ? "…"
+                        : "Add"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="chips">
+            {QUICK.filter(([s]) => !have.has(s)).map(([s, n]) => (
+              <button
+                key={s}
+                className="chip"
+                disabled={busy === s}
+                onClick={() => add(s, n)}
+              >
+                + {n}
+              </button>
+            ))}
+          </div>
+          {msg && (
+            <p className="small" role="status">
+              {msg}
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
