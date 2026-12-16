@@ -105,6 +105,20 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); f
 .fp-table td:first-child, .fp-table th:first-child { position: sticky; left: 0; background: var(--card); font-weight: 600; }
 .fp-table th:first-child { z-index: 2; }
 .fp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fp-title { font: 700 15px "Archivo Narrow", sans-serif; margin: 6px 0 4px; }
+.fp-src { display: inline-block; font: 700 10px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; background: var(--blue); color: #fff; border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
+.fp-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.fp-search, .fp-picker input { flex: 1; min-width: 160px; max-width: 320px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.fp-picker { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0; }
+.fp-picker form { display: flex; gap: 8px; margin-bottom: 6px; }
+.fp-files { max-height: 280px; overflow: auto; }
+.fp-sort { all: unset; cursor: pointer; display: inline-flex; gap: 2px; }
+.fp-sort:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.fp-table tbody tr:nth-child(even) td { background: color-mix(in oklab, var(--line) 30%, var(--card)); }
+.fp-table tbody tr:hover td { background: color-mix(in oklab, var(--blue) 8%, var(--card)); }
+.fp-table td.down { color: var(--down); }
+.fp-table td.day { font-variant-numeric: tabular-nums; }
+.fp-table tfoot td { position: sticky; bottom: 0; background: var(--card); border-top: 2px solid var(--ink); border-bottom: 0; font-weight: 700; }
 .fp-chart { margin-top: 14px; }
 .fp-chart select { margin-left: 6px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .fp-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }

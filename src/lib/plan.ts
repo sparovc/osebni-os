@@ -73,3 +73,31 @@ export function toCell(s: string): Cell {
   if (/^-?\d+(\.\d+)?$/.test(n)) return Number(n);
   return t;
 }
+
+/**
+ * Which row holds the column names: the first row in the top 10 that fills at least half of the
+ * widest row with mostly text. Rows above it are titles. 0 when nothing fits.
+ */
+export function headerRow(rows: Cell[][]): number {
+  const width = (r: Cell[]) => r.filter((v) => v !== null).length;
+  const max = Math.max(0, ...rows.slice(0, 30).map(width));
+  for (let i = 0; i < Math.min(10, rows.length); i++) {
+    const vals = rows[i].filter((v) => v !== null);
+    if (vals.length >= 2 && vals.length >= max / 2 && vals.filter((v) => typeof v === "string").length / vals.length >= 0.6) return i;
+  }
+  return 0;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_NAME_RE = /date|datum|dan\b|day/i;
+
+/** Columns that hold dates: named like one, or most filled values are YYYY-MM-DD. */
+export function dateColumns(header: Cell[], body: Cell[][]): Set<number> {
+  const out = new Set<number>();
+  header.forEach((h, i) => {
+    const vals = body.map((r) => r[i]).filter((v) => v !== null);
+    const dates = vals.filter((v) => typeof v === "string" && DATE_RE.test(v)).length;
+    if ((vals.length && dates / vals.length >= 0.6) || (typeof h === "string" && DATE_NAME_RE.test(h) && dates === vals.length)) out.add(i);
+  });
+  return out;
+}
