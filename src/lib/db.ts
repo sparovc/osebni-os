@@ -67,6 +67,16 @@ alter table events add column if not exists kind text;
 alter table calendars add column if not exists kind text not null default 'events';
 alter table tasks add column if not exists source text;
 create unique index if not exists tasks_source on tasks(user_id, source) where source is not null;
+alter table calendars add column if not exists ics text;
+create table if not exists hidden_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  type text not null,
+  value text not null,
+  label text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, type, value)
+);
 alter table users add column if not exists watchlist_init boolean not null default false;
 create table if not exists push_subscriptions (
   endpoint text primary key,

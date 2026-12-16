@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { deadlineTitle, detectKind, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
+import { deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
@@ -39,6 +39,7 @@ assert.equal(zonedToUtc("2026-07-01", "10:00").toISOString(), "2026-07-01T08:00:
 
 // Povezave koledarjev: samo javni https naslovi
 assert.equal(normalizeCalendarUrl("webcal://p01-caldav.icloud.com/published/2/abc")?.toString(), "https://p01-caldav.icloud.com/published/2/abc");
+assert.equal(normalizeCalendarUrl("https://x.si/calendar/export_execute.php?userid=1&amp;authtoken=t&amp;preset_what=all")?.searchParams.get("authtoken"), "t");
 assert.equal(normalizeCalendarUrl("http://example.com/a.ics"), null);
 assert.equal(normalizeCalendarUrl("file:///etc/passwd"), null);
 assert.equal(normalizeCalendarUrl("https://user:pw@example.com/a.ics"), null);
@@ -111,5 +112,21 @@ assert.equal(detectKind("Vaje IS"), "exercise");
 assert.equal(detectKind("Seminar iz managementa"), "exercise");
 assert.equal(detectKind("Rok za seminarsko"), undefined);
 assert.equal(detectKind("Kava z Majo"), undefined);
+
+{
+  const ev = (title: string, id = "c:1") => ({ id, cal: "FOV", color: "#000", title, start: "2026-12-17T13:15:00Z", end: null, allDay: false });
+  const rules = [
+    { id: "1", type: "one" as const, value: "c:9", label: "" },
+    { id: "2", type: "series" as const, value: seriesKey(ev("Organizacijsko vedenje-2. skupina")), label: "" },
+    { id: "3", type: "match" as const, value: "konzultacije", label: "" },
+  ];
+  assert.ok(isHidden(ev("x", "c:9"), rules));
+  assert.ok(isHidden(ev("Organizacijsko vedenje-2. skupina"), rules));
+  assert.ok(!isHidden(ev("Organizacijsko vedenje-1. skupina"), rules));
+  assert.ok(isHidden(ev("Konzultacije-Teorije organizacije"), rules));
+  assert.ok(!isHidden({ ...ev("Konzultacije"), own: { id: "o", day: "2026-12-17", startTime: null, endTime: null } }, rules));
+  assert.ok(looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN\n"));
+  assert.ok(!looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\n"));
+}
 
 console.log("Vsi testi so uspešni.");

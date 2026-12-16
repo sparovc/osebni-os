@@ -134,6 +134,8 @@ export default function Dashboard() {
   const [flash, setFlash] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [peek, setPeek] = useState<CalEvent | null>(null);
+  const [peekErr, setPeekErr] = useState("");
   const [draftErr, setDraftErr] = useState("");
   const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(null);
   const [briefBusy, setBriefBusy] = useState(false);
@@ -417,7 +419,10 @@ export default function Dashboard() {
     setDraft({ title: "", day: today, startTime: "", endTime: "", place: "", kind: "personal", ...d });
   }
   function editEvent(e: CalEvent) {
-    if (!e.own) return;
+    if (!e.own) {
+      setPeekErr("");
+      return setPeek(e);
+    }
     setDraftErr("");
     setDraft({ id: e.own.id, title: e.title, day: e.own.day, startTime: e.own.startTime ?? "", endTime: e.own.endTime ?? "", place: e.location ?? "", kind: e.kind ?? "personal" });
   }
@@ -436,6 +441,21 @@ export default function Dashboard() {
       setDraft(null);
     } catch (err) {
       setDraftErr((err as Error).message);
+    }
+  }
+  /** Hides an imported event (just this one, or every event with its title in that calendar). */
+  async function hideEvent(e: CalEvent, all: boolean) {
+    setPeekErr("");
+    try {
+      await api("/api/hidden", "POST", all
+        ? { type: "series", value: `${e.cal}\u0001${e.title}`, label: `${e.title} (${e.cal}, all)` }
+        : { type: "one", value: e.id, label: `${e.title} · ${e.allDay ? e.start : shortDayFmt.format(new Date(e.start))}` });
+      setCal((c) => (c ? { ...c, events: c.events.filter((x) => (all ? !(x.cal === e.cal && x.title === e.title) : x.id !== e.id)) } : c));
+      setCalKey((k) => k + 1);
+      setPeek(null);
+      setFlash(all ? `Hidden: every “${e.title}”. Undo in Settings → Hidden events.` : "Hidden. Undo in Settings → Hidden events.");
+    } catch (err) {
+      setPeekErr((err as Error).message);
     }
   }
   async function deleteDraft() {
@@ -623,10 +643,10 @@ export default function Dashboard() {
                                 {it.e.location && <small>{it.e.location}</small>}
                               </button>
                             ) : (
-                              <span className="what">
+                              <button className="what as-link" onClick={() => setPeek(it.e)}>
                                 {it.e.title}
                                 {it.e.location && <small>{it.e.location}</small>}
-                              </span>
+                              </button>
                             )}
                             <span className="dot k" style={{ background: KIND_META[kindOf(it.e)].color, color: KIND_META[kindOf(it.e)].ink }} title={KIND_META[kindOf(it.e)].label}>
                               {it.e.cal}
@@ -798,6 +818,26 @@ export default function Dashboard() {
               <button type="submit" className="btn">Save</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {peek && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="pk-h" onPointerDown={(e) => (backdropDown.current = e.target === e.currentTarget)} onClick={(e) => e.target === e.currentTarget && backdropDown.current && setPeek(null)}>
+          <div className="card sheet">
+            <h2 id="pk-h">{peek.title}</h2>
+            <p className="pk-meta">
+              <span className="dot k" style={{ background: KIND_META[kindOf(peek)].color, color: KIND_META[kindOf(peek)].ink }}>{KIND_META[kindOf(peek)].label}</span>
+              {peek.allDay ? `${dayLabel(peek.start, today)}, all day` : `${dayLabel(eventDay(peek), today)}, ${timeFmt.format(new Date(peek.start))}${peek.end ? `–${timeFmt.format(new Date(peek.end))}` : ""}`}
+            </p>
+            {peek.location && <p>{peek.location}</p>}
+            <p className="small muted">From your calendar “{peek.cal}”. Change it there; here you can hide it, e.g. another group’s classes.</p>
+            {peekErr && <p className="err" role="alert">{peekErr}</p>}
+            <div className="actions wrap">
+              <button className="btn ghost" onClick={() => hideEvent(peek, false)}>Hide this one</button>
+              <button className="btn ghost" onClick={() => hideEvent(peek, true)}>Hide all “{peek.title.length > 28 ? peek.title.slice(0, 27) + "…" : peek.title}”</button>
+              <button className="btn" onClick={() => setPeek(null)}>Close</button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -111,6 +111,20 @@ export async function cachedIcs(url: string) {
   return text;
 }
 
+/** Text of a linked calendar: an uploaded file is stored as is, a link is read (and cached). */
+export function calendarText(c: { url: string; ics?: string | null }) {
+  return c.ics != null ? Promise.resolve(c.ics) : cachedIcs(c.url);
+}
+
+/** What a user chose not to see: one occurrence, a whole series (same title in one calendar), or any title containing a word. */
+export type HideRule = { id: string; type: "one" | "series" | "match"; value: string; label: string };
+export const seriesKey = (e: { cal: string; title: string }) => `${e.cal}\u0001${e.title}`;
+export function isHidden(e: CalEvent, rules: HideRule[]) {
+  if (e.own) return false;
+  const t = e.title.toLowerCase();
+  return rules.some((r) => (r.type === "one" ? r.value === e.id : r.type === "series" ? r.value === seriesKey(e) : t.includes(r.value.toLowerCase())));
+}
+
 export function ownEvent(r: { id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind?: string | null }): CalEvent {
   const allDay = !r.start_time;
   return {
@@ -135,8 +149,9 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   const from = fromDay ? new Date(zonedToUtc(fromDay, "00:00").getTime() - 24 * 3600e3) : new Date(now.getTime() - 24 * 3600e3);
   const to = new Date((fromDay ? zonedToUtc(fromDay, "00:00").getTime() : now.getTime()) + days * 24 * 3600e3);
   // Deadline calendars (e.g. Moodle) show up as tasks instead, see syncDeadlines.
-  const cals = await sql<{ id: string; name: string; url: string; color: string }[]>`
-    select id, name, url, color from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
+  const cals = await sql<{ id: string; name: string; url: string; ics: string | null; color: string }[]>`
+    select id, name, url, ics, color from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
+  const rules = await sql<HideRule[]>`select id, type, value, label from hidden_events where user_id = ${userId} order by created_at`;
   const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind: string | null }[]>`
     select id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place, kind from events
     where user_id = ${userId} and day between ${dayString(from, TZ)}::date and ${dayString(to, TZ)}::date`;
@@ -144,15 +159,16 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   const lists = await Promise.all(
     cals.map(async (c) => {
       try {
-        return eventsFromIcs(await cachedIcs(c.url), c.name, from, to, c.color);
+        return eventsFromIcs(await calendarText(c), c.name, from, to, c.color);
       } catch (err) {
         errors.push(`${c.name}: ${(err as Error).message}`);
         return [];
       }
     }),
   );
-  const events = [...lists.flat(), ...own.map(ownEvent)].sort((a, b) => a.start.localeCompare(b.start));
-  return { calendars: cals.map((c) => ({ name: c.name, color: c.color })), events, errors };
+  const all = [...lists.flat(), ...own.map(ownEvent)];
+  const events = all.filter((e) => !isHidden(e, rules)).sort((a, b) => a.start.localeCompare(b.start));
+  return { calendars: cals.map((c) => ({ name: c.name, color: c.color })), events, errors, hidden: rules, hiddenCount: all.length - events.length };
 }
 
 /** Moodle titles end in "is due" and similar; the task list doesn't need that. */
@@ -163,6 +179,11 @@ export function deadlineTitle(t: string) {
 /** Links of a Moodle calendar export (Arnes učilnice and others) hold deadlines. */
 export function looksLikeDeadlines(url: string) {
   return /\/calendar\/export_execute\.php/i.test(url);
+}
+
+/** A Moodle calendar file names itself in PRODID ("-//Moodle Pty Ltd//NONSGML Moodle Version ..."). */
+export function looksLikeMoodleFile(text: string) {
+  return /^PRODID:.*moodle/im.test(text.slice(0, 2000));
 }
 
 const lastSync = new Map<string, number>();
@@ -176,12 +197,12 @@ export async function syncDeadlines(userId: string, force = false) {
   if (!force && Date.now() - (lastSync.get(userId) ?? 0) < 5 * 60e3) return;
   lastSync.set(userId, Date.now());
   const sql = await db();
-  const cals = await sql<{ id: string; name: string; url: string }[]>`
-    select id, name, url from calendars where user_id = ${userId} and kind = 'tasks'`;
+  const cals = await sql<{ id: string; name: string; url: string; ics: string | null }[]>`
+    select id, name, url, ics from calendars where user_id = ${userId} and kind = 'tasks'`;
   for (const c of cals) {
     let items: CalEvent[];
     try {
-      items = eventsFromIcs(await cachedIcs(c.url), c.name, new Date(Date.now() - 14 * 864e5), new Date(Date.now() + 180 * 864e5));
+      items = eventsFromIcs(await calendarText(c), c.name, new Date(Date.now() - 14 * 864e5), new Date(Date.now() + 180 * 864e5));
     } catch {
       continue; // keep what we have when the feed is down
     }

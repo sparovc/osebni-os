@@ -317,3 +317,4 @@ textarea { font: inherit; color: inherit; }
 .kpick button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
 .dot.k { border: 0; }
 .sheet .lbl { display: block; }
+.pk-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
