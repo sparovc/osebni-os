@@ -26,7 +26,9 @@ async function feed(name: string): Promise<Feature[]> {
       signal: AbortSignal.timeout(12000),
       cache: "no-store",
     });
-  } catch {
+  } catch (e) {
+    const cause = (e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name;
+    console.error(`promet.si ${name} failed (region ${process.env.VERCEL_REGION ?? "local"}): ${cause}`);
     throw new Error("promet.si is not reachable right now.");
   }
   if (!r.ok) throw new Error(`promet.si answered HTTP ${r.status}.`);

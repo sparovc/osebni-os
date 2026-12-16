@@ -3,6 +3,8 @@ import { cameras, relevantEvents, trafficEvents, travelTimes } from "@/lib/prome
 import { loadPrefs } from "@/lib/trafficPrefs";
 
 export const dynamic = "force-dynamic";
+// promet.si blocks some foreign servers; run near Slovenia (Frankfurt).
+export const preferredRegion = "fra1";
 
 /** Traffic that matters to the user: events on watched roads or near home, chosen travel times and cameras. */
 export async function GET() {

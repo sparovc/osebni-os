@@ -3,6 +3,8 @@ import { bad } from "@/lib/http";
 import { cameras, CAMERA_HOSTS } from "@/lib/promet";
 
 export const dynamic = "force-dynamic";
+// promet.si blocks some foreign servers; run near Slovenia (Frankfurt).
+export const preferredRegion = "fra1";
 
 /** The latest frame of one traffic camera, fetched by the server (some cameras are http-only, which a https page may not show). */
 export async function GET(req: Request) {
