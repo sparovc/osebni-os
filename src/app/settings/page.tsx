@@ -5,7 +5,7 @@ import Link from "next/link";
 import Obvestila from "@/components/Obvestila";
 
 type Me = { username: string; name: string; place: string };
-type Cal = { id: string; name: string; color: string; host: string; kind?: string };
+type Cal = { id: string; name: string; color: string; host: string; kind?: string; localTimes?: boolean };
 type Rule = { id: string; type: "one" | "series" | "match"; value: string; label: string };
 const RULE_TEXT = { one: "One event", series: "Series", match: "Title contains" } as const;
 
@@ -77,6 +77,21 @@ export default function Settings() {
               <span className="what">
                 {c.name}
                 <small>{c.kind === "tasks" ? `${c.host} · deadlines → Tasks` : c.host}</small>
+                <label className="small cal-local" title="Use this if the calendar's times show 1–2 hours late or early here.">
+                  <input
+                    type="checkbox"
+                    checked={!!c.localTimes}
+                    disabled={busy === c.id}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      run(c.id, async () => {
+                        await api(`/api/calendars/${c.id}`, "PATCH", { localTimes: v });
+                        setCals((l) => l.map((x) => (x.id === c.id ? { ...x, localTimes: v } : x)));
+                      });
+                    }}
+                  />{" "}
+                  Times are off by an hour? Read them as local time
+                </label>
               </span>
               <button
                 className="btn ghost"

@@ -9,9 +9,9 @@ export async function GET() {
   if (u instanceof Response) return u;
   const sql = await db();
   // The link itself is a secret: send only its host back to the browser.
-  const rows = await sql<{ id: string; name: string; url: string; color: string; kind: string }[]>`
-    select id, name, url, color, kind from calendars where user_id = ${u.id} order by created_at`;
-  return Response.json(rows.map((r) => ({ id: r.id, name: r.name, color: r.color, kind: r.kind, host: hostOf(r.url) })));
+  const rows = await sql<{ id: string; name: string; url: string; color: string; kind: string; local_times: boolean }[]>`
+    select id, name, url, color, kind, local_times from calendars where user_id = ${u.id} order by created_at`;
+  return Response.json(rows.map((r) => ({ id: r.id, name: r.name, color: r.color, kind: r.kind, host: hostOf(r.url), localTimes: r.local_times })));
 }
 
 const FILE_MAX = 2 * 1024 * 1024;

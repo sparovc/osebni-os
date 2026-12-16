@@ -68,9 +68,49 @@ export function zonedToUtc(day: string, time: string, tz = TZ): Date {
 
 type Tz = Date & { tz?: string; dateOnly?: boolean };
 
+/** Wall-clock "YYYY-MM-DD" + "HH:MM" of a Date in a time zone. */
+function wallClock(d: Date, tz: string): [string, string] {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(d).map((x) => [x.type, x.value]),
+  );
+  return [`${p.year}-${p.month}-${p.day}`, `${p.hour}:${p.minute}`];
+}
+
+const validTz = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The calendar's default zone (X-WR-TIMEZONE), else Ljubljana. */
+export function calendarZone(text: string): string {
+  const m = /^X-WR-TIMEZONE[^:]*:(.+)$/im.exec(text);
+  const tz = m?.[1].trim();
+  return tz && validTz(tz) ? tz : TZ;
+}
+
+/**
+ * node-ical reads "floating" times (no TZID, no Z) in the server's zone, which is UTC on
+ * Vercel, so 08:00 became 09:00 in Ljubljana. Read them in the calendar's own zone instead.
+ */
+function fixFloating(d: Tz, zone: string, localTimes = false): Date {
+  if (d.dateOnly) return d;
+  // "localTimes": the feed marks local times as UTC (…Z), so read every UTC time as local too.
+  const utc = d.tz === "Etc/UTC" || d.tz === "UTC" || d.tz === "Z";
+  if (d.tz && !(localTimes && utc)) return d;
+  const [day, time] = wallClock(d, d.tz ? "UTC" : serverTz());
+  return new Date(zonedToUtc(day, time, zone).getTime() + d.getSeconds() * 1000 + d.getMilliseconds());
+}
+
 /** Parse one ICS text and return the instances that touch [from, to]. */
-export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, color = CAL_COLORS[0]): CalEvent[] {
+export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, color = CAL_COLORS[0], localTimes = false): CalEvent[] {
   const data = ical.sync.parseICS(text);
+  const zone = calendarZone(text);
   const out: CalEvent[] = [];
   for (const item of Object.values(data)) {
     if (!item || item.type !== "VEVENT") continue;
@@ -82,9 +122,9 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
       continue;
     }
     for (const inst of instances) {
-      const s = inst.start as Tz;
-      const e = (inst.end as Tz | undefined) ?? null;
       const allDay = Boolean(inst.isFullDay);
+      const s = (allDay ? inst.start : fixFloating(inst.start as Tz, zone, localTimes)) as Tz;
+      const e = ((allDay || !inst.end ? inst.end : fixFloating(inst.end as Tz, zone, localTimes)) as Tz | undefined) ?? null;
       const title =
         typeof inst.summary === "string"
           ? inst.summary
@@ -158,8 +198,8 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   const from = fromDay ? new Date(zonedToUtc(fromDay, "00:00").getTime() - 24 * 3600e3) : new Date(now.getTime() - 24 * 3600e3);
   const to = new Date((fromDay ? zonedToUtc(fromDay, "00:00").getTime() : now.getTime()) + days * 24 * 3600e3);
   // Deadline calendars (e.g. Moodle) show up as tasks instead, see syncDeadlines.
-  const cals = await sql<{ id: string; name: string; url: string; ics: string | null; color: string }[]>`
-    select id, name, url, ics, color from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
+  const cals = await sql<{ id: string; name: string; url: string; ics: string | null; color: string; local_times: boolean }[]>`
+    select id, name, url, ics, color, local_times from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
   const rules = await sql<HideRule[]>`select id, type, value, label from hidden_events where user_id = ${userId} order by created_at`;
   const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind: string | null }[]>`
     select id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place, kind from events
@@ -168,7 +208,7 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   const lists = await Promise.all(
     cals.map(async (c) => {
       try {
-        return eventsFromIcs(await calendarText(c), c.name, from, to, c.color);
+        return eventsFromIcs(await calendarText(c), c.name, from, to, c.color, c.local_times);
       } catch (err) {
         errors.push(`${c.name}: ${(err as Error).message}`);
         return [];
@@ -206,12 +246,12 @@ export async function syncDeadlines(userId: string, force = false) {
   if (!force && Date.now() - (lastSync.get(userId) ?? 0) < 5 * 60e3) return;
   lastSync.set(userId, Date.now());
   const sql = await db();
-  const cals = await sql<{ id: string; name: string; url: string; ics: string | null }[]>`
-    select id, name, url, ics from calendars where user_id = ${userId} and kind = 'tasks'`;
+  const cals = await sql<{ id: string; name: string; url: string; ics: string | null; local_times: boolean }[]>`
+    select id, name, url, ics, local_times from calendars where user_id = ${userId} and kind = 'tasks'`;
   for (const c of cals) {
     let items: CalEvent[];
     try {
-      items = eventsFromIcs(await calendarText(c), c.name, new Date(Date.now() - 14 * 864e5), new Date(Date.now() + 180 * 864e5));
+      items = eventsFromIcs(await calendarText(c), c.name, new Date(Date.now() - 14 * 864e5), new Date(Date.now() + 180 * 864e5), undefined, c.local_times);
     } catch {
       continue; // keep what we have when the feed is down
     }
