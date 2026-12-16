@@ -6,6 +6,7 @@ import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
 import { weatherText } from "@/lib/weather";
+import Markets from "./Markets";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 
 type Note = { id: string; text: string; created: number };
@@ -24,7 +25,7 @@ type Weather = {
 };
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
 type Range = "today" | "tomorrow" | "week";
-type View = "today" | "calendar" | "tasks" | "notes";
+type View = "today" | "calendar" | "tasks" | "notes" | "markets";
 type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string };
 type Pending = { items: (InputItem & { on: boolean })[]; ai: boolean };
 
@@ -33,6 +34,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "calendar", label: "Calendar" },
   { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
+  { id: "markets", label: "Markets" },
 ];
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
@@ -158,7 +160,7 @@ export default function Dashboard() {
     history.replaceState(null, "", v === "today" ? location.pathname : `#${v}`);
   }
 
-  // Keys 1–4 switch sections, unless you are typing.
+  // Number keys switch sections, unless you are typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -703,6 +705,8 @@ export default function Dashboard() {
           )}
         </div>
       )}
+
+      {view === "markets" && <Markets />}
 
       {view === "notes" && (
         <div className="single">
