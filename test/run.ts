@@ -4,6 +4,10 @@ import { parseCommand } from "../src/lib/command";
 import { calendarZone, deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
+import { conditionText, inPolygon, parseCap, parseLocation, windDir } from "../src/lib/arso";
+import { radarXY } from "../src/lib/radarShapes";
+import { parseEvent, parseTravel, relevantEvents } from "../src/lib/promet";
+import { cleanPrefs } from "../src/lib/trafficPrefs";
 import { normalizeItems } from "../src/lib/aiParse";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
 import { squarify } from "../src/lib/treemap";
@@ -58,11 +62,13 @@ for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"]) assert.ok(!privateA
 // Briefing brez AI
 const rb = ruleBrief({
   name: "Aljaž", date: "sreda, 16. december", place: "Kranj",
-  weather: { text: "rain", min: 2, max: 6, rain: 80 },
+  weather: { text: "rain", min: 2, max: 6, rainMm: 8, now: 3, source: "ARSO" },
+  weatherWarnings: [{ warning: "Moderate Wind Warning (Degree 2/4)", from: "Thu 03:00", until: "Thu 21:59" }],
+  traffic: [{ road: "A2", what: "jam", title: "Zastoj med Kranjem in Ljubljano", delayMin: 15 }],
   events: [{ time: "10:00–11:30", title: "Kolokvij PIS", place: null, calendar: "FOV" }],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, dueToday: false }],
 });
-for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Open tasks: 1, 1 overdue", "take an umbrella"]) assert.ok(rb.includes(part), part);
+for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Open tasks: 1, 1 overdue", "take an umbrella", "ARSO warning: Moderate Wind Warning (Degree 2/4) from Thu 03:00", "A2 Zastoj med Kranjem in Ljubljano (+15 min)"]) assert.ok(rb.includes(part), part);
 
 // AI vnos: preveri in uredi, kar vrne model
 const items = normalizeItems(
@@ -244,6 +250,54 @@ assert.equal(detectKind("Kava z Majo"), undefined);
     { c1: 4, c2: 4, values: ["Hrana", "Avto"] },
     { c1: 1, c2: 1, ref: { sheet: "Moji seznami", r1: 0, c1: 0, r2: 2, c2: 0 } },
   ]]);
+}
+
+// Vreme ARSO (pravi odziv API-ja in CAP opozorilo, shranjena 16. 12. 2026)
+{
+  const loc = JSON.parse(readFileSync(new URL("./fixtures/arso-location.json", import.meta.url), "utf8"));
+  const w = parseLocation(loc, "Ljubljana", Date.parse("2026-12-16T09:30:00Z"));
+  assert.equal(w.place, "Ljubljana");
+  assert.equal(w.now?.temp, -1);
+  assert.equal(w.now?.dir, "NE");
+  assert.equal(w.now?.text, "Mostly cloudy");
+  assert.equal(w.hours[0].time, "2026-12-16T10:00:00+00:00");
+  assert.equal(w.days.length, 11);
+  assert.deepEqual([w.days[0].min, w.days[0].max], [-2, 2]);
+  assert.ok(Math.abs(w.lat - 46.0655) < 0.01);
+  assert.equal(conditionText("overcast_modRASN_day"), "Overcast, sleet");
+  assert.equal(conditionText("partCloudy_lightFG_night"), "Partly cloudy, light fog");
+  assert.equal(conditionText("mostClear_heavyTSRA_day"), "Mostly clear, heavy thunderstorms with rain");
+  assert.equal(windDir("", "JZ"), "SW");
+  const cap = readFileSync(new URL("./fixtures/arso-cap-ne.xml", import.meta.url), "utf8");
+  const mb = parseCap(cap, 46.55, 15.65, Date.parse("2026-12-16T10:00:00Z"));
+  assert.ok(mb.covers);
+  assert.ok(mb.warnings.length >= 1 && mb.warnings.every((x) => x.level >= 2 && x.headline.includes("Slovenia")));
+  assert.ok(mb.warnings.some((x) => /Wind/.test(x.headline) && x.description.includes("km/h")));
+  assert.ok(!parseCap(cap, 46.05, 14.5).covers, "Ljubljana is not in the north-east");
+  assert.equal(parseCap(cap, 46.55, 15.65, Date.parse("2027-01-01T00:00:00Z")).warnings.length, 0, "expired");
+  assert.ok(inPolygon(1, 1, "0,0 0,2 2,2 2,0") && !inPolygon(3, 1, "0,0 0,2 2,2 2,0"));
+  const [x, y] = radarXY(46.05, 14.5);
+  assert.ok(x > 330 && x < 390 && y > 280 && y < 330, `${x},${y}`);
+}
+
+// Promet (oblika podatkov kot v promet.si agg.*.v2)
+{
+  const ev = parseEvent({
+    geometry: { type: "Point", coordinates: [14.36, 46.24] },
+    properties: { Id: "e1", Title: "Zastoj", Description: "<p>Med Kranjem in <b>Ljubljano</b></p>", Cesta: "A2-E61", IsZastoj: true, QueueLength: 2500, DelaySeconds: 900, PrioritetaVal: 2, VeljavnostDo: "2026-12-16T18:00:00+01:00" },
+  });
+  assert.deepEqual([ev.road, ev.severity, ev.queueKm, ev.delayMin, ev.description], ["A2", "jam", 2.5, 15, "Med Kranjem in Ljubljano"]);
+  const far = parseEvent({ geometry: { coordinates: [15.65, 46.55] }, properties: { Id: "e2", Title: "Zapora", Cesta: "A1-E57", IsRoadClosed: "true" } });
+  const old = parseEvent({ geometry: { coordinates: [14.5, 46.05] }, properties: { Id: "e3", Title: "Staro", Cesta: "H3", VeljavnostDo: "2026-12-01T00:00:00Z" } });
+  const now = Date.parse("2026-12-16T09:00:00Z");
+  const near = relevantEvents([ev, far, old], [46.05, 14.5], { roads: [], radiusKm: 30, routes: [], cameras: [] }, now);
+  assert.deepEqual(near.map((e) => e.id), ["e1"]);
+  const mine = relevantEvents([ev, far, old], [46.05, 14.5], { roads: ["a1"], radiusKm: 0, routes: [], cameras: [] }, now);
+  assert.deepEqual(mine.map((e) => e.id), ["e2"]);
+  const tt = parseTravel({ properties: { Id: "t1", Title: "LJ - Karavanke", Actual: 2400000, ActualDescription: "40 min", Delay: 720000, DelayDescription: "12 min" } });
+  assert.deepEqual([tt.minutes, tt.delayMin, tt.status], [40, 12, "slow"]);
+  const p = cleanPrefs({ roads: ["a2-e61", "H3", "DROP TABLE", "a2"], radiusKm: 500, routes: ["t1"] }, { roads: ["A1"], radiusKm: 10, routes: [], cameras: ["c"] });
+  assert.deepEqual(p, { roads: ["A2", "H3"], radiusKm: 100, routes: ["t1"], cameras: ["c"] });
 }
 
 readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {

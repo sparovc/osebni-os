@@ -1,6 +1,9 @@
 import { db } from "./db";
 import { loadUserEvents, TZ, type CalEvent } from "./calendars";
-import { weatherText } from "./weather";
+import { userWeather } from "./weather";
+import { arsoWarnings } from "./arso";
+import { relevantEvents, trafficEvents } from "./promet";
+import { loadPrefs } from "./trafficPrefs";
 import { groqChat } from "./groq";
 
 type BriefUser = { id: string; name: string; place: string; lat: number; lon: number };
@@ -17,26 +20,48 @@ export function localNow(tz = TZ) {
 const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const dayOf = (e: CalEvent) => (e.allDay ? e.start : new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(e.start)));
 
-async function weatherFor(u: BriefUser) {
+async function weatherFor(u: BriefUser, day: string) {
   try {
-    const r = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${u.lat}&longitude=${u.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FLjubljana&forecast_days=1`,
-      { signal: AbortSignal.timeout(8000) },
-    );
-    const j = await r.json();
-    const d = j.daily;
-    return {
-      text: weatherText(d.weather_code[0]),
-      min: Math.round(d.temperature_2m_min[0]),
-      max: Math.round(d.temperature_2m_max[0]),
-      rain: d.precipitation_probability_max[0] ?? 0,
-    };
+    const w = await userWeather(u.lat, u.lon, u.place);
+    const d = w.days.find((x) => x.date === day) ?? w.days[0];
+    if (!d) return null;
+    return { text: d.text.toLowerCase(), min: d.min, max: d.max, rainMm: d.rain ?? 0, now: w.now?.temp ?? null, source: w.source };
   } catch {
     return null;
   }
 }
 
-/** Facts the briefing is written from: today's events, open tasks and the weather. */
+const whenFmt = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+async function warningsFor(u: BriefUser) {
+  try {
+    const { warnings } = await arsoWarnings(u.lat, u.lon);
+    const soon = Date.now() + 36 * 3600e3;
+    return warnings
+      .filter((w) => !w.onset || Date.parse(w.onset) < soon)
+      .slice(0, 3)
+      .map((w) => ({ warning: w.headline.replace(/\s*-\s*Slovenia.*$/, ""), from: w.onset ? whenFmt(w.onset) : null, until: w.expires ? whenFmt(w.expires) : null }));
+  } catch {
+    return [];
+  }
+}
+
+async function trafficFor(u: BriefUser) {
+  try {
+    const prefs = await loadPrefs(u.id);
+    if (!prefs.roads.length && !prefs.radiusKm) return [];
+    const events = relevantEvents(await trafficEvents(), [u.lat, u.lon], prefs);
+    return events
+      .filter((e) => e.severity !== "other" && e.severity !== "roadworks")
+      .slice(0, 3)
+      .map((e) => ({ road: e.road, what: e.severity, title: e.title, delayMin: e.delayMin || null }));
+  } catch {
+    return [];
+  }
+}
+
+/** Facts the briefing is written from: today's events, open tasks, weather, ARSO warnings and traffic on the user's roads. */
 export async function briefFacts(u: BriefUser) {
   const sql = await db();
   const { day } = localNow();
@@ -47,12 +72,14 @@ export async function briefFacts(u: BriefUser) {
   const tasks = await sql<{ title: string; date: string | null }[]>`
     select title, to_char(day, 'YYYY-MM-DD') as date from tasks
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
-  const weather = await weatherFor(u);
+  const [weather, warnings, traffic] = await Promise.all([weatherFor(u, day), warningsFor(u), trafficFor(u)]);
   return {
     name: u.name,
     date: new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(new Date()),
     place: u.place,
     weather,
+    weatherWarnings: warnings,
+    traffic,
     events: today,
     tasks: tasks.map((t) => ({ title: t.title, overdue: Boolean(t.date && t.date < day), dueToday: t.date === day })),
   };
@@ -68,7 +95,9 @@ export function ruleBrief(f: Facts) {
   else parts.push(`Today: ${f.events.slice(0, 4).map((e) => `${e.time} ${e.title}`).join(", ")}${f.events.length > 4 ? " and more" : ""}.`);
   const overdue = f.tasks.filter((t) => t.overdue).length;
   if (f.tasks.length) parts.push(`Open tasks: ${f.tasks.length}${overdue ? `, ${overdue} overdue` : ""}.`);
-  if (f.weather) parts.push(`${f.place}: ${f.weather.text}, ${f.weather.min} to ${f.weather.max} °C${f.weather.rain >= 50 ? `, ${f.weather.rain} % chance of rain, take an umbrella` : ""}.`);
+  if (f.weather) parts.push(`${f.place}: ${f.weather.text}, ${f.weather.min} to ${f.weather.max} °C${f.weather.rainMm >= 2 ? `, about ${Math.round(f.weather.rainMm)} mm of rain, take an umbrella` : ""}.`);
+  if (f.weatherWarnings.length) parts.push(`ARSO warning: ${f.weatherWarnings[0].warning}${f.weatherWarnings[0].from ? ` from ${f.weatherWarnings[0].from}` : ""}.`);
+  if (f.traffic.length) parts.push(`Traffic: ${f.traffic.map((t) => `${t.road ? `${t.road} ` : ""}${t.title}${t.delayMin ? ` (+${t.delayMin} min)` : ""}`).join("; ")}.`);
   return parts.join(" ");
 }
 
@@ -76,9 +105,10 @@ const SYSTEM = `You are a personal assistant writing a short morning briefing in
 Rules:
 - 3 to 5 short sentences, relaxed friendly tone, address the user by name.
 - Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them and do not switch language around them.
-- Use ONLY the data in the JSON. Never invent events, times, places or weather.
+- Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
+- If there is a weather warning (weatherWarnings) or a closure, accident or jam on the user's roads (traffic), mention it in one sentence. Road and place names stay as written.
 - Most important first: the first event of the day and any overdue tasks or deadlines.
-- If rain is likely (50 % or more), suggest an umbrella; if it is cold, a warm layer.
+- If 2 mm of rain or more is expected (weather.rainMm), suggest an umbrella; if it is cold, a warm layer.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
