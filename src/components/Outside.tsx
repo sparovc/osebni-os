@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RADAR_SHAPES, radarXY } from "@/lib/radarShapes";
+import { RADAR_SHAPES, RADAR_TOWNS, radarXY } from "@/lib/radarShapes";
 
 // ---- shared types (match the API routes) -------------------------------------------
 
@@ -387,74 +387,123 @@ function CamImg({ src, title }: { src: string; title: string }) {
 
 // ---- radar ------------------------------------------------------------------------------
 
+/**
+ * ARSO draws the edge of its radar area as a red line and sends transparent pictures.
+ * Remove that line (red pixels near the picture's edge) and note whether any rain is left.
+ */
+async function cleanFrame(url: string): Promise<{ src: string; rain: boolean }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return { src: url, rain: true };
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  const px = d.data;
+  const edge = 32;
+  let wet = 0;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const k = (y * c.width + x) * 4;
+      if (px[k + 3] === 0) continue;
+      const nearEdge = x < edge || y < edge || x >= c.width - edge || y >= c.height - edge;
+      if (nearEdge && px[k] > 90 && px[k + 1] < 60 && px[k + 2] < 60) px[k + 3] = 0;
+      else if (px[k + 3] > 40) wet++;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
+  // A few stray pixels are radar noise, not rain.
+  return { src: blob ? URL.createObjectURL(blob) : url, rain: wet > 25 };
+}
+
 function RadarView() {
   const [r, setR] = useState<Radar | null>(null);
+  const [frames, setFrames] = useState<{ src: string; rain: boolean; time: string }[] | null>(null);
   const [err, setErr] = useState("");
   const [i, setI] = useState(0);
   const [play, setPlay] = useState(true);
   useEffect(() => {
+    let urls: string[] = [];
+    let live = true;
     getJson<Radar>("/api/radar")
-      .then((x) => {
+      .then(async (x) => {
         setR(x);
-        setI(x.frames.length - 1);
+        const done = await Promise.all(
+          x.frames.map(async (f) => {
+            try {
+              return { ...(await cleanFrame(f.url)), time: f.time };
+            } catch {
+              return { src: f.url, rain: true, time: f.time };
+            }
+          }),
+        );
+        urls = done.map((f) => f.src).filter((s) => s.startsWith("blob:"));
+        if (!live) return urls.forEach((u) => URL.revokeObjectURL(u));
+        setFrames(done);
+        setI(done.length - 1);
       })
       .catch((e) => setErr((e as Error).message));
+    return () => {
+      live = false;
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
   }, []);
   useEffect(() => {
-    if (!r || !play || r.frames.length < 2) return;
+    if (!frames || !play || frames.length < 2) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) return;
-    const t = setInterval(() => setI((x) => (x + 1) % r.frames.length), 450);
+    const t = setInterval(() => setI((x) => (x + 1) % frames.length), 450);
     return () => clearInterval(t);
-  }, [r, play]);
+  }, [frames, play]);
   if (err) return <p className="muted small">Radar unavailable: {err}</p>;
-  if (!r) return <p className="muted small">Loading radar…</p>;
-  const f = r.frames[i];
+  if (!r || !frames) return <p className="muted small">Loading radar…</p>;
+  const f = frames[i];
   const [hx, hy] = radarXY(r.home.lat, r.home.lon, r.bbox);
+  const towns = RADAR_TOWNS.map((t) => ({ ...t, xy: radarXY(t.lat, t.lon, r.bbox) })).filter(
+    (t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 40,
+  );
+  const anyRain = frames.some((x) => x.rain);
   return (
     <figure className="radar">
       <div className="radar-box">
         <svg viewBox="0 0 800 600" className="radar-map" aria-hidden="true">
-          {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map(
-            (k) => (
-              <path
-                key={k}
-                d={RADAR_SHAPES[k]}
-                className={k === "SI" ? "si" : "nb"}
-              />
-            ),
-          )}
+          {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map((k) => (
+            <path key={k} d={RADAR_SHAPES[k]} className={k === "SI" ? "si" : "nb"} />
+          ))}
+          {towns.map((t) => (
+            <g key={t.name} className="town">
+              <circle cx={t.xy[0]} cy={t.xy[1]} r="3.5" />
+              <text x={t.xy[0] + 7} y={t.xy[1] + 5}>
+                {t.name}
+              </text>
+            </g>
+          ))}
         </svg>
-        {/* Preload all frames so the loop doesn't flicker. */}
-        {r.frames.map((fr, k) => (
+        {/* All frames stay in the page so the loop doesn't flicker. */}
+        {frames.map((fr, k) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={fr.url}
-            src={fr.url}
-            alt=""
-            className="radar-img"
-            style={{ opacity: k === i ? 1 : 0 }}
-          />
+          <img key={fr.time} src={fr.src} alt="" className="radar-img" style={{ opacity: k === i ? 1 : 0 }} />
         ))}
         <svg viewBox="0 0 800 600" className="radar-pin" aria-hidden="true">
           <circle cx={hx} cy={hy} r="9" />
-          <text x={hx + 14} y={hy + 5}>
+          <text x={hx + 14} y={hy + 6}>
             {r.home.place}
           </text>
         </svg>
+        {!anyRain && <p className="radar-dry">No rain or snow on the radar in the last 2 hours.</p>}
       </div>
       <figcaption className="radar-bar">
-        <button
-          className="btn ghost"
-          onClick={() => setPlay((p) => !p)}
-          aria-pressed={play}
-        >
+        <button className="btn ghost" onClick={() => setPlay((p) => !p)} aria-pressed={play}>
           {play ? "Pause" : "Play"}
         </button>
         <input
           type="range"
           min={0}
-          max={r.frames.length - 1}
+          max={frames.length - 1}
           value={i}
           onChange={(e) => {
             setPlay(false);
@@ -462,9 +511,7 @@ function RadarView() {
           }}
           aria-label="Radar time"
         />
-        <span className="small">
-          {f ? hourFmt.format(new Date(f.time)) : ""}
-        </span>
+        <span className="small">{f ? hourFmt.format(new Date(f.time)) : ""}</span>
       </figcaption>
       <p className="small muted">Precipitation radar, last 2 hours · ARSO</p>
     </figure>
