@@ -257,6 +257,32 @@ export default function Settings() {
               <input id="place" name="place" defaultValue={me.place} maxLength={80} required />
               <button className="btn" disabled={busy === "place"}>Save</button>
             </form>
+            <p className="small muted">
+              A town name finds its centre. For your exact home, stand at home and use your location, or type coordinates such as
+              “46.30, 14.33”. The position is kept only in your account and is used for weather, maps and nearby traffic.
+            </p>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busy === "place"}
+              onClick={() => {
+                const label = (document.getElementById("place") as HTMLInputElement | null)?.value.trim() || me.place;
+                run("place", async () => {
+                  if (!("geolocation" in navigator)) throw new Error("This browser can't share its location.");
+                  const pos = await new Promise<GeolocationPosition>((ok, no) =>
+                    navigator.geolocation.getCurrentPosition(ok, () => no(new Error("Location was not shared.")), {
+                      enableHighAccuracy: true,
+                      timeout: 20000,
+                    }),
+                  );
+                  const m = await api<Me>("/api/me", "PATCH", { lat: pos.coords.latitude, lon: pos.coords.longitude, label });
+                  setMe(m);
+                  say("place", `Exact location saved for ${m.place} (±${Math.round(pos.coords.accuracy)} m).`);
+                });
+              }}
+            >
+              Use my current location
+            </button>
             {note("place")}
           </>
         )}

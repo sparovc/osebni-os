@@ -8,7 +8,7 @@ export async function GET() {
   return Response.json(u);
 }
 
-/** Change name, weather place (looked up with Open-Meteo geocoding) or password. */
+/** Change name, weather place (looked up with Open-Meteo geocoding, or an exact lat/lon) or password. */
 export async function PATCH(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
@@ -21,7 +21,15 @@ export async function PATCH(req: Request) {
     await sql`update users set name = ${name} where id = ${u.id}`;
   }
 
-  if (typeof b.place === "string") {
+  // Exact home position (from the browser's location, or typed as "46.30, 14.33"), with a short label.
+  const typed = typeof b.place === "string" ? /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(b.place) : null;
+  if ((typeof b.lat === "number" && typeof b.lon === "number") || typed) {
+    const lat = typed ? Number(typed[1]) : (b.lat as number);
+    const lon = typed ? Number(typed[2]) : (b.lon as number);
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return bad("Those coordinates are not on Earth.");
+    const label = (typeof b.label === "string" && str(b.label, 80)) || u.place || "Home";
+    await sql`update users set place = ${label}, lat = ${Math.round(lat * 1e5) / 1e5}, lon = ${Math.round(lon * 1e5) / 1e5} where id = ${u.id}`;
+  } else if (typeof b.place === "string") {
     const q = str(b.place, 80);
     if (!q) return bad("Enter a place.");
     try {
