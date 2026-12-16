@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CalEvent } from "@/lib/calendars";
 import { ymd } from "@/lib/command";
 
-export type Task = { id: string; title: string; date: string | null; time: string | null; done: boolean; created: number };
+export type Task = { id: string; title: string; date: string | null; time: string | null; done: boolean; created: number; synced?: boolean };
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
 
 const HOUR = 44; // px per hour

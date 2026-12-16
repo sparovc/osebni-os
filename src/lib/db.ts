@@ -7,7 +7,7 @@ declare global {
 
 function client() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-  if (!url) throw new Error("DATABASE_URL ni nastavljen");
+  if (!url) throw new Error("DATABASE_URL is not set");
   if (!globalThis.__oosSql) {
     const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
     globalThis.__oosSql = postgres(url, { ssl: local ? false : "require", max: 5, idle_timeout: 20, onnotice: () => {} });
@@ -63,6 +63,10 @@ create table if not exists tasks (
 alter table users add column if not exists brief_hour int not null default 7;
 alter table users add column if not exists morning_push boolean not null default false;
 alter table users add column if not exists remind_minutes int;
+alter table calendars add column if not exists kind text not null default 'events';
+alter table tasks add column if not exists source text;
+create unique index if not exists tasks_source on tasks(user_id, source) where source is not null;
+alter table users add column if not exists watchlist_init boolean not null default false;
 create table if not exists push_subscriptions (
   endpoint text primary key,
   user_id uuid not null references users(id) on delete cascade,
@@ -83,6 +87,14 @@ alter table briefs add column if not exists lang text not null default 'sl';
 create table if not exists sent_notifications (
   key text primary key,
   created_at timestamptz not null default now()
+);
+create table if not exists watchlist (
+  user_id uuid not null references users(id) on delete cascade,
+  symbol text not null,
+  name text not null default '',
+  position int not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (user_id, symbol)
 );
 create table if not exists notes (
   id uuid primary key default gen_random_uuid(),

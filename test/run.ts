@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { eventsFromIcs, zonedToUtc } from "../src/lib/calendars";
+import { deadlineTitle, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
+import { parseChart, thin } from "../src/lib/markets";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -81,5 +82,27 @@ assert.deepEqual(items, [
   { type: "event", title: "Daleč", date: "2026-12-16", start: "09:00", end: "10:00", place: null },
 ]);
 assert.deepEqual(normalizeItems("nonsense", "2026-12-16"), []);
+
+// Trgi: odgovor Yahoo -> cena, sprememba, graf brez praznih točk
+const q = parseChart({
+  chart: { result: [{ meta: { symbol: "BMW.DE", shortName: "BMW", currency: "EUR", regularMarketPrice: 102, chartPreviousClose: 100 }, timestamp: [1, 2, 3], indicators: { quote: [{ close: [100, null, 102] }] } }] },
+});
+assert.ok(q);
+assert.equal(q.name, "BMW");
+assert.ok(Math.abs(q.change - 0.02) < 1e-9);
+assert.deepEqual(q.points, [[1000, 100], [3000, 102]]);
+assert.equal(parseChart({ chart: { result: [] } }), null);
+assert.equal(parseChart(null), null);
+const t = thin(Array.from({ length: 1000 }, (_, i) => i), 120);
+assert.equal(t.length, 120);
+assert.equal(t[0], 0);
+assert.equal(t[119], 999);
+
+// Roki iz Moodla (Arnes učilnice)
+assert.equal(deadlineTitle("Seminarska naloga 2 is due"), "Seminarska naloga 2");
+assert.equal(deadlineTitle("Kviz 1 closes"), "Kviz 1");
+assert.equal(deadlineTitle("Predavanje"), "Predavanje");
+assert.ok(looksLikeDeadlines("https://ucilnice.arnes.si/calendar/export_execute.php?userid=1&authtoken=x"));
+assert.ok(!looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic.ics"));
 
 console.log("Vsi testi so uspešni.");

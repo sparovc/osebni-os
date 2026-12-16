@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, optDay, optTime, str } from "@/lib/http";
+import { syncDeadlines } from "@/lib/calendars";
 
 const COLS = (sql: Awaited<ReturnType<typeof db>>) =>
   sql`id, title, to_char(day, 'YYYY-MM-DD') as date, time, done, (extract(epoch from created_at) * 1000)::bigint as created`;
@@ -8,8 +9,9 @@ const COLS = (sql: Awaited<ReturnType<typeof db>>) =>
 export async function GET() {
   const u = await requireUser();
   if (u instanceof Response) return u;
+  await syncDeadlines(u.id).catch(() => {});
   const sql = await db();
-  const rows = await sql`select ${COLS(sql)} from tasks where user_id = ${u.id} order by created_at`;
+  const rows = await sql`select ${COLS(sql)}, source is not null as synced from tasks where user_id = ${u.id} order by day nulls last, time nulls last, created_at`;
   return Response.json(rows.map((r) => ({ ...r, created: Number(r.created) })));
 }
 
