@@ -97,6 +97,17 @@ create table if not exists briefs (
 );
 -- Briefings written before the site switched to English are not reused.
 alter table briefs add column if not exists lang text not null default 'sl';
+-- Evening briefings are about the next day (day = the day they describe).
+create table if not exists evening_briefs (
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  text text not null,
+  ai boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table users add column if not exists evening_push boolean not null default false;
+alter table users add column if not exists evening_hour int not null default 20;
 create table if not exists sent_notifications (
   key text primary key,
   created_at timestamptz not null default now()

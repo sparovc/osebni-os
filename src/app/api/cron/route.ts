@@ -9,7 +9,8 @@ export const maxDuration = 60;
 /** Marks a notification as sent; false if it already was (so nothing is sent twice). */
 async function once(key: string) {
   const sql = await db();
-  const r = await sql`insert into sent_notifications (key) values (${key}) on conflict do nothing returning key`;
+  const r =
+    await sql`insert into sent_notifications (key) values (${key}) on conflict do nothing returning key`;
   return r.length > 0;
 }
 
@@ -19,10 +20,15 @@ async function unmark(key: string) {
   await sql`delete from sent_notifications where key = ${key}`;
 }
 
-const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const hm = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
 
 /**
- * Sends morning briefings and event reminders.
+ * Sends morning briefings, evening briefings (about tomorrow) and event reminders.
  * Vercel's daily cron calls it with ?morning=all (Hobby plan: once a day). For reminders and an exact
  * morning hour, an outside service (e.g. cron-job.org) can call it every 5 minutes.
  * Needs the header Authorization: Bearer <CRON_SECRET>.
@@ -32,31 +38,79 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "Not allowed" }, { status: 401 });
   }
-  if (!pushConfigured()) return Response.json({ skipped: "VAPID keys are not set" });
+  if (!pushConfigured())
+    return Response.json({ skipped: "VAPID keys are not set" });
   const sql = await db();
   // Vercel's daily run (?morning=all) sends every briefing at once. When an outside pinger has run in
   // the last hour, it already sends each briefing at the user's own hour, so the daily run must not.
   let forceMorning = new URL(req.url).searchParams.get("morning") === "all";
   if (forceMorning) {
-    const [p] = await sql`select 1 from sent_notifications where key = 'pinger' and created_at > now() - interval '1 hour'`;
+    const [p] =
+      await sql`select 1 from sent_notifications where key = 'pinger' and created_at > now() - interval '1 hour'`;
     if (p) forceMorning = false;
   } else {
     await sql`insert into sent_notifications (key) values ('pinger') on conflict (key) do update set created_at = now()`;
   }
   const now = localNow();
-  const users = await sql<{ id: string; name: string; place: string; lat: number; lon: number; morning_push: boolean; brief_hour: number; remind_minutes: number | null }[]>`
-    select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.remind_minutes from users u
-    where (u.morning_push or u.remind_minutes is not null)
+  const users = await sql<
+    {
+      id: string;
+      name: string;
+      place: string;
+      lat: number;
+      lon: number;
+      morning_push: boolean;
+      brief_hour: number;
+      evening_push: boolean;
+      evening_hour: number;
+      remind_minutes: number | null;
+    }[]
+  >`
+    select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.evening_push, u.evening_hour, u.remind_minutes from users u
+    where (u.morning_push or u.evening_push or u.remind_minutes is not null)
       and exists (select 1 from push_subscriptions p where p.user_id = u.id)`;
 
-  let briefs = 0, reminders = 0;
+  let briefs = 0,
+    evenings = 0,
+    reminders = 0;
   for (const u of users) {
     try {
       const mk = `morning:${u.id}:${now.day}`;
-      if (u.morning_push && (forceMorning || now.hour >= u.brief_hour) && now.hour < 22 && (await once(mk))) {
+      if (
+        u.morning_push &&
+        (forceMorning || now.hour >= u.brief_hour) &&
+        now.hour < 22 &&
+        (await once(mk))
+      ) {
         const b = await getBrief(u, { refresh: true });
-        if (await sendToUser(u.id, { title: "Morning briefing", body: b.text, tag: "brief" })) briefs++;
+        if (
+          await sendToUser(u.id, {
+            title: "Morning briefing",
+            body: b.text,
+            tag: "brief",
+          })
+        )
+          briefs++;
         else await unmark(mk);
+      }
+      // The evening briefing needs the outside pinger (Vercel Hobby runs only once a day, in the morning).
+      const ek = `evening:${u.id}:${now.day}`;
+      if (
+        u.evening_push &&
+        !forceMorning &&
+        now.hour >= u.evening_hour &&
+        (await once(ek))
+      ) {
+        const b = await getBrief(u, { refresh: true, for: "tomorrow" });
+        if (
+          await sendToUser(u.id, {
+            title: "Tomorrow",
+            body: b.text,
+            tag: "evening",
+          })
+        )
+          evenings++;
+        else await unmark(ek);
       }
       if (u.remind_minutes) {
         const { events } = await loadUserEvents(u.id, 1);
@@ -82,5 +136,5 @@ export async function GET(req: Request) {
     }
   }
   await sql`delete from sent_notifications where created_at < now() - interval '3 days'`;
-  return Response.json({ users: users.length, briefs, reminders });
+  return Response.json({ users: users.length, briefs, evenings, reminders });
 }
