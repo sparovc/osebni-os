@@ -8,6 +8,7 @@ import { normalizeItems } from "../src/lib/aiParse";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
 import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
+import { cleanSheets, parseCsv, toCell } from "../src/lib/plan";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -123,6 +124,17 @@ assert.equal(detectKind("Predavanje IS", undefined, undefined, "FOV, predavalnic
 assert.equal(detectKind("Seminar iz managementa"), "exercise");
 assert.equal(detectKind("Rok za seminarsko"), undefined);
 assert.equal(detectKind("Kava z Majo"), undefined);
+{
+  assert.deepEqual(parseCsv('Kategorija;Jan;Feb\r\nNajemnina;350;350\r\n"Hrana; trgovina";"1.234,50";-20\r\n'), [["Kategorija", "Jan", "Feb"], ["Najemnina", 350, 350], ["Hrana; trgovina", 1234.5, -20]]);
+  assert.deepEqual(parseCsv("a,b\n1,234.5\n"), [["a", "b"], [1, 234.5]]);
+  assert.equal(toCell("1,234.50"), 1234.5);
+  assert.equal(toCell("12 %"), 12);
+  assert.equal(toCell("BMW"), "BMW");
+  const c = cleanSheets([{ name: "Plan", rows: [["A", null, null], [1, Infinity, null], [null, null, null]] }, { name: "Empty", rows: [[null]] }, "junk"]);
+  assert.deepEqual(c, [{ name: "Plan", rows: [["A"], [1]] }]);
+  assert.equal(cleanSheets([]), null);
+  assert.equal(cleanSheets([{ name: "x", rows: [[{ evil: 1 }]] }])?.[0].rows[0][0], "[object Object]");
+}
 
 {
   const ev = (title: string, id = "c:1") => ({ id, cal: "FOV", color: "#000", title, start: "2026-12-17T13:15:00Z", end: null, allDay: false });

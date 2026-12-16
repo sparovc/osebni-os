@@ -107,6 +107,12 @@ create table if not exists watchlist (
   created_at timestamptz not null default now(),
   primary key (user_id, symbol)
 );
+create table if not exists finance_plans (
+  user_id uuid primary key references users(id) on delete cascade,
+  file_name text not null,
+  sheets jsonb not null,
+  updated_at timestamptz not null default now()
+);
 create table if not exists notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
