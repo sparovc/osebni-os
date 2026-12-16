@@ -14,7 +14,7 @@ type State = {
 async function post(data: unknown): Promise<State> {
   const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "Napaka.");
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j;
 }
 
@@ -60,18 +60,18 @@ export default function Obvestila() {
 
   const enable = () =>
     act(async () => {
-      if (!st?.publicKey) throw new Error("Obvestila na strežniku še niso nastavljena.");
+      if (!st?.publicKey) throw new Error("Notifications aren't set up on the server yet.");
       const perm = await Notification.requestPermission();
       if (perm !== "granted") {
         setHere(perm === "denied" ? "blocked" : "off");
-        throw new Error("Brez dovoljenja za obvestila ne gre.");
+        throw new Error("Notifications need your permission.");
       }
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(st.publicKey) });
       setSt(await post({ action: "subscribe", subscription: sub.toJSON() }));
       setHere("on");
-      setMsg({ text: "Obvestila so vklopljena na tej napravi." });
+      setMsg({ text: "Notifications are on for this device." });
     });
 
   const disable = () =>
@@ -93,57 +93,57 @@ export default function Obvestila() {
       setMsg({ text: "Shranjeno." });
     });
 
-  if (!st) return <p className="muted">Nalagam…</p>;
+  if (!st) return <p className="muted">Loading…</p>;
   if (!st.configured)
-    return <p className="muted">Obvestila na strežniku še niso nastavljena (manjkata ključa VAPID, glej README).</p>;
+    return <p className="muted">Notifications aren’t set up on the server yet (VAPID keys missing, see README).</p>;
 
   return (
     <div className="stackform">
       {here === "ios-install" && (
-        <p className="small">Na iPhonu najprej dodaj stran na začetni zaslon (Safari → Deli → Dodaj na začetni zaslon), jo odpri od tam in se vrni sem.</p>
+        <p className="small">On iPhone, first add the site to your Home Screen (Safari → Share → Add to Home Screen), open it from there and come back here.</p>
       )}
-      {here === "unsupported" && <p className="small muted">Ta brskalnik ne podpira obvestil.</p>}
-      {here === "blocked" && <p className="small err">Obvestila so za to stran blokirana. Dovoli jih v nastavitvah brskalnika ali telefona in osveži stran.</p>}
+      {here === "unsupported" && <p className="small muted">This browser doesn’t support notifications.</p>}
+      {here === "blocked" && <p className="small err">Notifications are blocked for this site. Allow them in your browser or phone settings and reload.</p>}
       {(here === "off" || here === "on") && (
         <div className="row-btns">
           {here === "off" ? (
-            <button className="btn" onClick={enable} disabled={busy}>Vklopi obvestila na tej napravi</button>
+            <button className="btn" onClick={enable} disabled={busy}>Turn on notifications on this device</button>
           ) : (
             <>
-              <button className="btn" onClick={() => act(async () => { await post({ action: "test" }); setMsg({ text: "Testno obvestilo je poslano." }); })} disabled={busy}>
-                Pošlji testno obvestilo
+              <button className="btn" onClick={() => act(async () => { await post({ action: "test" }); setMsg({ text: "Test notification sent." }); })} disabled={busy}>
+                Send a test notification
               </button>
-              <button className="btn ghost" onClick={disable} disabled={busy}>Izklopi na tej napravi</button>
+              <button className="btn ghost" onClick={disable} disabled={busy}>Turn off on this device</button>
             </>
           )}
         </div>
       )}
-      <p className="small muted">Naprave z vklopljenimi obvestili: {st.devices}. Vklopi jih na vsakem telefonu ali računalniku posebej.</p>
+      <p className="small muted">Devices with notifications on: {st.devices}. Turn them on separately on each phone or computer.</p>
 
       <label className="check">
         <input type="checkbox" checked={st.morningPush} onChange={(e) => save({ morningPush: e.target.checked })} disabled={busy} />
-        Jutranji briefing kot obvestilo
+        Morning briefing as a notification
       </label>
-      <label htmlFor="brief-hour">Ura briefinga</label>
+      <label htmlFor="brief-hour">Briefing time</label>
       <select id="brief-hour" value={st.briefHour} onChange={(e) => save({ briefHour: Number(e.target.value) })} disabled={busy}>
         {[5, 6, 7, 8, 9, 10].map((h) => (
           <option key={h} value={h}>{`${h}:00`}</option>
         ))}
       </select>
-      <label htmlFor="remind">Opomnik pred dogodki</label>
+      <label htmlFor="remind">Reminder before events</label>
       <select
         id="remind"
         value={st.remindMinutes ?? ""}
         onChange={(e) => save({ remindMinutes: e.target.value === "" ? null : Number(e.target.value) })}
         disabled={busy}
       >
-        <option value="">Izklopljeno</option>
+        <option value="">Off</option>
         {[5, 10, 15, 30, 60].map((m) => (
-          <option key={m} value={m}>{`${m} min prej`}</option>
+          <option key={m} value={m}>{`${m} min before`}</option>
         ))}
       </select>
       <p className="small muted">
-        Na brezplačnem Vercelu se samodejno preverja enkrat na dan, zato briefing pride zgodaj zjutraj, med 6. in 9. uro. Za točno uro in opomnike pred dogodki mora biti nastavljen zunanji časovnik (glej README).
+        On free Vercel the server checks once a day, so without an outside timer the briefing arrives early, between 6 and 9. For the exact hour and event reminders, an outside timer must be set up (see README).
       </p>
       {msg && <p className={msg.err ? "err" : "ok"} role="status">{msg.text}</p>}
     </div>

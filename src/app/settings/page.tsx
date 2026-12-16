@@ -14,12 +14,12 @@ async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
     body: data ? JSON.stringify(data) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) location.href = "/prijava";
-  if (!r.ok) throw new Error(j.error || "Napaka.");
+  if (r.status === 401) location.href = "/login";
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j as T;
 }
 
-export default function Nastavitve() {
+export default function Settings() {
   const [me, setMe] = useState<Me | null>(null);
   const [cals, setCals] = useState<Cal[]>([]);
   const [msg, setMsg] = useState<{ k: string; text: string; err?: boolean } | null>(null);
@@ -27,7 +27,7 @@ export default function Nastavitve() {
   const [isNew, setIsNew] = useState(false);
 
   useEffect(() => {
-    setIsNew(new URLSearchParams(location.search).has("nov"));
+    setIsNew(new URLSearchParams(location.search).has("new"));
     api<Me>("/api/me").then(setMe).catch(() => {});
     api<Cal[]>("/api/calendars").then(setCals).catch(() => {});
   }, []);
@@ -51,20 +51,20 @@ export default function Nastavitve() {
   return (
     <div className="app settings">
       <header className="bar">
-        <Link href="/" className="back">← Nazaj</Link>
-        <h1>Nastavitve</h1>
+        <Link href="/" className="back">← Back</Link>
+        <h1>Settings</h1>
       </header>
 
       {isNew && (
         <section className="card lime">
-          <h2>Živjo{me?.name ? `, ${me.name}` : ""}!</h2>
-          <p>Za začetek poveži svoje koledarje spodaj in nastavi kraj za vreme. Potem pojdi nazaj na pregled.</p>
+          <h2>Hi{me?.name ? `, ${me.name}` : ""}!</h2>
+          <p>To start, link your calendars below and set your place for the weather. Then go back to the dashboard.</p>
         </section>
       )}
 
       <section className="card">
-        <h2>Koledarji</h2>
-        {cals.length === 0 && <p className="muted">Še ni povezanih koledarjev.</p>}
+        <h2>Calendars</h2>
+        {cals.length === 0 && <p className="muted">No calendars linked yet.</p>}
         <ul className="list">
           {cals.map((c) => (
             <li key={c.id}>
@@ -83,7 +83,7 @@ export default function Nastavitve() {
                   })
                 }
               >
-                Odstrani
+                Remove
               </button>
             </li>
           ))}
@@ -98,36 +98,36 @@ export default function Nastavitve() {
               const c = await api<Cal & { upcoming: number }>("/api/calendars", "POST", f);
               setCals((l) => [...l, c]);
               form.reset();
-              say("cal", `Povezano: ${c.name}. V naslednjih 30 dneh ${c.upcoming} dogodkov.`);
+              say("cal", `Linked: ${c.name}. ${c.upcoming} events in the next 30 days.`);
             });
           }}
         >
-          <label htmlFor="cal-name">Ime</label>
-          <input id="cal-name" name="name" placeholder="npr. Google, Apple, FOV" required maxLength={40} />
-          <label htmlFor="cal-url">Povezava (.ics ali webcal://)</label>
+          <label htmlFor="cal-name">Name</label>
+          <input id="cal-name" name="name" placeholder="e.g. Google, Apple, School" required maxLength={40} />
+          <label htmlFor="cal-url">Link (.ics or webcal://)</label>
           <input id="cal-url" name="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" required inputMode="url" autoCapitalize="none" />
-          <button className="btn" disabled={busy === "cal"}>{busy === "cal" ? "Preverjam povezavo…" : "Poveži koledar"}</button>
+          <button className="btn" disabled={busy === "cal"}>{busy === "cal" ? "Checking link…" : "Link calendar"}</button>
           {note("cal")}
         </form>
         <details className="help">
-          <summary>Kje dobim povezavo?</summary>
-          <p><b>Google:</b> calendar.google.com → Nastavitve → izberi koledar → Integriraj koledar → <b>Tajni naslov v formatu iCal</b>.</p>
-          <p><b>Apple (iCloud):</b> na iPhonu Koledar → Koledarji → (i) ob koledarju → vklopi <b>Javni koledar</b> → Deli povezavo. Povezava se začne z webcal://.</p>
-          <p><b>Šola:</b> prilepi povezavo .ics s spletne strani urnika.</p>
-          <p className="small muted">Povezava je kot geslo: kdor jo ima, vidi koledar. Tukaj je shranjena samo pod tvojim računom in se drugim ne prikaže. Dogodki se osvežijo vsakih 10 minut.</p>
+          <summary>Where do I get the link?</summary>
+          <p><b>Google:</b> calendar.google.com → Settings → pick the calendar → Integrate calendar → <b>Secret address in iCal format</b>.</p>
+          <p><b>Apple (iCloud):</b> on iPhone Calendar → Calendars → (i) next to the calendar → turn on <b>Public Calendar</b> → Share Link. It starts with webcal://.</p>
+          <p><b>School:</b> paste the .ics link from the timetable website.</p>
+          <p className="small muted">The link works like a password: anyone who has it can see the calendar. Here it is stored only under your account and never shown to others. Events refresh every 10 minutes.</p>
         </details>
       </section>
 
       <section className="card">
-        <h2>Obvestila na telefon</h2>
+        <h2>Phone notifications</h2>
         <Obvestila />
       </section>
 
       <section className="card">
-        <h2>Profil</h2>
+        <h2>Profile</h2>
         {me && (
           <>
-            <p className="muted small">Uporabniško ime: {me.username}</p>
+            <p className="muted small">Username: {me.username}</p>
             <form
               className="row2"
               onSubmit={(e) => {
@@ -135,13 +135,13 @@ export default function Nastavitve() {
                 const name = String(new FormData(e.currentTarget).get("name"));
                 run("name", async () => {
                   setMe(await api<Me>("/api/me", "PATCH", { name }));
-                  say("name", "Shranjeno.");
+                  say("name", "Saved.");
                 });
               }}
             >
-              <label htmlFor="pname">Ime</label>
+              <label htmlFor="pname">Name</label>
               <input id="pname" name="name" defaultValue={me.name} maxLength={60} required />
-              <button className="btn" disabled={busy === "name"}>Shrani</button>
+              <button className="btn" disabled={busy === "name"}>Save</button>
             </form>
             {note("name")}
             <form
@@ -152,13 +152,13 @@ export default function Nastavitve() {
                 run("place", async () => {
                   const m = await api<Me>("/api/me", "PATCH", { place });
                   setMe(m);
-                  say("place", `Vreme za: ${m.place}.`);
+                  say("place", `Weather for: ${m.place}.`);
                 });
               }}
             >
-              <label htmlFor="place">Kraj za vreme</label>
+              <label htmlFor="place">Place for weather</label>
               <input id="place" name="place" defaultValue={me.place} maxLength={80} required />
-              <button className="btn" disabled={busy === "place"}>Shrani</button>
+              <button className="btn" disabled={busy === "place"}>Save</button>
             </form>
             {note("place")}
           </>
@@ -166,7 +166,7 @@ export default function Nastavitve() {
       </section>
 
       <section className="card">
-        <h2>Geslo</h2>
+        <h2>Password</h2>
         <form
           className="stackform"
           onSubmit={(e) => {
@@ -176,34 +176,34 @@ export default function Nastavitve() {
             run("pw", async () => {
               await api("/api/me", "PATCH", f);
               form.reset();
-              say("pw", "Geslo je spremenjeno.");
+              say("pw", "Password changed.");
             });
           }}
         >
-          <label htmlFor="oldPassword">Trenutno geslo</label>
+          <label htmlFor="oldPassword">Current password</label>
           <input id="oldPassword" name="oldPassword" type="password" autoComplete="current-password" required />
-          <label htmlFor="newPassword">Novo geslo (vsaj 8 znakov)</label>
+          <label htmlFor="newPassword">New password (at least 8 characters)</label>
           <input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={8} required />
-          <button className="btn" disabled={busy === "pw"}>Spremeni geslo</button>
+          <button className="btn" disabled={busy === "pw"}>Change password</button>
           {note("pw")}
         </form>
       </section>
 
       <section className="card">
-        <h2>Račun</h2>
+        <h2>Account</h2>
         <button
           className="btn"
           onClick={() =>
             run("out", async () => {
               await api("/api/auth/logout", "POST");
-              location.href = "/prijava";
+              location.href = "/login";
             })
           }
         >
-          Odjava
+          Sign out
         </button>
         <details className="help danger">
-          <summary>Izbriši račun</summary>
+          <summary>Delete account</summary>
           <form
             className="stackform"
             onSubmit={(e) => {
@@ -211,14 +211,14 @@ export default function Nastavitve() {
               const password = String(new FormData(e.currentTarget).get("password"));
               run("del", async () => {
                 await api("/api/me", "DELETE", { password });
-                location.href = "/prijava";
+                location.href = "/login";
               });
             }}
           >
-            <p className="small">Izbriše račun ter vse koledarje, dogodke, naloge in zapiske. Tega ni mogoče razveljaviti.</p>
-            <label htmlFor="delpw">Geslo za potrditev</label>
+            <p className="small">Deletes your account and all calendars, events, tasks and notes. This can’t be undone.</p>
+            <label htmlFor="delpw">Password to confirm</label>
             <input id="delpw" name="password" type="password" autoComplete="current-password" required />
-            <button className="btn danger" disabled={busy === "del"}>Trajno izbriši račun</button>
+            <button className="btn danger" disabled={busy === "del"}>Delete account for good</button>
             {note("del")}
           </form>
         </details>

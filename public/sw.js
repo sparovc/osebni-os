@@ -10,7 +10,7 @@ self.addEventListener("push", (event) => {
     data = { body: event.data ? event.data.text() : "" };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || "Osebni OS", {
+    self.registration.showNotification(data.title || "Personal OS", {
       body: data.body || "",
       tag: data.tag,
       icon: "/apple-icon.png",

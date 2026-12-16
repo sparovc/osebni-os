@@ -6,8 +6,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const u = await requireUser();
   if (u instanceof Response) return u;
   const { id } = await params;
-  if (!UUID_RE.test(id)) return bad("Neveljaven zapisek.");
+  if (!UUID_RE.test(id)) return bad("Invalid note.");
   const sql = await db();
   const r = await sql`delete from notes where id = ${id} and user_id = ${u.id}`;
-  return r.count ? Response.json({ ok: true }) : bad("Zapiska ni.", 404);
+  return r.count ? Response.json({ ok: true }) : bad("Note not found.", 404);
 }

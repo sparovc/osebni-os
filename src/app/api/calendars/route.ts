@@ -21,18 +21,18 @@ export async function POST(req: Request) {
   const b = await body(req);
   const name = str(b.name, 40);
   const url = normalizeCalendarUrl(str(b.url, 2000));
-  if (!name) return bad("Vpiši ime koledarja, npr. Google ali FOV.");
-  if (!url) return bad("Povezava mora biti https:// ali webcal:// naslov koledarja (.ics).");
+  if (!name) return bad("Enter a calendar name, e.g. Google or School.");
+  if (!url) return bad("The link must be an https:// or webcal:// calendar address (.ics).");
   const sql = await db();
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from calendars where user_id = ${u.id}`;
-  if (n >= 10) return bad("Največ 10 koledarjev.");
+  if (n >= 10) return bad("At most 10 calendars.");
   let count = 0;
   try {
     const text = await fetchCalendarText(url.toString());
-    if (!text.includes("BEGIN:VCALENDAR")) return bad("Na tej povezavi ni koledarja (.ics).");
+    if (!text.includes("BEGIN:VCALENDAR")) return bad("There is no calendar (.ics) at this link.");
     count = eventsFromIcs(text, name, new Date(Date.now() - 864e5), new Date(Date.now() + 30 * 864e5)).length;
   } catch (err) {
-    return bad(`Koledarja ni bilo mogoče prebrati: ${(err as Error).message}.`);
+    return bad(`Could not read the calendar: ${(err as Error).message}.`);
   }
   const color = CAL_COLORS[n % CAL_COLORS.length];
   const [row] = await sql<{ id: string }[]>`

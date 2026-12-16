@@ -19,7 +19,7 @@ async function unmark(key: string) {
   await sql`delete from sent_notifications where key = ${key}`;
 }
 
-const hm = (iso: string) => new Intl.DateTimeFormat("sl-SI", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /**
  * Sends morning briefings and event reminders.
@@ -30,9 +30,9 @@ const hm = (iso: string) => new Intl.DateTimeFormat("sl-SI", { timeZone: TZ, hou
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return Response.json({ error: "Ni dovoljeno" }, { status: 401 });
+    return Response.json({ error: "Not allowed" }, { status: 401 });
   }
-  if (!pushConfigured()) return Response.json({ skipped: "VAPID ključi niso nastavljeni" });
+  if (!pushConfigured()) return Response.json({ skipped: "VAPID keys are not set" });
   const sql = await db();
   // Vercel's daily run (?morning=all) sends every briefing at once. When an outside pinger has run in
   // the last hour, it already sends each briefing at the user's own hour, so the daily run must not.
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
       const mk = `morning:${u.id}:${now.day}`;
       if (u.morning_push && (forceMorning || now.hour >= u.brief_hour) && now.hour < 22 && (await once(mk))) {
         const b = await getBrief(u, { refresh: true });
-        if (await sendToUser(u.id, { title: "Jutranji briefing", body: b.text, tag: "brief" })) briefs++;
+        if (await sendToUser(u.id, { title: "Morning briefing", body: b.text, tag: "brief" })) briefs++;
         else await unmark(mk);
       }
       if (u.remind_minutes) {
@@ -70,7 +70,7 @@ export async function GET(req: Request) {
           const mins = Math.max(1, Math.round((t - Date.now()) / 60e3));
           const ok = await sendToUser(u.id, {
             title: e.title,
-            body: `Čez ${mins} min, ob ${hm(e.start)}${e.location ? ` · ${e.location}` : ""}`,
+            body: `In ${mins} min, at ${hm(e.start)}${e.location ? ` · ${e.location}` : ""}`,
             tag: `rem-${e.id}`,
           });
           if (ok) reminders++;

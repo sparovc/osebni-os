@@ -11,6 +11,8 @@ export type Parsed =
 const DAYS: Record<string, number> = {
   ned: 0, nedelja: 0, pon: 1, ponedeljek: 1, tor: 2, torek: 2, sre: 3, sreda: 3,
   čet: 4, cet: 4, četrtek: 4, cetrtek: 4, pet: 5, petek: 5, sob: 6, sobota: 6,
+  sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3,
+  thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6,
 };
 
 export function ymd(d: Date) {
@@ -20,7 +22,7 @@ export function ymd(d: Date) {
 export function parseCommand(input: string, now = new Date()): Parsed {
   let s = input.trim();
   if (!s) return { kind: "empty" };
-  const note = s.match(/^(z|zapisek|note)\s*:\s*(.+)$/i);
+  const note = s.match(/^(z|n|zapisek|note)\s*:\s*(.+)$/i);
   if (note) return { kind: "note", text: note[2].trim() };
 
   let date: string | null = null;
@@ -33,13 +35,13 @@ export function parseCommand(input: string, now = new Date()): Parsed {
     return m;
   };
 
-  const rel = take(/(^|\s)(danes|jutri|pojutrišnjem|pojutrisnjem)(?=\s|$)/i);
+  const rel = take(/(^|\s)(danes|today|jutri|tomorrow|pojutrišnjem|pojutrisnjem)(?=\s|$)/i);
   if (rel) {
-    const add = { danes: 0, jutri: 1 }[rel[2].toLowerCase() as "danes" | "jutri"] ?? 2;
+    const add = ({ danes: 0, today: 0, jutri: 1, tomorrow: 1 } as Record<string, number>)[rel[2].toLowerCase()] ?? 2;
     date = ymd(new Date(day.getFullYear(), day.getMonth(), day.getDate() + add));
   }
   if (!date) {
-    const wd = take(/(^|\s)(ponedeljek|torek|sreda|četrtek|cetrtek|petek|sobota|nedelja|pon|tor|sre|čet|cet|pet|sob|ned)\.?(?=\s|$)/i);
+    const wd = take(/(^|\s)(ponedeljek|torek|sreda|četrtek|cetrtek|petek|sobota|nedelja|pon|tor|sre|čet|cet|pet|sob|ned|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?(?=\s|$)/i);
     if (wd) {
       const target = DAYS[wd[2].toLowerCase()];
       const diff = (target - day.getDay() + 7) % 7 || 7;
@@ -57,12 +59,12 @@ export function parseCommand(input: string, now = new Date()): Parsed {
     }
   }
   let end: string | null = null;
-  const range = take(/(^|\s)(?:od\s)?([01]?\d|2[0-3])[:.]([0-5]\d)\s?(?:-|–|do)\s?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
+  const range = take(/(^|\s)(?:od\s|from\s)?([01]?\d|2[0-3])[:.]([0-5]\d)\s?(?:-|–|do|to)\s?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
   if (range) {
     time = `${range[2].padStart(2, "0")}:${range[3]}`;
     end = `${range[4].padStart(2, "0")}:${range[5]}`;
   } else {
-    const tm = take(/(^|\s)(?:ob\s)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
+    const tm = take(/(^|\s)(?:ob\s|at\s)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$)/i);
     if (tm) time = `${tm[2].padStart(2, "0")}:${tm[3]}`;
   }
   const title = s.trim();

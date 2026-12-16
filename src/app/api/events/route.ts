@@ -12,11 +12,11 @@ export async function POST(req: Request) {
   const day = optDay(b.day);
   const start = optTime(b.startTime);
   let end = optTime(b.endTime);
-  if (!title) return bad("Vpiši naslov.");
-  if (!day) return bad("Izberi datum.");
-  if (start === undefined || end === undefined) return bad("Čas mora biti v obliki 10:00.");
+  if (!title) return bad("Enter a title.");
+  if (!day) return bad("Pick a date.");
+  if (start === undefined || end === undefined) return bad("Time must look like 10:00.");
   if (!start) end = null;
-  if (start && end && end <= start) return bad("Konec mora biti po začetku.");
+  if (start && end && end <= start) return bad("End must be after start.");
   const sql = await db();
   const [r] = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }[]>`
     insert into events (user_id, title, day, start_time, end_time, place)

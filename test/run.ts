@@ -4,6 +4,7 @@ import { parseCommand } from "../src/lib/command";
 import { eventsFromIcs, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
+import { normalizeItems } from "../src/lib/aiParse";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -16,6 +17,10 @@ const cases: [string, unknown][] = [
   ["kupi mleko", { kind: "task", title: "Kupi mleko", date: null, time: null }],
   ["z: ideja", { kind: "note", text: "ideja" }],
   ["10:00", { kind: "empty" }],
+  ["tomorrow at 9:15 dentist", { kind: "event", title: "Dentist", date: "2026-12-16", start: "09:15", end: "10:15" }],
+  ["friday 18:00 to 20:00 dinner", { kind: "event", title: "Dinner", date: "2026-12-18", start: "18:00", end: "20:00" }],
+  ["buy sun cream", { kind: "task", title: "Buy sun cream", date: null, time: null }],
+  ["n: gift idea", { kind: "note", text: "gift idea" }],
 ];
 for (const [input, want] of cases) assert.deepEqual(parseCommand(input, now), want, input);
 
@@ -43,10 +48,38 @@ for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"]) assert.ok(!privateA
 // Briefing brez AI
 const rb = ruleBrief({
   name: "Aljaž", date: "sreda, 16. december", place: "Kranj",
-  weather: { text: "dež", min: 2, max: 6, rain: 80 },
+  weather: { text: "rain", min: 2, max: 6, rain: 80 },
   events: [{ time: "10:00–11:30", title: "Kolokvij PIS", place: null, calendar: "FOV" }],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, dueToday: false }],
 });
-for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Odprte naloge: 1, 1 zamujenih", "vzemi dežnik"]) assert.ok(rb.includes(part), part);
+for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Open tasks: 1, 1 overdue", "take an umbrella"]) assert.ok(rb.includes(part), part);
+
+// AI vnos: preveri in uredi, kar vrne model
+const items = normalizeItems(
+  {
+    items: [
+      { type: "event", title: "kava z Majo", date: "2026-12-17", start: "15:00", end: null, place: "Kranj" },
+      { type: "event", title: "rojstni dan", date: "2026-12-20", start: null, end: "10:00" },
+      { type: "event", title: "slab", date: "2026-12-17", start: "14:00", end: "13:00" },
+      { type: "task", title: "oddaj seminarsko", date: "2026-12-18" },
+      { type: "task", title: "brez datuma", date: "jutri" },
+      { type: "task", title: "", date: null },
+      { type: "note", text: "ideja za darilo" },
+      { type: "event", title: "daleč", date: "2099-01-01", start: "9:00" },
+      { type: "hack", title: "x" },
+    ],
+  },
+  "2026-12-16",
+);
+assert.deepEqual(items, [
+  { type: "event", title: "Kava z Majo", date: "2026-12-17", start: "15:00", end: "16:00", place: "Kranj" },
+  { type: "event", title: "Rojstni dan", date: "2026-12-20", start: null, end: null, place: null },
+  { type: "event", title: "Slab", date: "2026-12-17", start: "14:00", end: "15:00", place: null },
+  { type: "task", title: "Oddaj seminarsko", date: "2026-12-18" },
+  { type: "task", title: "Brez datuma", date: null },
+  { type: "note", text: "ideja za darilo" },
+  { type: "event", title: "Daleč", date: "2026-12-16", start: "09:00", end: "10:00", place: null },
+]);
+assert.deepEqual(normalizeItems("nonsense", "2026-12-16"), []);
 
 console.log("Vsi testi so uspešni.");

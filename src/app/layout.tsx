@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Osebni OS",
-  description: "Koledar, naloge, vreme in jutranji pregled na enem mestu.",
-  appleWebApp: { capable: true, title: "Osebni OS", statusBarStyle: "black-translucent" },
+  title: "Personal OS",
+  description: "Calendar, tasks, notes, weather and a morning briefing in one place.",
+  appleWebApp: { capable: true, title: "Personal OS", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -19,7 +19,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="sl">
+    <html lang="en">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

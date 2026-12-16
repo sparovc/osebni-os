@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { parseCommand, ymd } from "@/lib/command";
+import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
+import type { InputItem } from "@/lib/aiParse";
 import { weatherText } from "@/lib/weather";
+import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 
-type Task = { id: string; title: string; date: string | null; time: string | null; done: boolean; created: number };
 type Note = { id: string; text: string; created: number };
 type Me = { username: string; name: string; place: string };
 type Weather = {
@@ -22,8 +23,17 @@ type Weather = {
   };
 };
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
-type Tab = "danes" | "jutri" | "teden";
+type Range = "today" | "tomorrow" | "week";
+type View = "today" | "calendar" | "tasks" | "notes";
 type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string };
+type Pending = { items: (InputItem & { on: boolean })[]; ai: boolean };
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "today", label: "Today" },
+  { id: "calendar", label: "Calendar" },
+  { id: "tasks", label: "Tasks" },
+  { id: "notes", label: "Notes" },
+];
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -32,17 +42,17 @@ async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
     body: data ? JSON.stringify(data) : undefined,
   });
   if (r.status === 401) {
-    location.href = "/prijava";
-    throw new Error("Prijava potrebna");
+    location.href = "/login";
+    throw new Error("Sign in required");
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "Napaka.");
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j as T;
 }
 
-const timeFmt = new Intl.DateTimeFormat("sl-SI", { hour: "2-digit", minute: "2-digit" });
-const dayFmt = new Intl.DateTimeFormat("sl-SI", { weekday: "long", day: "numeric", month: "long" });
-const shortDayFmt = new Intl.DateTimeFormat("sl-SI", { weekday: "short", day: "numeric", month: "numeric" });
+const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const shortDayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 function eventDay(e: CalEvent) {
   return e.allDay ? e.start : ymd(new Date(e.start));
@@ -52,23 +62,14 @@ function eventCovers(e: CalEvent, day: string) {
   const end = e.end ?? e.start;
   return e.start <= day && (day < end || (end === e.start && day === e.start));
 }
-function addDays(day: string, n: number) {
-  const [y, m, d] = day.split("-").map(Number);
-  return ymd(new Date(y, m - 1, d + n));
-}
 function dayLabel(day: string, today: string) {
-  if (day === today) return "Danes";
-  if (day === addDays(today, 1)) return "Jutri";
+  if (day === today) return "Today";
+  if (day === addDays(today, 1)) return "Tomorrow";
   const [y, m, d] = day.split("-").map(Number);
   return shortDayFmt.format(new Date(y, m - 1, d));
 }
-function dogodki(n: number) {
-  const m = n % 100;
-  if (m === 1) return `${n === 1 ? "en" : n} dogodek`;
-  if (m === 2) return `${n} dogodka`;
-  if (m === 3 || m === 4) return `${n} dogodki`;
-  return `${n} dogodkov`;
-}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const sortEvents = (l: CalEvent[]) => l.sort((a, b) => a.start.localeCompare(b.start));
 
 /** Tasks and notes kept in the browser by the first version are moved to the account once. */
 let importing: Promise<void> | null = null;
@@ -102,27 +103,71 @@ function importOldBrowserData() {
   return importing;
 }
 
+function describe(it: InputItem, today: string) {
+  if (it.type === "note") return { kind: "Note", text: it.text, when: "" };
+  if (it.type === "task") return { kind: "Task", text: it.title, when: it.date ? `due ${dayLabel(it.date, today).toLowerCase()}` : "no date" };
+  return {
+    kind: "Event",
+    text: it.title + (it.place ? ` · ${it.place}` : ""),
+    when: `${dayLabel(it.date, today)}${it.start ? ` ${it.start}${it.end ? `–${it.end}` : ""}` : ", all day"}`,
+  };
+}
+
 export default function Dashboard() {
   const [now, setNow] = useState<Date | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [cal, setCal] = useState<CalData | null>(null);
   const [calErr, setCalErr] = useState(false);
+  const [calKey, setCalKey] = useState(0);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [tab, setTab] = useState<Tab>("danes");
+  const [view, setView] = useState<View>("today");
+  const [range, setRange] = useState<Range>("today");
   const [cmd, setCmd] = useState("");
+  const [cmdBusy, setCmdBusy] = useState(false);
   const [flash, setFlash] = useState("");
+  const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftErr, setDraftErr] = useState("");
   const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(null);
   const [briefBusy, setBriefBusy] = useState(false);
+  const [newTask, setNewTask] = useState({ title: "", date: "" });
+  const [newNote, setNewNote] = useState("");
+  const backdropDown = useRef(false);
   const [undoItem, setUndoItem] = useState<{ type: "task"; item: Task } | { type: "note"; item: Note } | null>(null);
 
   useEffect(() => {
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(t);
+  }, []);
+
+  // The open tab lives in the address (#calendar), so a reload keeps it.
+  useEffect(() => {
+    const read = () => {
+      const h = location.hash.slice(1) as View;
+      setView(VIEWS.some((v) => v.id === h) ? h : "today");
+    };
+    read();
+    addEventListener("hashchange", read);
+    return () => removeEventListener("hashchange", read);
+  }, []);
+  function go(v: View) {
+    setView(v);
+    history.replaceState(null, "", v === "today" ? location.pathname : `#${v}`);
+  }
+
+  // Keys 1–4 switch sections, unless you are typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) return;
+      const v = VIEWS[Number(e.key) - 1];
+      if (v) go(v.id);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
   }, []);
 
   const loadCal = useCallback(async () => {
@@ -144,20 +189,21 @@ export default function Dashboard() {
     loadCal();
     api<{ text: string; ai: boolean }>("/api/brief").then(setAiBrief).catch(() => {});
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-    api<Weather>("/api/weather").then(setWeather).catch(() => setWeather({ place: "", error: "ni povezave" }));
+    api<Weather>("/api/weather").then(setWeather).catch(() => setWeather({ place: "", error: "offline" }));
     const t = setInterval(loadCal, 10 * 60_000);
     return () => clearInterval(t);
   }, [loadCal]);
 
   const today = now ? ymd(now) : "";
   const tomorrow = today ? addDays(today, 1) : "";
+  const weekEnd = today ? addDays(mondayOf(today), 6) : "";
 
   const days = useMemo(() => {
     if (!today) return [] as string[];
-    if (tab === "danes") return [today];
-    if (tab === "jutri") return [tomorrow];
+    if (range === "today") return [today];
+    if (range === "tomorrow") return [tomorrow];
     return Array.from({ length: 7 }, (_, i) => addDays(today, i));
-  }, [tab, today, tomorrow]);
+  }, [range, today, tomorrow]);
 
   type Item = { kind: "event"; key: string; sort: string; e: CalEvent } | { kind: "task"; key: string; sort: string; t: Task };
 
@@ -175,26 +221,35 @@ export default function Dashboard() {
     [days, cal, tasks],
   );
 
-  const open = tasks.filter((t) => !t.done && (!t.date || t.date <= today));
+  const open = useMemo(() => tasks.filter((t) => !t.done), [tasks]);
+  const dueNow = open.filter((t) => !t.date || t.date <= today);
   const overdue = open.filter((t) => t.date && t.date < today);
+  const columns = useMemo(
+    () => [
+      { id: "now", title: "Today", hint: "due today or overdue", list: open.filter((t) => t.date && t.date <= today) },
+      { id: "week", title: "This week", hint: "until Sunday", list: open.filter((t) => t.date && t.date > today && t.date <= weekEnd) },
+      { id: "later", title: "Later", hint: "after this week", list: open.filter((t) => t.date && t.date > weekEnd) },
+      { id: "nodate", title: "No date", hint: "whenever", list: open.filter((t) => !t.date) },
+    ],
+    [open, today, weekEnd],
+  );
 
   const briefing = useMemo(() => {
     if (!now) return "";
     const todays = (cal?.events ?? []).filter((e) => eventCovers(e, today));
     const upcoming = todays.filter((e) => !e.allDay && new Date(e.end ?? e.start) > now).sort((a, b) => a.start.localeCompare(b.start));
     const parts: string[] = [];
-    if (me?.name) parts.push(`${now.getHours() < 10 ? "Dobro jutro" : now.getHours() < 18 ? "Živjo" : "Dober večer"}, ${me.name}.`);
-    if (!todays.length) parts.push("Danes v koledarju nimaš ničesar.");
-    else if (upcoming.length)
-      parts.push(`Danes ${dogodki(todays.length)}, naslednji ob ${timeFmt.format(new Date(upcoming[0].start))}: ${upcoming[0].title}.`);
-    else parts.push("Današnji dogodki so mimo.");
-    if (open.length) parts.push(`Odprte naloge: ${open.length}${overdue.length ? `, od tega ${overdue.length} zamujenih` : ""}.`);
+    if (me?.name) parts.push(`${now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Hi" : "Good evening"}, ${me.name}.`);
+    if (!todays.length) parts.push("Nothing in your calendar today.");
+    else if (upcoming.length) parts.push(`${plural(todays.length, "event")} today, next at ${timeFmt.format(new Date(upcoming[0].start))}: ${upcoming[0].title}.`);
+    else parts.push("Today's events are over.");
+    if (dueNow.length) parts.push(`Open tasks: ${dueNow.length}${overdue.length ? `, ${overdue.length} overdue` : ""}.`);
     if (weather?.current) {
       const p = weather.daily?.precipitation_probability_max?.[0] ?? 0;
-      parts.push(`Zunaj ${Math.round(weather.current.temperature_2m)} °C, ${weatherText(weather.current.weather_code)}${p >= 50 ? `, verjetnost padavin ${p} %, vzemi dežnik` : ""}.`);
+      parts.push(`Outside ${Math.round(weather.current.temperature_2m)} °C, ${weatherText(weather.current.weather_code)}${p >= 50 ? `, ${p} % chance of rain, take an umbrella` : ""}.`);
     }
     return parts.join(" ");
-  }, [now, me, cal, today, open.length, overdue.length, weather]);
+  }, [now, me, cal, today, dueNow.length, overdue.length, weather]);
 
   async function refreshBrief() {
     setBriefBusy(true);
@@ -204,37 +259,78 @@ export default function Dashboard() {
     setBriefBusy(false);
   }
 
-  function showFor(date: string | null) {
-    if (date === tomorrow) setTab("jutri");
-    else if (date && date !== today) setTab("teden");
+  function addEventLocal(ev: CalEvent) {
+    setCal((c) => (c ? { ...c, events: sortEvents([...c.events.filter((x) => x.id !== ev.id), ev]) } : c));
+    setCalKey((k) => k + 1);
+  }
+
+  /** Saves confirmed items; returns a short summary. */
+  async function saveItems(items: InputItem[]) {
+    const done: string[] = [];
+    for (const it of items) {
+      if (it.type === "note") {
+        const n = await api<Note>("/api/notes", "POST", { text: it.text });
+        setNotes((l) => [n, ...l]);
+        done.push("a note");
+      } else if (it.type === "task") {
+        const t = await api<Task>("/api/tasks", "POST", { title: it.title, date: it.date });
+        setTasks((l) => [...l, t]);
+        done.push(`task “${it.title}”`);
+      } else {
+        const ev = await api<CalEvent>("/api/events", "POST", { title: it.title, day: it.date, startTime: it.start ?? "", endTime: it.end ?? "", place: it.place ?? "" });
+        addEventLocal(ev);
+        done.push(`event “${it.title}”`);
+      }
+    }
+    return `Added ${done.join(", ")}.`;
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const p = parseCommand(cmd);
+    const text = cmd.trim();
+    if (!text) {
+      setFlash("Try “tomorrow 3pm coffee with Maja and buy milk by Friday”, or “n: gift idea”.");
+      return;
+    }
+    setCmdBusy(true);
+    setFlash("");
     try {
-      if (p.kind === "empty") {
-        setFlash("Napiši npr. »jutri 10:00 kolokvij«, »kupi mleko« ali »z: ideja«.");
+      // Quick notes skip the AI.
+      const quick = text.match(/^(n|z|note|zapisek)\s*:\s*(.+)$/i);
+      if (quick) {
+        setFlash(await saveItems([{ type: "note", text: quick[2].trim() }]));
+        setCmd("");
         return;
       }
-      if (p.kind === "note") {
-        const n = await api<Note>("/api/notes", "POST", { text: p.text });
-        setNotes((l) => [n, ...l]);
-        setFlash("Zapisek shranjen.");
-      } else if (p.kind === "event") {
-        const ev = await api<CalEvent>("/api/events", "POST", { title: p.title, day: p.date, startTime: p.start, endTime: p.end });
-        setCal((c) => (c ? { ...c, events: [...c.events, ev].sort((a, b) => a.start.localeCompare(b.start)) } : c));
-        setFlash(`Dogodek: ${p.title}, ${dayLabel(p.date, today).toLowerCase()} ${p.start}–${p.end}.`);
-        showFor(p.date);
-      } else {
-        const t = await api<Task>("/api/tasks", "POST", { title: p.title, date: p.date });
-        setTasks((l) => [...l, t]);
-        setFlash(p.date ? `Naloga: ${p.title}, ${dayLabel(p.date, today).toLowerCase()}.` : `Naloga: ${p.title}.`);
-        showFor(p.date);
+      const r = await api<{ items: InputItem[]; ai: boolean }>("/api/ai/parse", "POST", { text });
+      if (!r.items.length) {
+        setFlash("Couldn't find anything to add. Try “tomorrow 10:00 exam” or “buy milk”.");
+        return;
       }
+      setPending({ items: r.items.map((it) => ({ ...it, on: true })), ai: r.ai });
+    } catch (err) {
+      setFlash((err as Error).message);
+    } finally {
+      setCmdBusy(false);
+    }
+  }
+
+  async function confirmPending() {
+    if (!pending) return;
+    const chosen = pending.items.filter((i) => i.on).map((i) => {
+      const it: Partial<typeof i> = { ...i };
+      delete it.on;
+      return it as InputItem;
+    });
+    setCmdBusy(true);
+    try {
+      setFlash(chosen.length ? await saveItems(chosen) : "Nothing added.");
+      setPending(null);
       setCmd("");
     } catch (err) {
       setFlash((err as Error).message);
+    } finally {
+      setCmdBusy(false);
     }
   }
 
@@ -254,6 +350,28 @@ export default function Dashboard() {
     setTasks((l) => l.filter((t) => !t.done));
     await Promise.all(done.map((t) => api(`/api/tasks/${t.id}`, "DELETE").catch(() => {})));
   }
+  async function addTask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTask.title.trim()) return;
+    try {
+      const t = await api<Task>("/api/tasks", "POST", { title: newTask.title, date: newTask.date || null });
+      setTasks((l) => [...l, t]);
+      setNewTask({ title: "", date: "" });
+    } catch (err) {
+      setFlash((err as Error).message);
+    }
+  }
+  async function addNote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newNote.trim()) return;
+    try {
+      const n = await api<Note>("/api/notes", "POST", { text: newNote });
+      setNotes((l) => [n, ...l]);
+      setNewNote("");
+    } catch (err) {
+      setFlash((err as Error).message);
+    }
+  }
   async function removeNote(n: Note) {
     setNotes((l) => l.filter((x) => x.id !== n.id));
     await api(`/api/notes/${n.id}`, "DELETE").catch(() => {});
@@ -272,24 +390,27 @@ export default function Dashboard() {
     }
   }
 
-  function newEvent(day?: string) {
+  function newEvent(d: Partial<Draft> = {}) {
     setDraftErr("");
-    setDraft({ title: "", day: day || today, startTime: "", endTime: "", place: "" });
+    setDraft({ title: "", day: today, startTime: "", endTime: "", place: "", ...d });
   }
   function editEvent(e: CalEvent) {
     if (!e.own) return;
     setDraftErr("");
     setDraft({ id: e.own.id, title: e.title, day: e.own.day, startTime: e.own.startTime ?? "", endTime: e.own.endTime ?? "", place: e.location ?? "" });
   }
+  async function moveEvent(e: CalEvent, day: string, startTime: string, endTime: string) {
+    try {
+      addEventLocal(await api<CalEvent>(`/api/events/${e.own!.id}`, "PATCH", { title: e.title, day, startTime, endTime, place: e.location ?? "" }));
+    } catch (err) {
+      setFlash((err as Error).message);
+    }
+  }
   async function saveDraft(ev: React.FormEvent) {
     ev.preventDefault();
     if (!draft) return;
     try {
-      const saved = await api<CalEvent>(draft.id ? `/api/events/${draft.id}` : "/api/events", draft.id ? "PATCH" : "POST", draft);
-      setCal((c) =>
-        c ? { ...c, events: [...c.events.filter((x) => x.id !== saved.id), saved].sort((a, b) => a.start.localeCompare(b.start)) } : c,
-      );
-      showFor(draft.day);
+      addEventLocal(await api<CalEvent>(draft.id ? `/api/events/${draft.id}` : "/api/events", draft.id ? "PATCH" : "POST", draft));
       setDraft(null);
     } catch (err) {
       setDraftErr((err as Error).message);
@@ -300,6 +421,7 @@ export default function Dashboard() {
     try {
       await api(`/api/events/${draft.id}`, "DELETE");
       setCal((c) => (c ? { ...c, events: c.events.filter((x) => x.id !== `own:${draft.id}`) } : c));
+      setCalKey((k) => k + 1);
       setDraft(null);
     } catch (err) {
       setDraftErr((err as Error).message);
@@ -307,7 +429,18 @@ export default function Dashboard() {
   }
 
   const w = weather;
-  const legend = cal ? [...cal.calendars, ...(cal.events.some((e) => e.own) ? [{ name: "Moje", color: "var(--ink)" }] : [])] : [];
+  const legend = cal ? [...cal.calendars, ...(cal.events.some((e) => e.own) ? [{ name: "Mine", color: "var(--ink)" }] : [])] : [];
+
+  const taskRow = (t: Task) => (
+    <li key={t.id} className={t.done ? "done" : t.date && t.date < today ? "late" : ""}>
+      <label>
+        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} /> {t.title}
+      </label>
+      {t.date && <small>{dayLabel(t.date, today)}</small>}
+      <button className="x" aria-label={`Delete ${t.title}`} onClick={() => removeTask(t)}>×</button>
+    </li>
+  );
+
   return (
     <div className="app">
       <header className="top">
@@ -316,8 +449,8 @@ export default function Dashboard() {
           <div className="date">{now ? dayFmt.format(now) : ""}</div>
         </div>
         <div className="top-r">
-          <Link href="/nastavitve" className="me" aria-label="Nastavitve in profil">
-            {me?.name || me?.username || "Profil"} · Nastavitve
+          <Link href="/settings" className="me" aria-label="Settings and profile">
+            {me?.name || me?.username || "Profile"} · Settings
           </Link>
           <div className="wx" aria-live="polite">
             {w?.current ? (
@@ -326,11 +459,11 @@ export default function Dashboard() {
                 <div className="wx-d">
                   {w.place}
                   <br />
-                  {weatherText(w.current.weather_code)}, občutek {Math.round(w.current.apparent_temperature)}°
+                  {weatherText(w.current.weather_code)}, feels {Math.round(w.current.apparent_temperature)}°
                 </div>
               </>
             ) : (
-              <div className="wx-d">{w?.error ? "Vreme ni dosegljivo" : "Nalagam vreme…"}</div>
+              <div className="wx-d">{w?.error ? "Weather unavailable" : "Loading weather…"}</div>
             )}
           </div>
         </div>
@@ -345,182 +478,287 @@ export default function Dashboard() {
             setCmd(e.target.value);
             setFlash("");
           }}
-          placeholder="jutri 10:00 kolokvij · kupi mleko · z: ideja"
-          aria-label="Ukazna vrstica"
+          placeholder="tomorrow 3pm coffee with Maja, buy milk by Friday, n: idea"
+          aria-label="Add with AI: events, tasks and notes"
           autoComplete="off"
-          enterKeyHint="done"
+          enterKeyHint="send"
+          maxLength={500}
         />
-        <button type="submit">Dodaj</button>
+        <button type="submit" disabled={cmdBusy}>{cmdBusy ? "…" : "Add"}</button>
       </form>
       {flash && <p className="flash" role="status">{flash}</p>}
 
-      <section className="brief card lime">
-        <div className="head">
-          <h2>
-            Briefing
-            {aiBrief?.ai && <span className="ai" title="Napisal AI (Groq) iz tvojega koledarja, nalog in vremena">AI</span>}
-          </h2>
-          <button className="re" onClick={refreshBrief} disabled={briefBusy} aria-label="Napiši briefing znova">
-            {briefBusy ? "Pišem…" : "Osveži"}
-          </button>
-        </div>
-        <p>{aiBrief?.text || briefing || "…"}</p>
-      </section>
-
-      <div className="grid">
-        <section className="card agenda">
+      {pending && (
+        <section className="card confirm" aria-labelledby="cf-h">
           <div className="head">
-            <h2>Urnik</h2>
-            <div className="tabs" role="tablist">
-              {(["danes", "jutri", "teden"] as Tab[]).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-                  {t === "danes" ? "Danes" : t === "jutri" ? "Jutri" : "7 dni"}
-                </button>
-              ))}
-            </div>
+            <h2 id="cf-h">
+              Add these?
+              {pending.ai && <span className="ai" title="Read by AI (Groq). Check before adding.">AI</span>}
+            </h2>
           </div>
-          {!cal && !calErr && <p className="muted">Nalagam koledarje…</p>}
-          {calErr && (
-            <p className="muted">
-              Koledarjev ni bilo mogoče naložiti. <button className="link" onClick={loadCal}>Poskusi znova</button>
-            </p>
-          )}
-          {cal && cal.calendars.length === 0 && (
-            <p className="muted">
-              Ni povezanih koledarjev. <Link href="/nastavitve">Poveži Google, Apple ali šolski koledar</Link>.
-            </p>
-          )}
-          {agenda.map(({ day, items }) => (
-            <div key={day} className="day">
-              {tab === "teden" && <h3>{dayLabel(day, today)}</h3>}
-              {items.length === 0 ? (
-                <p className="muted small">{tab === "teden" ? "Prosto." : "Nič v koledarju."}</p>
-              ) : (
-                <ul className="list">
-                  {items.map((it) =>
-                    it.kind === "event" ? (
-                      <li key={it.key} className="ev">
-                        <span className="when">{it.e.allDay ? "ves dan" : timeFmt.format(new Date(it.e.start))}</span>
-                        {it.e.own ? (
-                          <button className="what as-link" onClick={() => editEvent(it.e)}>
-                            {it.e.title}
-                            {it.e.location && <small>{it.e.location}</small>}
-                          </button>
-                        ) : (
-                          <span className="what">
-                            {it.e.title}
-                            {it.e.location && <small>{it.e.location}</small>}
-                          </span>
-                        )}
-                        <span className={`dot ${it.e.own ? "me" : ""}`} style={it.e.own ? undefined : { background: it.e.color }}>
-                          {it.e.cal}
-                        </span>
-                      </li>
-                    ) : (
-                      <li key={it.key} className={`ev task ${it.t.done ? "done" : ""}`}>
-                        <span className="when">—</span>
-                        <label className="what">
-                          <input type="checkbox" checked={it.t.done} onChange={() => toggle(it.t)} /> {it.t.title}
-                        </label>
-                        <span className="dot me">naloga</span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-            </div>
-          ))}
-          <button className="btn add" onClick={() => newEvent(tab === "jutri" ? tomorrow : today)}>+ Dogodek</button>
-          {cal && cal.errors.length > 0 && <p className="err small">Napaka pri: {cal.errors.join(", ")}</p>}
-          {legend.length > 0 && (
-            <p className="legend small">
-              {legend.map((c) => (
-                <span key={c.name}>
-                  <i style={{ background: c.color }} /> {c.name}
-                </span>
-              ))}
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h2>Naloge · {open.length} odprtih</h2>
-          {tasks.length === 0 && <p className="muted">Nič za narediti. Dodaj nalogo v ukazno vrstico zgoraj.</p>}
-          <ul className="list tasks">
-            {[...tasks]
-              .sort((a, b) => Number(a.done) - Number(b.done) || (a.date ?? "9").localeCompare(b.date ?? "9") || a.created - b.created)
-              .map((t) => (
-                <li key={t.id} className={t.done ? "done" : t.date && t.date < today ? "late" : ""}>
-                  <label>
-                    <input type="checkbox" checked={t.done} onChange={() => toggle(t)} /> {t.title}
+          <ul className="list">
+            {pending.items.map((it, i) => {
+              const d = describe(it, today);
+              return (
+                <li key={i}>
+                  <label className="what row">
+                    <input
+                      type="checkbox"
+                      checked={it.on}
+                      onChange={() => setPending({ ...pending, items: pending.items.map((x, j) => (j === i ? { ...x, on: !x.on } : x)) })}
+                    />
+                    <span className={`kind k-${it.type}`}>{d.kind}</span>
+                    <span className="txt">
+                      {d.text}
+                      {d.when && <small>{d.when}</small>}
+                    </span>
                   </label>
-                  {t.date && <small>{dayLabel(t.date, today)}</small>}
-                  <button className="x" aria-label={`Izbriši ${t.title}`} onClick={() => removeTask(t)}>×</button>
                 </li>
-              ))}
+              );
+            })}
           </ul>
-          {tasks.some((t) => t.done) && <button className="link" onClick={clearDone}>Počisti opravljene</button>}
+          <div className="actions">
+            <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
+            <button className="btn" onClick={confirmPending} disabled={cmdBusy || !pending.items.some((i) => i.on)}>
+              Add {pending.items.filter((i) => i.on).length}
+            </button>
+          </div>
         </section>
+      )}
 
-        <section className="card">
-          <h2>Zapiski</h2>
-          {notes.length === 0 && <p className="muted">Začni z »z:« v ukazni vrstici, npr. »z: ideja za darilo«.</p>}
-          <ul className="list notes">
-            {notes.map((n) => (
-              <li key={n.id}>
-                <span>{n.text}</span>
-                <button className="x" aria-label="Izbriši zapisek" onClick={() => removeNote(n)}>×</button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      <nav className="views" role="tablist" aria-label="Sections">
+        {VIEWS.map((v) => (
+          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "on" : ""} onClick={() => go(v.id)} title={`Key ${VIEWS.indexOf(v) + 1}`}>
+            {v.label}
+            {v.id === "tasks" && dueNow.length > 0 && <span className="count">{dueNow.length}</span>}
+            {v.id === "notes" && notes.length > 0 && <span className="count">{notes.length}</span>}
+          </button>
+        ))}
+      </nav>
 
-        {w?.daily && (
-          <section className="card">
-            <h2>Vreme · {w.place}</h2>
-            <ul className="list fc">
-              {w.daily.time.map((d, i) => (
-                <li key={d}>
-                  <span className="when">{dayLabel(d, today)}</span>
-                  <span className="what">{weatherText(w.daily!.weather_code[i])}</span>
-                  <span>
-                    {Math.round(w.daily!.temperature_2m_min[i])}° / <b>{Math.round(w.daily!.temperature_2m_max[i])}°</b>
-                    <small> {w.daily!.precipitation_probability_max[i] ?? 0} %</small>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="small muted">Vir: Open-Meteo</p>
+      {view === "today" && (
+        <>
+          <section className="brief card lime">
+            <div className="head">
+              <h2>
+                Briefing
+                {aiBrief?.ai && <span className="ai" title="Written by AI (Groq) from your calendar, tasks and weather">AI</span>}
+              </h2>
+              <button className="re" onClick={refreshBrief} disabled={briefBusy} aria-label="Write the briefing again">
+                {briefBusy ? "Writing…" : "Refresh"}
+              </button>
+            </div>
+            <p>{aiBrief?.text || briefing || "…"}</p>
           </section>
-        )}
-      </div>
+
+          <div className="grid">
+            <section className="card agenda">
+              <div className="head">
+                <h2>Schedule</h2>
+                <div className="tabs" role="tablist">
+                  {(["today", "tomorrow", "week"] as Range[]).map((t) => (
+                    <button key={t} role="tab" aria-selected={range === t} className={range === t ? "on" : ""} onClick={() => setRange(t)}>
+                      {t === "today" ? "Today" : t === "tomorrow" ? "Tomorrow" : "7 days"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {!cal && !calErr && <p className="muted">Loading calendars…</p>}
+              {calErr && (
+                <p className="muted">
+                  Couldn&apos;t load calendars. <button className="link" onClick={loadCal}>Try again</button>
+                </p>
+              )}
+              {cal && cal.calendars.length === 0 && (
+                <p className="muted">
+                  No calendars linked. <Link href="/settings">Link Google, Apple or your school calendar</Link>.
+                </p>
+              )}
+              {agenda.map(({ day, items }) => (
+                <div key={day} className="day">
+                  {range === "week" && <h3>{dayLabel(day, today)}</h3>}
+                  {items.length === 0 ? (
+                    <p className="muted small">{range === "week" ? "Free." : "Nothing scheduled."}</p>
+                  ) : (
+                    <ul className="list">
+                      {items.map((it) =>
+                        it.kind === "event" ? (
+                          <li key={it.key} className="ev">
+                            <span className="when">{it.e.allDay ? "all day" : timeFmt.format(new Date(it.e.start))}</span>
+                            {it.e.own ? (
+                              <button className="what as-link" onClick={() => editEvent(it.e)}>
+                                {it.e.title}
+                                {it.e.location && <small>{it.e.location}</small>}
+                              </button>
+                            ) : (
+                              <span className="what">
+                                {it.e.title}
+                                {it.e.location && <small>{it.e.location}</small>}
+                              </span>
+                            )}
+                            <span className={`dot ${it.e.own ? "me" : ""}`} style={it.e.own ? undefined : { background: it.e.color }}>
+                              {it.e.cal}
+                            </span>
+                          </li>
+                        ) : (
+                          <li key={it.key} className={`ev task ${it.t.done ? "done" : ""}`}>
+                            <span className="when">—</span>
+                            <label className="what">
+                              <input type="checkbox" checked={it.t.done} onChange={() => toggle(it.t)} /> {it.t.title}
+                            </label>
+                            <span className="dot me">task</span>
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              <div className="row-btns">
+                <button className="btn add" onClick={() => newEvent({ day: range === "tomorrow" ? tomorrow : today })}>+ Event</button>
+                <button className="btn ghost add" onClick={() => go("calendar")}>Open calendar</button>
+              </div>
+              {cal && cal.errors.length > 0 && <p className="err small">Problem with: {cal.errors.join(", ")}</p>}
+              {legend.length > 0 && (
+                <p className="legend small">
+                  {legend.map((c) => (
+                    <span key={c.name}>
+                      <i style={{ background: c.color }} /> {c.name}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </section>
+
+            <section className="card">
+              <h2>Tasks · {dueNow.length} for now</h2>
+              {dueNow.length === 0 && <p className="muted">Nothing due. Add a task in the line above.</p>}
+              <ul className="list tasks">
+                {[...dueNow].sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || a.created - b.created).slice(0, 8).map(taskRow)}
+              </ul>
+              <button className="link" onClick={() => go("tasks")}>All tasks →</button>
+            </section>
+
+            {w?.daily && (
+              <section className="card">
+                <h2>Weather · {w.place}</h2>
+                <ul className="list fc">
+                  {w.daily.time.map((d, i) => (
+                    <li key={d}>
+                      <span className="when">{dayLabel(d, today)}</span>
+                      <span className="what">{weatherText(w.daily!.weather_code[i])}</span>
+                      <span>
+                        {Math.round(w.daily!.temperature_2m_min[i])}° / <b>{Math.round(w.daily!.temperature_2m_max[i])}°</b>
+                        <small> {w.daily!.precipitation_probability_max[i] ?? 0} %</small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="small muted">Source: Open-Meteo</p>
+              </section>
+            )}
+          </div>
+        </>
+      )}
+
+      {view === "calendar" && today && (
+        <div className="single">
+          <WeekCalendar
+            today={today}
+            tasks={tasks}
+            refreshKey={calKey}
+            onNew={(d) => newEvent(d)}
+            onEdit={editEvent}
+            onMove={moveEvent}
+            onToggleTask={toggle}
+          />
+        </div>
+      )}
+
+      {view === "tasks" && (
+        <div className="single">
+          <form className="card addrow" onSubmit={addTask}>
+            <input value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} placeholder="New task" aria-label="New task" maxLength={200} />
+            <input type="date" value={newTask.date} onChange={(e) => setNewTask({ ...newTask, date: e.target.value })} aria-label="Due date (optional)" />
+            <button className="btn">Add</button>
+          </form>
+          <div className="cols">
+            {columns.map((c) => (
+              <section key={c.id} className={`card col col-${c.id}`}>
+                <h2>
+                  {c.title} · {c.list.length}
+                </h2>
+                <p className="small muted">{c.hint}</p>
+                <ul className="list tasks">{[...c.list].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.created - b.created).map(taskRow)}</ul>
+                {c.list.length === 0 && <p className="muted small">Empty.</p>}
+              </section>
+            ))}
+          </div>
+          {tasks.some((t) => t.done) && (
+            <details className="card help">
+              <summary>Done · {tasks.filter((t) => t.done).length}</summary>
+              <ul className="list tasks">{tasks.filter((t) => t.done).map(taskRow)}</ul>
+              <button className="link" onClick={clearDone}>Clear done tasks</button>
+            </details>
+          )}
+        </div>
+      )}
+
+      {view === "notes" && (
+        <div className="single">
+          <form className="card addrow" onSubmit={addNote}>
+            <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Write a note…" aria-label="New note" rows={2} maxLength={1000} />
+            <button className="btn">Save</button>
+          </form>
+          {notes.length === 0 && <p className="muted">No notes yet. You can also type “n: …” in the line above.</p>}
+          <div className="notes-grid">
+            {notes.map((n) => (
+              <article key={n.id} className="card note">
+                <p>{n.text}</p>
+                <footer>
+                  <small className="muted">{dayLabel(ymd(new Date(n.created)), today)}</small>
+                  <button className="x" aria-label="Delete note" onClick={() => removeNote(n)}>×</button>
+                </footer>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
 
       {draft && (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ev-h" onClick={(e) => e.target === e.currentTarget && setDraft(null)}>
+        <div
+          className="modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ev-h"
+          // Closes only when the press also started on the backdrop: the click that follows a tap on the calendar must not close it.
+          onPointerDown={(e) => (backdropDown.current = e.target === e.currentTarget)}
+          onClick={(e) => e.target === e.currentTarget && backdropDown.current && setDraft(null)}
+        >
           <form className="card sheet" onSubmit={saveDraft}>
-            <h2 id="ev-h">{draft.id ? "Uredi dogodek" : "Nov dogodek"}</h2>
-            <label htmlFor="ev-title">Naslov</label>
+            <h2 id="ev-h">{draft.id ? "Edit event" : "New event"}</h2>
+            <label htmlFor="ev-title">Title</label>
             <input id="ev-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required maxLength={200} autoFocus />
-            <label htmlFor="ev-day">Datum</label>
+            <label htmlFor="ev-day">Date</label>
             <input id="ev-day" type="date" value={draft.day} onChange={(e) => setDraft({ ...draft, day: e.target.value })} required />
             <div className="two">
               <div>
-                <label htmlFor="ev-start">Začetek</label>
+                <label htmlFor="ev-start">Start</label>
                 <input id="ev-start" type="time" value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="ev-end">Konec</label>
+                <label htmlFor="ev-end">End</label>
                 <input id="ev-end" type="time" value={draft.endTime} onChange={(e) => setDraft({ ...draft, endTime: e.target.value })} disabled={!draft.startTime} />
               </div>
             </div>
-            <p className="small muted">Brez časa je dogodek celodneven.</p>
-            <label htmlFor="ev-place">Kraj (neobvezno)</label>
+            <p className="small muted">Without a time the event lasts all day.</p>
+            <label htmlFor="ev-place">Place (optional)</label>
             <input id="ev-place" value={draft.place} onChange={(e) => setDraft({ ...draft, place: e.target.value })} maxLength={200} />
             {draftErr && <p className="err" role="alert">{draftErr}</p>}
             <div className="actions">
-              {draft.id && <button type="button" className="btn ghost danger" onClick={deleteDraft}>Izbriši</button>}
-              <button type="button" className="btn ghost" onClick={() => setDraft(null)}>Prekliči</button>
-              <button type="submit" className="btn">Shrani</button>
+              {draft.id && <button type="button" className="btn ghost danger" onClick={deleteDraft}>Delete</button>}
+              <button type="button" className="btn ghost" onClick={() => setDraft(null)}>Cancel</button>
+              <button type="submit" className="btn">Save</button>
             </div>
           </form>
         </div>
@@ -528,8 +766,8 @@ export default function Dashboard() {
 
       {undoItem && (
         <div className="toast" role="status">
-          Izbrisano. <button onClick={undo}>Razveljavi</button>
-          <button className="x" aria-label="Zapri" onClick={() => setUndoItem(null)}>×</button>
+          Deleted. <button onClick={undo}>Undo</button>
+          <button className="x" aria-label="Close" onClick={() => setUndoItem(null)}>×</button>
         </div>
       )}
     </div>

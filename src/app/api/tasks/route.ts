@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     const day = optDay(t.date ?? null);
     const time = optTime(t.time ?? null);
     if (!title || day === undefined || time === undefined) {
-      if (list.length === 1) return bad("Neveljavna naloga.");
+      if (list.length === 1) return bad("Invalid task.");
       continue;
     }
     clean.push({ user_id: u.id, title, day, time, done: t.done === true });

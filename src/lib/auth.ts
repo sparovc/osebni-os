@@ -64,7 +64,7 @@ export async function currentUser(): Promise<User | null> {
 /** For API routes: the signed-in user, or a 401 response to return. */
 export async function requireUser(): Promise<User | Response> {
   const u = await currentUser();
-  return u ?? Response.json({ error: "Prijava potrebna" }, { status: 401 });
+  return u ?? Response.json({ error: "Sign in required" }, { status: 401 });
 }
 
 export const USERNAME_RE = /^[a-z0-9._-]{3,30}$/;
