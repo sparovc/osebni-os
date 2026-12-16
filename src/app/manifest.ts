@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Osebni OS",
-    short_name: "Osebni OS",
-    description: "Koledar, naloge, vreme in jutranji pregled.",
+    name: "Personal OS",
+    short_name: "Personal OS",
+    description: "Calendar, tasks, weather and a morning briefing.",
     start_url: "/",
     display: "standalone",
     background_color: "#0d0d10",

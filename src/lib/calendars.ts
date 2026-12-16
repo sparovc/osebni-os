@@ -6,7 +6,7 @@ export const TZ = "Europe/Ljubljana";
 
 export type CalEvent = {
   id: string;
-  cal: string; // calendar name, or "Moje" for own events
+  cal: string; // calendar name, or "Mine" for own events
   color: string;
   title: string;
   start: string; // ISO instant, or YYYY-MM-DD for all-day
@@ -66,7 +66,7 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
       const title =
         typeof inst.summary === "string"
           ? inst.summary
-          : ((inst.summary as { val?: string } | undefined)?.val ?? "(brez naslova)");
+          : ((inst.summary as { val?: string } | undefined)?.val ?? "(no title)");
       const loc = (inst.event as { location?: unknown }).location;
       out.push({
         id: `${cal}:${item.uid}:${s.toISOString()}`,
@@ -98,7 +98,7 @@ export function ownEvent(r: { id: string; title: string; day: string; start_time
   const allDay = !r.start_time;
   return {
     id: `own:${r.id}`,
-    cal: "Moje",
+    cal: "Mine",
     color: OWN_COLOR,
     title: r.title,
     start: allDay ? r.day : zonedToUtc(r.day, r.start_time!).toISOString(),
@@ -110,11 +110,12 @@ export function ownEvent(r: { id: string; title: string; day: string; start_time
 }
 
 /** All events of one user for the coming days: their linked calendars plus their own events. */
-export async function loadUserEvents(userId: string, days = 14) {
+export async function loadUserEvents(userId: string, days = 14, fromDay?: string) {
   const sql = await db();
   const now = new Date();
-  const from = new Date(now.getTime() - 24 * 3600e3);
-  const to = new Date(now.getTime() + days * 24 * 3600e3);
+  // From a given day (midnight in Ljubljana, minus a day for timezone slack), or from yesterday.
+  const from = fromDay ? new Date(zonedToUtc(fromDay, "00:00").getTime() - 24 * 3600e3) : new Date(now.getTime() - 24 * 3600e3);
+  const to = new Date((fromDay ? zonedToUtc(fromDay, "00:00").getTime() : now.getTime()) + days * 24 * 3600e3);
   const cals = await sql<{ id: string; name: string; url: string; color: string }[]>`
     select id, name, url, color from calendars where user_id = ${userId} order by created_at`;
   const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }[]>`

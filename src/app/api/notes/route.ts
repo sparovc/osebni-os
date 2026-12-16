@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   const b = await body(req);
   const list = Array.isArray(b.notes) ? (b.notes as Record<string, unknown>[]).slice(0, 500) : [b];
   const clean = list.map((n) => ({ user_id: u.id, text: str(n.text, 2000) })).filter((n) => n.text);
-  if (!clean.length) return Array.isArray(b.notes) ? Response.json([]) : bad("Zapisek je prazen.");
+  if (!clean.length) return Array.isArray(b.notes) ? Response.json([]) : bad("Note is empty.");
   const sql = await db();
   const rows = await sql`insert into notes ${sql(clean)} returning id, text, (extract(epoch from created_at) * 1000)::bigint as created`;
   const out = rows.map((r) => ({ ...r, created: Number(r.created) }));

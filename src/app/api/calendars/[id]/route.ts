@@ -6,8 +6,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const u = await requireUser();
   if (u instanceof Response) return u;
   const { id } = await params;
-  if (!UUID_RE.test(id)) return bad("Neveljaven koledar.");
+  if (!UUID_RE.test(id)) return bad("Invalid calendar.");
   const sql = await db();
   const r = await sql`delete from calendars where id = ${id} and user_id = ${u.id}`;
-  return r.count ? Response.json({ ok: true }) : bad("Koledarja ni.", 404);
+  return r.count ? Response.json({ ok: true }) : bad("Calendar not found.", 404);
 }

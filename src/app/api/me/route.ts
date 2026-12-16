@@ -17,13 +17,13 @@ export async function PATCH(req: Request) {
 
   if (typeof b.name === "string") {
     const name = str(b.name, 60);
-    if (!name) return bad("Ime ne sme biti prazno.");
+    if (!name) return bad("Name can't be empty.");
     await sql`update users set name = ${name} where id = ${u.id}`;
   }
 
   if (typeof b.place === "string") {
     const q = str(b.place, 80);
-    if (!q) return bad("Vpiši kraj.");
+    if (!q) return bad("Enter a place.");
     try {
       const r = await fetch(
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=sl&format=json`,
@@ -31,17 +31,17 @@ export async function PATCH(req: Request) {
       );
       const j = await r.json();
       const hit = j.results?.[0];
-      if (!hit) return bad(`Kraja »${q}« nisem našel.`);
+      if (!hit) return bad(`Couldn't find “${q}”.`);
       await sql`update users set place = ${hit.name}, lat = ${hit.latitude}, lon = ${hit.longitude} where id = ${u.id}`;
     } catch {
-      return bad("Iskanje kraja trenutno ne deluje.", 502);
+      return bad("Place search isn't working right now.", 502);
     }
   }
 
   if (typeof b.newPassword === "string") {
     const [row] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${u.id}`;
-    if (!(await verifyPassword(String(b.oldPassword ?? ""), row.password_hash))) return bad("Trenutno geslo ni pravilno.", 403);
-    if (b.newPassword.length < 8 || b.newPassword.length > 200) return bad("Novo geslo mora imeti vsaj 8 znakov.");
+    if (!(await verifyPassword(String(b.oldPassword ?? ""), row.password_hash))) return bad("Current password is wrong.", 403);
+    if (b.newPassword.length < 8 || b.newPassword.length > 200) return bad("New password must be at least 8 characters.");
     await sql`update users set password_hash = ${await hashPassword(b.newPassword)} where id = ${u.id}`;
   }
 
@@ -56,7 +56,7 @@ export async function DELETE(req: Request) {
   const b = await body(req);
   const sql = await db();
   const [row] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${u.id}`;
-  if (!(await verifyPassword(String(b.password ?? ""), row.password_hash))) return bad("Geslo ni pravilno.", 403);
+  if (!(await verifyPassword(String(b.password ?? ""), row.password_hash))) return bad("Wrong password.", 403);
   await sql`delete from users where id = ${u.id}`;
   await endSession();
   return Response.json({ ok: true });

@@ -4,24 +4,30 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
 
 ## Kaj zna
 
-- **Računi:** registracija z uporabniškim imenom in geslom, prijava na več napravah, odjava, sprememba gesla, izbris računa z vsemi podatki. Vsak vidi samo svoje podatke.
-- **Koledarji:** v Nastavitvah poveži poljubno število koledarjev (do 10) prek povezave .ics ali webcal://. Povezava se preveri ob dodajanju, dogodki se osvežujejo na 10 minut. Povezava je shranjena samo na strežniku, brskalnik vidi le ime strežnika.
-- **Lastni dogodki:** prek ukazne vrstice ali gumba »+ Dogodek«; klik na lasten dogodek ga odpre za urejanje ali brisanje.
-- **Naloge in zapiski** v bazi, na vseh napravah. Naloge in zapiski iz prve različice (shranjeni v brskalniku) se ob prvi prijavi samodejno prenesejo v račun.
-- **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
-- **AI briefing:** kratek povzetek dneva v slovenščini iz koledarja, nalog in vremena, napiše ga AI prek Groq (enako kot prijateljev »The Terminal«). Napiše se enkrat na dan in shrani; gumb »Osveži« ga napiše znova (največ vsakih 5 minut). Brez ključa Groq se uporabi preprost povzetek po pravilih.
-- **Obvestila na telefon:** jutranji briefing kot obvestilo ob izbrani uri in opomniki pred dogodki (5 do 60 minut prej). Vsak jih vklopi v Nastavitvah, na vsaki napravi posebej.
+Stran je v angleščini (tudi AI briefing in obvestila). Razdeljena je na zavihke **Today**, **Calendar**, **Tasks** in **Notes** (tipke 1–4).
 
-## Ukazna vrstica
+- **Računi:** registracija z uporabniškim imenom in geslom, prijava na več napravah, odjava, sprememba gesla, izbris računa z vsemi podatki. Vsak vidi samo svoje podatke.
+- **Koledarji:** v Settings poveži poljubno število koledarjev (do 10) prek povezave .ics ali webcal://. Povezava se preveri ob dodajanju, dogodki se osvežujejo na 10 minut. Povezava je shranjena samo na strežniku, brskalnik vidi le ime strežnika.
+- **Calendar:** tedenski pogled (na telefonu 3 dni) in dnevni pogled. Z miško povleci čez mrežo in dodaš dogodek za ta čas; na telefonu tapni uro. Svoje dogodke premakneš z vlečenjem (tudi na drug dan) ali jim spodnji rob potegneš za daljši ali krajši čas. Pri vsakem dnevu piše število dogodkov in zasedene ure, med dogodki so označeni prosti termini, rdeča črta kaže trenutni čas. Naloge z datumom so v vrstici »all day«.
+- **Tasks:** stolpci Today (danes in zamujeno), This week (do nedelje), Later in No date; opravljene so zložene spodaj.
+- **Notes:** zapiski kot kartice.
+- **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
+- **AI briefing:** kratek povzetek dneva iz koledarja, nalog in vremena, napiše ga AI prek Groq. Napiše se enkrat na dan in shrani; gumb »Refresh« ga napiše znova (največ vsakih 5 minut). Brez ključa Groq se uporabi preprost povzetek po pravilih.
+- **Obvestila na telefon:** jutranji briefing kot obvestilo ob izbrani uri in opomniki pred dogodki (5 do 60 minut prej). Vsak jih vklopi v Settings, na vsaki napravi posebej.
+
+## Vnos z AI (ukazna vrstica)
+
+Napiši po svoje, v angleščini ali slovenščini, tudi več stvari naenkrat, npr. `tomorrow 3pm coffee with Maja in Kranj, buy milk by Friday` ali `v četrtek ob pol 9 predavanje, oddaj seminarsko do petka`. AI (Groq) iz tega naredi dogodke, naloge in zapiske ter jih pokaže na kartici **Add these?**, kjer odkljukaš, kar ne drži, in potrdiš. Nič se ne shrani brez potrditve.
+
+`n: ideja` (ali `z: ideja`) shrani zapisek takoj, brez AI. Brez ključa Groq ali če AI ne odgovori, se uporabi preprost razčlenjevalnik:
 
 | Vpišeš | Zgodi se |
 | --- | --- |
-| `jutri 10:00 kolokvij PIS` | dogodek jutri 10:00–11:00 |
-| `pet 18:00-19:30 trening` | dogodek v petek 18:00–19:30 (pon, tor, sre, čet, pet, sob, ned) |
-| `danes ob 15.30 frizer` | dogodek danes ob 15:30 |
+| `jutri 10:00 kolokvij PIS` / `tomorrow at 10:00 exam` | dogodek jutri 10:00–11:00 |
+| `pet 18:00-19:30 trening` / `friday 18:00 to 19:30 gym` | dogodek v petek 18:00–19:30 |
 | `20.12. rojstni dan` | naloga na datum |
 | `kupi mleko` | naloga brez datuma |
-| `z: ideja za darilo` | zapisek |
+| `n: ideja za darilo` | zapisek |
 
 ## Objava na Vercelu
 
@@ -38,7 +44,7 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
    | `VAPID_SUBJECT` | Neobvezno, `mailto:` naslov za kontakt ponudnikov obvestil. |
    | `CRON_SECRET` | Poljubno dolgo naključno besedilo. Vercel ga sam pošlje svojemu dnevnemu časovniku. |
 
-   Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Nastavitvah. Lahko jih izbrišeš.
+   Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Settings. Lahko jih izbrišeš.
 3. **Redeploy**, nato odpri stran, ustvari račun in poveži koledarje.
 4. Na iPhonu odpri stran v Safariju → Deli → **Dodaj na začetni zaslon**.
 
@@ -46,11 +52,11 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
 
 `vercel.json` nastavi dnevni klic `/api/cron` ob 5:00 UTC. Na brezplačnem paketu Vercel dovoli le en klic na dan, z odstopanjem do ene ure, zato jutranji briefing pride med 6. in 9. uro po slovenskem času, opomnikov pred dogodki pa sam ne more pošiljati.
 
-Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat. Ko časovnik teče, dnevni Vercelov cron ne pošlje briefinga prezgodaj, ampak ga vsak dobi ob uri, ki jo je izbral v Nastavitvah.
+Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat. Ko časovnik teče, dnevni Vercelov cron ne pošlje briefinga prezgodaj, ampak ga vsak dobi ob uri, ki jo je izbral v Settings.
 
 ### Obvestila na iPhonu
 
-Delujejo le, če je stran dodana na začetni zaslon (Safari → Deli → Dodaj na začetni zaslon) in odprta od tam. Potem v Nastavitvah tapni »Vklopi obvestila na tej napravi« in dovoli obvestila.
+Delujejo le, če je stran dodana na začetni zaslon (Safari → Deli → Dodaj na začetni zaslon) in odprta od tam. Potem v Settings tapni »Turn on notifications on this device« in dovoli obvestila.
 
 ### Kje dobiš povezave koledarjev
 

@@ -41,7 +41,7 @@ async function assertPublic(u: URL) {
   if (allowPrivate()) return;
   const host = u.hostname.replace(/^\[|\]$/g, "");
   const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
-  if (!addrs.length || addrs.some((a) => privateAddress(a.address))) throw new Error("naslov ni dovoljen");
+  if (!addrs.length || addrs.some((a) => privateAddress(a.address))) throw new Error("address not allowed");
 }
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -49,7 +49,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 /** Fetch a public calendar: https only, no private addresses, max 3 redirects, 10 s, 5 MB. */
 export async function fetchCalendarText(raw: string): Promise<string> {
   let url = normalizeCalendarUrl(raw);
-  if (!url) throw new Error("neveljavna povezava");
+  if (!url) throw new Error("invalid link");
   for (let hop = 0; hop < 4; hop++) {
     await assertPublic(url);
     const res = await fetch(url, {
@@ -60,13 +60,13 @@ export async function fetchCalendarText(raw: string): Promise<string> {
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       const next = normalizeCalendarUrl(new URL(res.headers.get("location")!, url).toString());
-      if (!next) throw new Error("neveljavna preusmeritev");
+      if (!next) throw new Error("invalid redirect");
       url = next;
       continue;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const len = Number(res.headers.get("content-length") || 0);
-    if (len > MAX_BYTES) throw new Error("koledar je prevelik");
+    if (len > MAX_BYTES) throw new Error("calendar is too large");
     const reader = res.body?.getReader();
     if (!reader) return "";
     const chunks: Uint8Array[] = [];
@@ -77,11 +77,11 @@ export async function fetchCalendarText(raw: string): Promise<string> {
       total += value.byteLength;
       if (total > MAX_BYTES) {
         await reader.cancel();
-        throw new Error("koledar je prevelik");
+        throw new Error("calendar is too large");
       }
       chunks.push(value);
     }
     return Buffer.concat(chunks).toString("utf8");
   }
-  throw new Error("preveč preusmeritev");
+  throw new Error("too many redirects");
 }

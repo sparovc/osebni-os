@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { loadUserEvents, TZ, type CalEvent } from "./calendars";
 import { weatherText } from "./weather";
+import { groqChat } from "./groq";
 
 type BriefUser = { id: string; name: string; place: string; lat: number; lon: number };
 
@@ -13,7 +14,7 @@ export function localNow(tz = TZ) {
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: Number(p.minute) };
 }
 
-const hm = (iso: string) => new Intl.DateTimeFormat("sl-SI", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const dayOf = (e: CalEvent) => (e.allDay ? e.start : new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(e.start)));
 
 async function weatherFor(u: BriefUser) {
@@ -42,14 +43,14 @@ export async function briefFacts(u: BriefUser) {
   const { events } = await loadUserEvents(u.id, 2);
   const today = events
     .filter((e) => (e.allDay ? e.start <= day && day < (e.end ?? e.start) || e.start === day : dayOf(e) === day))
-    .map((e) => ({ time: e.allDay ? "ves dan" : `${hm(e.start)}${e.end ? `–${hm(e.end)}` : ""}`, title: e.title, place: e.location ?? null, calendar: e.cal }));
+    .map((e) => ({ time: e.allDay ? "all day" : `${hm(e.start)}${e.end ? `–${hm(e.end)}` : ""}`, title: e.title, place: e.location ?? null, calendar: e.cal }));
   const tasks = await sql<{ title: string; date: string | null }[]>`
     select title, to_char(day, 'YYYY-MM-DD') as date from tasks
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
   const weather = await weatherFor(u);
   return {
     name: u.name,
-    date: new Intl.DateTimeFormat("sl-SI", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(new Date()),
+    date: new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(new Date()),
     place: u.place,
     weather,
     events: today,
@@ -62,56 +63,30 @@ type Facts = Awaited<ReturnType<typeof briefFacts>>;
 /** Used when no AI key is set or the AI is busy. */
 export function ruleBrief(f: Facts) {
   const h = localNow().hour;
-  const parts = [`${h < 10 ? "Dobro jutro" : h < 18 ? "Živjo" : "Dober večer"}, ${f.name}.`];
-  if (!f.events.length) parts.push("Danes v koledarju nimaš ničesar.");
-  else parts.push(`Danes: ${f.events.slice(0, 4).map((e) => `${e.time} ${e.title}`).join(", ")}${f.events.length > 4 ? " in še več" : ""}.`);
+  const parts = [`${h < 12 ? "Good morning" : h < 18 ? "Hi" : "Good evening"}, ${f.name}.`];
+  if (!f.events.length) parts.push("Nothing in your calendar today.");
+  else parts.push(`Today: ${f.events.slice(0, 4).map((e) => `${e.time} ${e.title}`).join(", ")}${f.events.length > 4 ? " and more" : ""}.`);
   const overdue = f.tasks.filter((t) => t.overdue).length;
-  if (f.tasks.length) parts.push(`Odprte naloge: ${f.tasks.length}${overdue ? `, ${overdue} zamujenih` : ""}.`);
-  if (f.weather) parts.push(`${f.place}: ${f.weather.text}, ${f.weather.min} do ${f.weather.max} °C${f.weather.rain >= 50 ? `, dež ${f.weather.rain} %, vzemi dežnik` : ""}.`);
+  if (f.tasks.length) parts.push(`Open tasks: ${f.tasks.length}${overdue ? `, ${overdue} overdue` : ""}.`);
+  if (f.weather) parts.push(`${f.place}: ${f.weather.text}, ${f.weather.min} to ${f.weather.max} °C${f.weather.rain >= 50 ? `, ${f.weather.rain} % chance of rain, take an umbrella` : ""}.`);
   return parts.join(" ");
 }
 
-const SYSTEM = `Si osebni asistent, ki piše kratek jutranji briefing v slovenščini.
-Pravila:
-- 3 do 5 kratkih stavkov, sproščen ton, tikaj uporabnika in ga nagovori z imenom.
-- Uporabi SAMO podatke iz JSON. Ne izmišljuj si dogodkov, ur, krajev ali vremena.
-- Najprej najpomembnejše: prvi dogodek dneva in zamujene naloge ali roki.
-- Če kaže na dež (verjetnost 50 % ali več), svetuj dežnik; če je mraz, toplo oblačilo.
-- Brez naslovov, alinej, emojijev in markdowna. Časi v obliki 10:00.`;
+const SYSTEM = `You are a personal assistant writing a short morning briefing in English.
+Rules:
+- 3 to 5 short sentences, relaxed friendly tone, address the user by name.
+- Use ONLY the data in the JSON. Never invent events, times, places or weather. Event titles stay as written.
+- Most important first: the first event of the day and any overdue tasks or deadlines.
+- If rain is likely (50 % or more), suggest an umbrella; if it is cold, a warm layer.
+- No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) return null;
-  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
-  const base = {
-    model,
-    temperature: 0.4,
-    max_completion_tokens: 600,
-    messages: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: `Podatki za danes:\n${JSON.stringify(f)}` },
-    ],
-  };
-  const isGptOss = model.startsWith("openai/gpt-oss");
-  for (const extra of isGptOss ? [{ reasoning_effort: "low", include_reasoning: false }, {}] : [{}]) {
-    try {
-      const r = await fetch(process.env.GROQ_API_URL || "https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...base, ...extra }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (r.status === 400 && Object.keys(extra).length) continue; // model does not take these options
-      if (!r.ok) return null;
-      const j = await r.json();
-      const text = String(j.choices?.[0]?.message?.content ?? "").trim();
-      return text ? text.slice(0, 1200) : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  const text = await groqChat([
+    { role: "system", content: SYSTEM },
+    { role: "user", content: `Today's data:\n${JSON.stringify(f)}` },
+  ]);
+  return text ? text.slice(0, 1200) : null;
 }
 
 /** Today's briefing for a user: stored one, or a new one (AI if possible). */
