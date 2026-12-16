@@ -94,6 +94,25 @@ export default function FinancePlan() {
   // Columns filled by formulas (e.g. a running balance): skipped when adding a row.
   const formulaCols = useMemo(() => new Set(cols.filter((c) => body.length > 0 && body.filter((x) => formulas.has(`${x.i}:${c}`)).length >= body.length / 2)), [cols, body, formulas]);
   useEffect(() => setCol(numericCols[0] ?? -1), [numericCols]);
+  // Dropdown choices: Excel's own list for the column (strict), else the text values already used in it (e.g. categories).
+  const choices = useMemo(() => {
+    const out = new Map<number, { options: string[]; strict: boolean }>();
+    for (const c of cols) {
+      const fromExcel = sheet?.lists?.[c];
+      if (fromExcel?.length) {
+        out.set(c, { options: fromExcel, strict: true });
+        continue;
+      }
+      if (dates.has(c) || numericCols.includes(c) || formulaCols.has(c)) continue;
+      const vals = body.map((x) => x.r[c]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+      const distinct = [...new Set(vals.map((v) => v.trim()))];
+      // A column whose values repeat (categories, accounts, payment methods) gets a dropdown; free text like descriptions doesn't.
+      const named = typeof header[c] === "string" && /kategor|categor|vrsta|type|tip\b|račun|account|način|method|plačil|payment|status|oznaka|tag|skupina|group/i.test(header[c] as string);
+      if (distinct.length >= 1 && distinct.length <= 40 && vals.length >= 2 && (named || distinct.length <= vals.length * 0.6))
+        out.set(c, { options: distinct.sort((a, b) => a.localeCompare(b, "sl")), strict: false });
+    }
+    return out;
+  }, [cols, sheet, dates, numericCols, formulaCols, body, header]);
   const fmt = (ci: number, v: Cell) => (typeof v === "number" && moneyCols.has(ci) ? money.format(v) : show(v));
 
   const shown = useMemo(() => {
@@ -372,6 +391,9 @@ export default function FinancePlan() {
                 {cols.filter((c) => !formulaCols.has(c)).map((c, k) => (
                   <label key={c}>
                     <span>{colName(c)}</span>
+                    {choices.has(c) ? (
+                      <Choice value={adding[c] ?? ""} options={choices.get(c)!.options} strict={choices.get(c)!.strict} onChange={(v) => setAdding((a) => a && { ...a, [c]: v })} label={colName(c)} />
+                    ) : (
                     <input
                       value={adding[c] ?? ""}
                       inputMode={numericCols.includes(c) ? "decimal" : undefined}
@@ -379,6 +401,7 @@ export default function FinancePlan() {
                       onChange={(e) => setAdding((a) => a && { ...a, [c]: e.target.value })}
                       autoFocus={k === cols.filter((x) => !formulaCols.has(x)).findIndex((x) => !dates.has(x))}
                     />
+                    )}
                   </label>
                 ))}
               </div>
@@ -420,7 +443,15 @@ export default function FinancePlan() {
                         const cls = `${typeof v === "number" ? "num" : ""} ${typeof v === "number" && v < 0 ? "down" : typeof v === "number" && moneyCols.has(ci) && v > 0 ? "up" : ""} ${dates.has(ci) ? "day" : ""} ${pending.has(key) ? "changed" : ""} ${isF ? "formula" : ""}`;
                         return (
                           <td key={ci} className={cls} title={isF ? "Formula: change it in Excel" : undefined}>
-                            {edit && !isF ? (
+                            {edit && !isF && choices.has(ci) ? (
+                              <Choice
+                                value={raw(v)}
+                                options={choices.get(ci)!.options}
+                                strict={choices.get(ci)!.strict}
+                                label={`${colName(ci)}, row ${ri + 1}`}
+                                onChange={(t) => setCell(ri, ci, t)}
+                              />
+                            ) : edit && !isF ? (
                               <input
                                 defaultValue={raw(v)}
                                 key={`${key}:${raw(v)}`}
@@ -488,5 +519,40 @@ export default function FinancePlan() {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * A dropdown of the column's choices. Unless Excel fixes the list (strict), the last option lets you type a new value.
+ * The value currently in the cell stays selectable even when it isn't on the list.
+ */
+function Choice({ value, options, strict, onChange, label }: { value: string; options: string[]; strict: boolean; onChange: (v: string) => void; label: string }) {
+  const [typing, setTyping] = useState(false);
+  const all = value && !options.includes(value) ? [value, ...options] : options;
+  if (typing)
+    return (
+      <span className="fp-choice">
+        <input autoFocus value={value} aria-label={label} placeholder="New value" onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="fp-choice-back" title="Back to the list" aria-label="Back to the list" onClick={() => setTyping(false)}>▾</button>
+      </span>
+    );
+  return (
+    <select
+      className="fp-select"
+      value={value}
+      aria-label={label}
+      onChange={(e) => {
+        if (e.target.value === "\u0000new") {
+          onChange("");
+          setTyping(true);
+        } else onChange(e.target.value);
+      }}
+    >
+      <option value="">—</option>
+      {all.map((o) => (
+        <option key={o} value={o}>{o}</option>
+      ))}
+      {!strict && <option value={"\u0000new"}>+ New…</option>}
+    </select>
   );
 }

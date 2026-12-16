@@ -10,7 +10,7 @@ import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
 import { cleanSheets, dateColumns, headerRow, parseCsv, toCell } from "../src/lib/plan";
 import { readSheets, seal, unseal } from "../src/lib/onedrive";
-import { cellRef, excelSerial, formulaCells, patchXlsx } from "../src/lib/xlsx";
+import { cellRef, excelSerial, formulaCells, patchXlsx, validationLists } from "../src/lib/xlsx";
 import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
@@ -235,6 +235,15 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.ok(sx.indexOf('r="2"') < sx.indexOf('r="3"'));
   assert.ok(strFromU8(out["xl/workbook.xml"]).includes('fullCalcOnLoad="1"'));
   assert.throws(() => patchXlsx(book, 0, [{ r: 0, c: 1, v: 1 }]), /formula/);
+  const withLists = zipSync({
+    ...unzipSync(book),
+    "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData/><dataValidations count="1"><dataValidation type="list" sqref="C2:C99 E2"><formula1>"Hrana,Avto"</formula1></dataValidation><dataValidation type="whole" sqref="D2"><formula1>1</formula1></dataValidation></dataValidations><extLst><ext><x14:dataValidations><x14:dataValidation type="list"><x14:formula1><xm:f>\'Moji seznami\'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B50</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>'),
+  });
+  assert.deepEqual(validationLists(withLists), [[
+    { c1: 2, c2: 2, values: ["Hrana", "Avto"] },
+    { c1: 4, c2: 4, values: ["Hrana", "Avto"] },
+    { c1: 1, c2: 1, ref: { sheet: "Moji seznami", r1: 0, c1: 0, r2: 2, c2: 0 } },
+  ]]);
 }
 
 readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {

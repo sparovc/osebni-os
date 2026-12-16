@@ -1,7 +1,7 @@
 /** A user's own spreadsheet (financial plan), kept as plain cell values. */
 export type Cell = string | number | boolean | null;
 /** idx: the sheet's position in the original file. formulas: [row, col] of cells that hold a formula (not editable here). */
-export type Sheet = { name: string; rows: Cell[][]; idx?: number; formulas?: [number, number][] };
+export type Sheet = { name: string; rows: Cell[][]; idx?: number; formulas?: [number, number][]; lists?: Record<number, string[]> };
 
 export const LIMITS = { sheets: 10, rows: 1000, cols: 40, text: 200, bytes: 1_500_000 };
 
@@ -31,7 +31,14 @@ export function cleanSheets(input: unknown): Sheet[] | null {
     const formulas = Array.isArray(f)
       ? f.filter((x): x is [number, number] => Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && x[0] < rows.length && x[1] < width).slice(0, 5000)
       : undefined;
-    if (rows.length && width) out.push({ name, rows, ...(Number.isInteger(idx) ? { idx: idx as number } : {}), ...(formulas?.length ? { formulas } : {}) });
+    // Dropdown choices per column (from Excel's data validation).
+    const l = (s as { lists?: unknown }).lists;
+    const lists: Record<number, string[]> = {};
+    if (l && typeof l === "object")
+      for (const [k, v] of Object.entries(l as Record<string, unknown>).slice(0, LIMITS.cols))
+        if (Number.isInteger(+k) && +k >= 0 && +k < LIMITS.cols && Array.isArray(v)) lists[+k] = v.slice(0, 200).map((x) => String(x).slice(0, 100));
+    if (rows.length && width)
+      out.push({ name, rows, ...(Number.isInteger(idx) ? { idx: idx as number } : {}), ...(formulas?.length ? { formulas } : {}), ...(Object.keys(lists).length ? { lists } : {}) });
   }
   return out.length ? out : null;
 }
