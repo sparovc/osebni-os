@@ -318,3 +318,43 @@ textarea { font: inherit; color: inherit; }
 .dot.k { border: 0; }
 .sheet .lbl { display: block; }
 .pk-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+
+/* v7: heatmaps */
+.hm-kicker { font: 600 11px "Archivo Narrow", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); margin: 0 0 8px; }
+.hm-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.hm-lbl { font: 700 11px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin: 0 2px 0 6px; }
+.hm-lbl:first-child { margin-left: 0; }
+.chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.hm-title { margin: 4px 0 2px; }
+.hm-box { position: relative; margin-top: 10px; border-radius: 10px; overflow: hidden; background: var(--line); transition: opacity .2s; }
+.hm-box.busy { opacity: .6; }
+.hm-wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.hm-group { position: absolute; }
+.hm-head { position: absolute; left: 4px; right: 4px; top: 2px; height: 14px; display: flex; justify-content: space-between; gap: 6px; font: 700 10px "Archivo Narrow", sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--mut); white-space: nowrap; overflow: hidden; }
+.hm-head span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.hm-tile { position: absolute; border: 0; border-radius: 3px; padding: 2px; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; line-height: 1.1; cursor: pointer; }
+.hm-tile.strong { color: #fff; }
+.hm-tile.on { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+.hm-tile b { font-family: "Archivo Narrow", sans-serif; font-weight: 700; white-space: nowrap; }
+.hm-tile span { font-weight: 700; white-space: nowrap; }
+.hm-tile small { opacity: .8; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-tile:focus-visible { outline: 3px solid var(--lime); outline-offset: -3px; }
+.hm-pickbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.hm-pickbar .btn { margin-left: auto; }
+.hm-bw { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.hm-bwchip { border: 1px solid currentColor; background: none; border-radius: 6px; padding: 2px 8px; font: 700 12px "Archivo Narrow", sans-serif; cursor: pointer; }
+.hm-etf { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
+.hm-etf h3 { font: 700 13px "Archivo Narrow", sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--mut); margin: 0 0 6px; }
+.hm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hm-table th { text-align: left; font: 600 12px "Archivo Narrow", sans-serif; color: var(--mut); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.hm-table td { padding: 6px; border-bottom: 1px solid var(--line); }
+.hm-table tbody tr { cursor: pointer; }
+.hm-table tbody tr:hover { background: var(--bg); }
+.hm-share { position: relative; white-space: nowrap; min-width: 90px; }
+.hm-share i { position: absolute; left: 0; top: 4px; bottom: 4px; background: color-mix(in oklab, var(--blue) 22%, transparent); border-radius: 3px; z-index: -1; }
+.hm-share { z-index: 0; }
+.hm-sectors { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hm-sectors li { display: grid; grid-template-columns: 130px 1fr 56px; gap: 8px; align-items: center; font-size: 13px; }
+.hm-sectors i { height: 8px; border-radius: 4px; background: var(--blue); }
+.hm-sectors b { text-align: right; }
+.hm-foot { font: 600 10px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin: 12px 0 0; }
