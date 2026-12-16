@@ -6,6 +6,8 @@ import { dateColumns, headerRow, typedCell, type Cell, type Sheet } from "@/lib/
 type Plan = { fileName: string; sheets: Sheet[]; updatedAt: string; downloadable?: boolean };
 type Link = { configured: boolean; connected: boolean; file?: string; webUrl?: string; checkedAt?: string; error?: string; needsFile?: boolean };
 type DriveFile = { id: string; driveId: string; name: string; folder: string; modified: string; size: number };
+type DriveFolder = { id: string; driveId: string; name: string; count: number };
+type Picker = { q: string; trail: DriveFolder[]; searched: string; folders: DriveFolder[]; files: DriveFile[] | null; err?: string };
 
 const numFmt = (v: number) => v.toLocaleString("en-GB", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
 const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -43,7 +45,7 @@ export default function FinancePlan() {
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ c: number; dir: 1 | -1 } | null>(null);
-  const [picker, setPicker] = useState<{ q: string; files: DriveFile[] | null; err?: string } | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [edit, setEdit] = useState(false);
   const [pending, setPending] = useState<Map<string, Cell>>(new Map()); // "row:col" -> new value
   const [adding, setAdding] = useState<Record<number, string> | null>(null);
@@ -216,11 +218,15 @@ export default function FinancePlan() {
     if (await save(ops, "Row added.")) setAdding(null);
   }
 
-  async function findFiles(query: string) {
-    setPicker({ q: query, files: null });
-    const r = await fetch(`/api/onedrive/files?q=${encodeURIComponent(query)}`);
+  /** Opens a folder (trail = path from the root) or, with a query, searches the whole OneDrive. */
+  async function findFiles(query: string, trail: DriveFolder[] = []) {
+    const q = query.trim();
+    const at = trail[trail.length - 1];
+    setPicker({ q: query, trail, searched: q, folders: [], files: null });
+    const url = q ? `/api/onedrive/files?q=${encodeURIComponent(q)}` : at ? `/api/onedrive/files?drive=${encodeURIComponent(at.driveId)}&id=${encodeURIComponent(at.id)}` : "/api/onedrive/files";
+    const r = await fetch(url);
     const j = await r.json().catch(() => null);
-    setPicker({ q: query, files: r.ok ? j : [], err: r.ok ? undefined : j?.error || "Could not reach OneDrive." });
+    setPicker({ q: query, trail, searched: q, folders: r.ok ? j?.folders ?? [] : [], files: r.ok ? j?.files ?? [] : [], err: r.ok ? undefined : j?.error || "Could not reach OneDrive." });
   }
   async function choose(f: DriveFile) {
     if (!leaveEdit()) return;
@@ -332,23 +338,46 @@ export default function FinancePlan() {
 
       {picker && (
         <div className="fp-picker">
-          <form onSubmit={(e) => { e.preventDefault(); findFiles(picker.q); }}>
+          <form onSubmit={(e) => { e.preventDefault(); findFiles(picker.q, picker.trail); }}>
             <input type="search" placeholder="Search your OneDrive, e.g. finančni načrt" value={picker.q} onChange={(e) => setPicker({ ...picker, q: e.target.value })} aria-label="Search OneDrive" />
             <button className="btn ghost">Search</button>
           </form>
+          {picker.searched ? (
+            <p className="fp-crumbs small">
+              Results for “{picker.searched}” · <button className="linkish" onClick={() => findFiles("", picker.trail)}>Back to folders</button>
+            </p>
+          ) : (
+            <p className="fp-crumbs small">
+              <button className="linkish" disabled={!picker.trail.length} onClick={() => findFiles("", [])}>OneDrive</button>
+              {picker.trail.map((f, i) => (
+                <span key={f.driveId + f.id}>
+                  {" / "}
+                  <button className="linkish" disabled={i === picker.trail.length - 1} onClick={() => findFiles("", picker.trail.slice(0, i + 1))}>{f.name}</button>
+                </span>
+              ))}
+            </p>
+          )}
           {picker.err ? (
             <p className="err small">{picker.err}</p>
           ) : !picker.files ? (
             <p className="small muted">Looking in your OneDrive…</p>
-          ) : picker.files.length === 0 ? (
-            <p className="small muted">No .xlsx or .csv files found. Try another word from the file name.</p>
+          ) : picker.files.length === 0 && picker.folders.length === 0 ? (
+            <p className="small muted">{picker.searched ? "No .xlsx or .csv files found. Try another word from the file name, or open the folder instead." : "No folders or .xlsx/.csv files here."}</p>
           ) : (
             <ul className="list fp-files">
+              {picker.folders.map((f) => (
+                <li key={"d" + f.driveId + f.id}>
+                  <button className="fp-folder" onClick={() => findFiles("", [...picker.trail, f])}>
+                    <span aria-hidden="true">📁</span> {f.name}
+                    <small>{f.count} {f.count === 1 ? "item" : "items"}</small>
+                  </button>
+                </li>
+              ))}
               {picker.files.map((f) => (
                 <li key={f.driveId + f.id}>
                   <span className="what">
                     {f.name}
-                    <small>{f.folder} · changed {f.modified ? dayFmt.format(new Date(f.modified)) : "?"}</small>
+                    <small>{picker.searched ? `${f.folder} · ` : ""}changed {f.modified ? dayFmt.format(new Date(f.modified)) : "?"}</small>
                   </span>
                   <button className="btn ghost" disabled={busy} onClick={() => choose(f)}>Use</button>
                 </li>
