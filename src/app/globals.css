@@ -431,3 +431,71 @@ textarea { font: inherit; color: inherit; }
 .fp-folder { all: unset; cursor: pointer; display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 2px 0; }
 .fp-folder small { color: var(--mut); margin-left: auto; }
 .fp-folder:hover { color: var(--blue); }
+
+/* ---- weather & traffic ---- */
+.wx-btn { display: flex; align-items: center; gap: 10px; text-align: right; color: inherit; }
+.wx-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 8px; }
+.wx-alert { color: #b45309; font-weight: 700; }
+.wx-icon { display: inline-block; flex: none; vertical-align: middle; }
+.wx-now { display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; }
+.wx-big { font: 900 42px/1 Archivo, sans-serif; color: var(--blue); }
+.wx-card .wx-big { font-size: 36px; }
+.wx-hours { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.wx-hours li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 10px; background: color-mix(in oklab, var(--line) 35%, transparent); }
+.wx-hours small { color: var(--mut); font-size: 12px; }
+.wx-hours.scroll { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; }
+.wx-hours.scroll li { flex: 0 0 58px; scroll-snap-align: start; }
+.wx-days { list-style: none; margin: 6px 0; padding: 0; }
+.wx-days li { display: grid; grid-template-columns: 74px 30px minmax(0, 1fr) minmax(120px, 38%); align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.wx-days .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mut); }
+.wx-range { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.wx-range .bar { position: relative; flex: 1; height: 6px; border-radius: 999px; background: color-mix(in oklab, var(--line) 70%, transparent); min-width: 40px; }
+.wx-range .bar span { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #5aa9ff, #ffb020); }
+.wx-warn { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.wx-warn li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border-left: 5px solid #e7c000; background: color-mix(in oklab, #ffd400 14%, var(--card)); }
+.wx-warn li.lvl3 { border-left-color: #f08000; background: color-mix(in oklab, #ff8a00 16%, var(--card)); }
+.wx-warn li.lvl4 { border-left-color: #d00; background: color-mix(in oklab, #ff2a2a 16%, var(--card)); }
+.wx-warn .lvl { font: 800 11px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .04em; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 4px; }
+.wx-warn small { color: var(--mut); }
+.outside h3 { font: 700 13px "Archivo Narrow", sans-serif; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 4px; }
+
+.radar { margin: 0; }
+.radar-box { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: light-dark(#eef1f5, #101216); border: 1px solid var(--line); }
+.radar-box > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.radar-map path { fill: light-dark(#fff, #1b1d22); stroke: light-dark(#a8aebb, #3b3f48); stroke-width: 1.2; }
+.radar-map path.si { fill: light-dark(#f6f8e8, #20231b); stroke: light-dark(#5b6170, #8a90a0); stroke-width: 2; }
+.radar-img { object-fit: fill; transition: opacity .15s linear; }
+.radar-pin circle { fill: var(--pink); stroke: #fff; stroke-width: 3; }
+.radar-pin text { font: 700 22px Archivo, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 5px; }
+.radar-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.radar-bar input { flex: 1; }
+
+.tr-events { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 8px; }
+.tr-events li { display: flex; gap: 10px; align-items: flex-start; }
+.tr-events .what { display: grid; gap: 2px; min-width: 0; }
+.tr-events small { color: var(--mut); }
+.tr-badge { flex: none; font: 800 11px "Archivo Narrow", sans-serif; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; background: var(--line); color: var(--ink); min-width: 70px; text-align: center; }
+.sev-closed .tr-badge { background: #d11; color: #fff; }
+.sev-accident .tr-badge { background: #f08000; color: #111; }
+.sev-jam .tr-badge { background: #ffd400; color: #111; }
+.sev-roadworks .tr-badge { background: color-mix(in oklab, #ffd400 35%, var(--card)); }
+.tr-times li { display: flex; justify-content: space-between; gap: 8px; }
+.tr-times .st-slow span:last-child { color: #b45309; font-weight: 700; }
+.tr-times .st-congested span:last-child, .tr-times .st-closed span:last-child { color: #d11; font-weight: 700; }
+.tr-cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.tr-cams figure { margin: 0; }
+.tr-cams img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--line); display: block; }
+.tr-set { display: grid; gap: 12px; margin: 8px 0 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.tr-set label { display: grid; gap: 4px; }
+.tr-set input[type="text"], .tr-set input:not([type]), .tr-set input[type="search"] { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.tr-set fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.tr-set legend { font-weight: 700; margin-bottom: 4px; }
+.tr-camlist { max-height: 220px; overflow: auto; }
+.tr-camlist label { display: flex; gap: 6px; align-items: center; }
+.outside-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.tr-cam-off { aspect-ratio: 16 / 9; border-radius: 10px; background: color-mix(in oklab, var(--line) 50%, transparent); display: grid; place-items: center; text-align: center; padding: 8px; }
+@media (max-width: 520px) {
+  .wx-days li { grid-template-columns: 76px 30px minmax(0, 1fr); }
+  .wx-days .what { display: none; }
+  .wx-days .wx-range { grid-column: 3; }
+}

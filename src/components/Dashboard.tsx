@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
-import { weatherText } from "@/lib/weather";
+import Outside, { TrafficCard, WeatherCard, type Traffic, type Weather } from "./Outside";
 import Markets from "./Markets";
 import FinancePlan from "./FinancePlan";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
@@ -14,21 +14,9 @@ import { KINDS, KIND_META, kindOf, type Kind, type KindOrOther } from "@/lib/kin
 
 type Note = { id: string; text: string; created: number };
 type Me = { username: string; name: string; place: string };
-type Weather = {
-  place: string;
-  error?: string;
-  current?: { temperature_2m: number; apparent_temperature: number; weather_code: number };
-  daily?: {
-    time: string[];
-    weather_code: number[];
-    temperature_2m_max: number[];
-    temperature_2m_min: number[];
-    precipitation_probability_max: number[];
-  };
-};
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
 type Range = "today" | "tomorrow" | "week";
-type View = "today" | "calendar" | "tasks" | "notes" | "markets";
+type View = "today" | "calendar" | "tasks" | "notes" | "markets" | "outside";
 type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string; kind: Kind };
 type Pending = { items: (InputItem & { on: boolean })[]; ai: boolean };
 
@@ -38,6 +26,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
   { id: "markets", label: "Markets" },
+  { id: "outside", label: "Outside" },
 ];
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
@@ -126,6 +115,7 @@ export default function Dashboard() {
   const [calErr, setCalErr] = useState(false);
   const [calKey, setCalKey] = useState(0);
   const [weather, setWeather] = useState<Weather | null>(null);
+  const [traffic, setTraffic] = useState<Traffic | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [view, setView] = useState<View>("today");
@@ -186,6 +176,11 @@ export default function Dashboard() {
       setCalErr(true);
     }
   }, []);
+  const loadTraffic = useCallback(() => {
+    api<Traffic>("/api/traffic")
+      .then(setTraffic)
+      .catch((e) => setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [] }, home: "", events: null, travel: null, cameras: null, error: (e as Error).message }));
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -198,9 +193,13 @@ export default function Dashboard() {
     api<{ text: string; ai: boolean }>("/api/brief").then(setAiBrief).catch(() => {});
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     api<Weather>("/api/weather").then(setWeather).catch(() => setWeather({ place: "", error: "offline" }));
-    const t = setInterval(loadCal, 10 * 60_000);
+    loadTraffic();
+    const t = setInterval(() => {
+      loadCal();
+      loadTraffic();
+    }, 10 * 60_000);
     return () => clearInterval(t);
-  }, [loadCal]);
+  }, [loadCal, loadTraffic]);
 
   const today = now ? ymd(now) : "";
   const tomorrow = today ? addDays(today, 1) : "";
@@ -269,10 +268,11 @@ export default function Dashboard() {
     else if (upcoming.length) parts.push(`${plural(todays.length, "event")} today, next at ${timeFmt.format(new Date(upcoming[0].start))}: ${upcoming[0].title}.`);
     else parts.push("Today's events are over.");
     if (dueNow.length) parts.push(`Open tasks: ${dueNow.length}${overdue.length ? `, ${overdue.length} overdue` : ""}.`);
-    if (weather?.current) {
-      const p = weather.daily?.precipitation_probability_max?.[0] ?? 0;
-      parts.push(`Outside ${Math.round(weather.current.temperature_2m)} °C, ${weatherText(weather.current.weather_code)}${p >= 50 ? `, ${p} % chance of rain, take an umbrella` : ""}.`);
+    if (weather?.now && weather.now.temp !== null) {
+      const rain = weather.days?.[0]?.rain ?? 0;
+      parts.push(`Outside ${Math.round(weather.now.temp)} °C, ${weather.now.text.toLowerCase()}${rain >= 2 ? `, about ${Math.round(rain)} mm of rain today, take an umbrella` : ""}.`);
     }
+    if (weather?.warnings?.length) parts.push(`ARSO warning: ${weather.warnings[0].headline.replace(/\s*-\s*Slovenia.*$/, "")}.`);
     return parts.join(" ");
   }, [now, me, cal, today, dueNow.length, overdue.length, weather]);
 
@@ -504,15 +504,16 @@ export default function Dashboard() {
             {me?.name || me?.username || "Profile"} · Settings
           </Link>
           <div className="wx" aria-live="polite">
-            {w?.current ? (
-              <>
-                <div className="wx-t">{Math.round(w.current.temperature_2m)}°</div>
+            {w?.now && w.now.temp !== null ? (
+              <button className="wx-btn as-link" onClick={() => go("outside")} aria-label={`Weather: ${Math.round(w.now.temp)} degrees, ${w.now.text}. Open weather and traffic`}>
+                <div className="wx-t">{Math.round(w.now.temp)}°</div>
                 <div className="wx-d">
                   {w.place}
                   <br />
-                  {weatherText(w.current.weather_code)}, feels {Math.round(w.current.apparent_temperature)}°
+                  {w.now.text}
+                  {w.warnings?.length ? <span className="wx-alert"> · ⚠ warning</span> : null}
                 </div>
-              </>
+              </button>
             ) : (
               <div className="wx-d">{w?.error ? "Weather unavailable" : "Loading weather…"}</div>
             )}
@@ -684,24 +685,8 @@ export default function Dashboard() {
               <button className="link" onClick={() => go("tasks")}>All tasks →</button>
             </section>
 
-            {w?.daily && (
-              <section className="card">
-                <h2>Weather · {w.place}</h2>
-                <ul className="list fc">
-                  {w.daily.time.map((d, i) => (
-                    <li key={d}>
-                      <span className="when">{dayLabel(d, today)}</span>
-                      <span className="what">{weatherText(w.daily!.weather_code[i])}</span>
-                      <span>
-                        {Math.round(w.daily!.temperature_2m_min[i])}° / <b>{Math.round(w.daily!.temperature_2m_max[i])}°</b>
-                        <small> {w.daily!.precipitation_probability_max[i] ?? 0} %</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="small muted">Source: Open-Meteo</p>
-              </section>
-            )}
+            <WeatherCard w={w} today={today} onMore={() => go("outside")} />
+            <TrafficCard t={traffic} onMore={() => go("outside")} />
           </div>
         </>
       )}
@@ -759,6 +744,8 @@ export default function Dashboard() {
           </div>
         </>
       )}
+
+      {view === "outside" && <Outside w={w} today={today} traffic={traffic} reloadTraffic={loadTraffic} />}
 
       {view === "notes" && (
         <div className="single">

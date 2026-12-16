@@ -134,6 +134,13 @@ create table if not exists notes (
   text text not null,
   created_at timestamptz not null default now()
 );
+create table if not exists traffic_prefs (
+  user_id uuid primary key references users(id) on delete cascade,
+  roads text[] not null default '{}',
+  radius_km int not null default 15,
+  routes text[] not null default '{}',
+  cameras text[] not null default '{}'
+);
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
