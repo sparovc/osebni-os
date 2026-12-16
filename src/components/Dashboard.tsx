@@ -15,6 +15,7 @@ import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
+import Portfolio from "./Portfolio";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -1240,6 +1241,9 @@ export default function Dashboard() {
 
       {view === "markets" && (
         <>
+          <div className="single">
+            <Portfolio />
+          </div>
           <Markets />
           <div className="single">
             <FinancePlan />
