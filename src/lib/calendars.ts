@@ -1,6 +1,9 @@
 import ical from "node-ical";
 import { db } from "./db";
 import { fetchCalendarText } from "./safeFetch";
+import { KINDS, type Kind } from "./kinds";
+
+export { KINDS, type Kind };
 
 export const TZ = "Europe/Ljubljana";
 
@@ -13,8 +16,18 @@ export type CalEvent = {
   end: string | null;
   allDay: boolean;
   location?: string;
+  kind?: Kind;
   own?: { id: string; day: string; startTime: string | null; endTime: string | null };
 };
+
+
+/** Guesses lecture / exercise from the title, description or category of a timetable event. */
+export function detectKind(...texts: (string | undefined)[]): Kind | undefined {
+  const t = texts.filter(Boolean).join(" ");
+  if (/\b(predavanj\w*|lecture)\b|^P\b|\(P\)|\bP\s*[-–:]/i.test(t)) return "lecture";
+  if (/\b(vaj[ae]?|vajah|seminar(?:i|ja|ju|ji|u|s)?|laboratorij\w*|exercises?|tutorials?|lab)\b|^V\b|\(V\)|\bV\s*[-–:]/i.test(t)) return "exercise";
+  return undefined;
+}
 
 export const OWN_COLOR = "#111114";
 export const CAL_COLORS = ["#2433ff", "#ff4fa3", "#16a34a", "#f59e0b", "#7c3aed", "#0ea5e9"];
@@ -67,7 +80,10 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
         typeof inst.summary === "string"
           ? inst.summary
           : ((inst.summary as { val?: string } | undefined)?.val ?? "(no title)");
-      const loc = (inst.event as { location?: unknown }).location;
+      const ev = inst.event as { location?: unknown; description?: unknown; categories?: unknown };
+      const loc = ev.location;
+      const str = (v: unknown) => (typeof v === "string" ? v : (v as { val?: string } | undefined)?.val);
+      const cats = Array.isArray(ev.categories) ? ev.categories.join(" ") : str(ev.categories);
       out.push({
         id: `${cal}:${item.uid}:${s.toISOString()}`,
         cal,
@@ -77,6 +93,7 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
         end: e ? (allDay ? dayString(e, e.tz) : e.toISOString()) : null,
         allDay,
         location: typeof loc === "string" && loc ? loc : undefined,
+        kind: detectKind(title, str(ev.description), cats),
       });
     }
   }
@@ -94,7 +111,7 @@ export async function cachedIcs(url: string) {
   return text;
 }
 
-export function ownEvent(r: { id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }): CalEvent {
+export function ownEvent(r: { id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind?: string | null }): CalEvent {
   const allDay = !r.start_time;
   return {
     id: `own:${r.id}`,
@@ -105,6 +122,7 @@ export function ownEvent(r: { id: string; title: string; day: string; start_time
     end: allDay ? null : r.end_time ? zonedToUtc(r.day, r.end_time).toISOString() : null,
     allDay,
     location: r.place || undefined,
+    kind: KINDS.includes(r.kind as Kind) ? (r.kind as Kind) : "personal",
     own: { id: r.id, day: r.day, startTime: r.start_time, endTime: r.end_time },
   };
 }
@@ -119,8 +137,8 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   // Deadline calendars (e.g. Moodle) show up as tasks instead, see syncDeadlines.
   const cals = await sql<{ id: string; name: string; url: string; color: string }[]>`
     select id, name, url, color from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
-  const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }[]>`
-    select id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place from events
+  const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind: string | null }[]>`
+    select id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place, kind from events
     where user_id = ${userId} and day between ${dayString(from, TZ)}::date and ${dayString(to, TZ)}::date`;
   const errors: string[] = [];
   const lists = await Promise.all(

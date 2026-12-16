@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { deadlineTitle, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
+import { deadlineTitle, detectKind, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
@@ -104,5 +104,12 @@ assert.equal(deadlineTitle("Kviz 1 closes"), "Kviz 1");
 assert.equal(deadlineTitle("Predavanje"), "Predavanje");
 assert.ok(looksLikeDeadlines("https://ucilnice.arnes.si/calendar/export_execute.php?userid=1&authtoken=x"));
 assert.ok(!looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic.ics"));
+
+assert.equal(detectKind("Predavanje IS"), "lecture");
+assert.equal(detectKind("Lecture: Databases"), "lecture");
+assert.equal(detectKind("Vaje IS"), "exercise");
+assert.equal(detectKind("Seminar iz managementa"), "exercise");
+assert.equal(detectKind("Rok za seminarsko"), undefined);
+assert.equal(detectKind("Kava z Majo"), undefined);
 
 console.log("Vsi testi so uspešni.");

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CalEvent } from "@/lib/calendars";
 import { ymd } from "@/lib/command";
+import { KIND_META, kindOf, type KindOrOther } from "@/lib/kinds";
+import KindLegend, { kindStyle } from "./KindLegend";
 
 export type Task = { id: string; title: string; date: string | null; time: string | null; done: boolean; created: number; synced?: boolean };
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
@@ -99,8 +101,10 @@ export default function WeekCalendar(props: {
   onEdit: (e: CalEvent) => void;
   onMove: (e: CalEvent, day: string, startTime: string, endTime: string) => Promise<void>;
   onToggleTask: (t: Task) => void;
+  hidden: KindOrOther[];
+  onToggleKind: (k: KindOrOther) => void;
 }) {
-  const { today, tasks, refreshKey, onNew, onEdit, onMove, onToggleTask } = props;
+  const { today, tasks, refreshKey, onNew, onEdit, onMove, onToggleTask, hidden, onToggleKind } = props;
   const [wide, setWide] = useState(true);
   const [anchor, setAnchor] = useState("");
   const [data, setData] = useState<CalData | null>(null);
@@ -182,7 +186,13 @@ export default function WeekCalendar(props: {
     if (scroller.current) scroller.current.scrollTop = 7 * HOUR - 8;
   }, [mode]);
 
-  const events = useMemo(() => data?.events ?? [], [data]);
+  const allEvents = useMemo(() => data?.events ?? [], [data]);
+  const events = useMemo(() => allEvents.filter((e) => !hidden.includes(kindOf(e))), [allEvents, hidden]);
+  const counts = useMemo(() => {
+    const c: Partial<Record<KindOrOther, number>> = {};
+    for (const e of allEvents) if (days.some((d) => covers(e, d))) c[kindOf(e)] = (c[kindOf(e)] ?? 0) + 1;
+    return c;
+  }, [allEvents, days]);
   const segs = useMemo(() => layout(events, days), [events, days]);
 
   /** Per day: number of timed events, busy minutes, and free gaps of 30+ min between them. */
@@ -353,7 +363,7 @@ export default function WeekCalendar(props: {
                   <button
                     key={e.id}
                     className={`mo-ev ${e.own ? "own" : ""}`}
-                    style={e.own ? undefined : { borderLeftColor: e.color }}
+                    style={{ borderLeftColor: KIND_META[kindOf(e)].color }}
                     title={`${e.title} · ${e.cal}`}
                     onClick={() => (e.own ? onEdit(e) : openDay(d))}
                   >
@@ -383,7 +393,7 @@ export default function WeekCalendar(props: {
           {days.map((d) => (
             <div key={d} className="wk-all" onClick={(ev) => ev.target === ev.currentTarget && onNew({ day: d, startTime: "", endTime: "" })}>
               {events.filter((e) => e.allDay && covers(e, d)).map((e) => (
-                <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={e.own ? undefined : { background: e.color }} title={`${e.title} · ${e.cal}`} onClick={() => e.own && onEdit(e)}>
+                <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={kindStyle(e)} title={`${e.title} · ${KIND_META[kindOf(e)].label} · ${e.cal}`} onClick={() => e.own && onEdit(e)}>
                   {e.title}
                 </button>
               ))}
@@ -418,10 +428,10 @@ export default function WeekCalendar(props: {
               >
                 {segs.filter((s) => s.day === d).map((s) => {
                   let top = s.top, bottom = s.bottom;
-                  let hidden = false;
+                  let ghosted = false;
                   if (drag && drag.kind !== "select" && drag.e.id === s.e.id && drag.moved) {
                     if (drag.kind === "move") {
-                      if (drag.dayShift) hidden = true;
+                      if (drag.dayShift) ghosted = true;
                       top += drag.minShift;
                       bottom += drag.minShift;
                     } else bottom = Math.max(top + SNAP, bottom + drag.minShift);
@@ -430,15 +440,15 @@ export default function WeekCalendar(props: {
                   return (
                     <div
                       key={s.e.id}
-                      className={`wk-ev ${s.e.own ? "own" : ""} ${hidden ? "ghost" : ""}`}
+                      className={`wk-ev ${s.e.own ? "own" : ""} ${ghosted ? "ghost" : ""}`}
                       style={{
                         top: (top / 60) * HOUR,
                         height: Math.max(18, ((bottom - top) / 60) * HOUR - 2),
                         left: `calc(${(s.lane / s.lanes) * 100}% + 2px)`,
                         width: `calc(${100 / s.lanes}% - 4px)`,
-                        ...(s.e.own ? {} : { background: s.e.color }),
+                        ...kindStyle(s.e),
                       }}
-                      title={`${s.e.title}${s.e.location ? ` · ${s.e.location}` : ""} · ${s.e.cal}`}
+                      title={`${s.e.title}${s.e.location ? ` · ${s.e.location}` : ""} · ${KIND_META[kindOf(s.e)].label} · ${s.e.cal}`}
                       onPointerDown={(ev) => downOnEvent(ev, s.e, "move")}
                       onPointerMove={move}
                       onPointerUp={up}
@@ -454,6 +464,7 @@ export default function WeekCalendar(props: {
                   <div
                     className="wk-ev own ghost-target"
                     style={{
+                      ...kindStyle(drag.e),
                       top: ((fromHm(drag.e.own.startTime) + drag.minShift) / 60) * HOUR,
                       height: (((drag.e.own.endTime ? fromHm(drag.e.own.endTime) : fromHm(drag.e.own.startTime) + 60) - fromHm(drag.e.own.startTime)) / 60) * HOUR - 2,
                       left: 2,
@@ -478,15 +489,7 @@ export default function WeekCalendar(props: {
         </div>
         </>
       )}
-      {data && (data.calendars.length > 0 || events.some((e) => e.own)) && (
-        <p className="legend small">
-          {[...data.calendars, ...(events.some((e) => e.own) ? [{ name: "Mine", color: "var(--ink)" }] : [])].map((c) => (
-            <span key={c.name}>
-              <i style={{ background: c.color }} /> {c.name}
-            </span>
-          ))}
-        </p>
-      )}
+      {data && <KindLegend hidden={hidden} onToggle={onToggleKind} counts={counts} />}
     </section>
   );
 }
