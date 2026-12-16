@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import postgres from "postgres";
 
 declare global {
@@ -135,11 +136,43 @@ create table if not exists notes (
 );
 `;
 
+const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
+
+/**
+ * Creates or updates the tables. Several serverless instances start together after a deploy, and
+ * when each ran every ALTER TABLE at once Postgres sometimes reported a deadlock (40P01). So:
+ * - a stored version lets every start after the first skip the ALTERs (no table locks at all);
+ * - a lock wait is capped at 5 s, and a deadlock or lock timeout is retried a few times.
+ * Kept as one simple multi-statement query (an implicit transaction), like before.
+ */
+async function migrate(sql: ReturnType<typeof postgres>) {
+  try {
+    const rows = await sql.unsafe(`select version from oos_schema where id = 1`);
+    if (rows[0]?.version === SCHEMA_VERSION) return;
+  } catch {
+    // first run on this database: oos_schema doesn't exist yet
+  }
+  const script = `set local lock_timeout = '5s';
+${SCHEMA}
+create table if not exists oos_schema (id int primary key, version text not null);
+insert into oos_schema (id, version) values (1, '${SCHEMA_VERSION}') on conflict (id) do update set version = excluded.version;`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await sql.unsafe(script);
+      return;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if ((code !== "40P01" && code !== "55P03") || attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 300 + Math.random() * 1200));
+    }
+  }
+}
+
 /** Returns the SQL client, creating the tables on first use. */
 export async function db() {
   const sql = client();
   if (!globalThis.__oosMigrated) {
-    const p = sql.unsafe(SCHEMA).then(() => undefined);
+    const p = migrate(sql);
     globalThis.__oosMigrated = p;
     p.catch(() => {
       globalThis.__oosMigrated = undefined;
