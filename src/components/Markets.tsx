@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Heatmap from "./Heatmap";
 
 type Quote = { symbol: string; name: string; currency: string; price: number; prev: number; change: number; points: [number, number][]; type: string; at: number };
 type Item = { symbol: string; name: string; quote: Quote | null };
@@ -40,13 +41,6 @@ const tone = (c: number) => (Math.abs(c) < 0.0005 ? "flat" : c > 0 ? "up" : "dow
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const yearFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-/** Heat tile colour: diverging green/red with a neutral grey middle; strength grows with the move (capped at ±3 %). */
-function heat(c: number) {
-  const s = Math.min(1, Math.abs(c) / 0.03);
-  if (s < 0.02) return "var(--heat-0)";
-  return `color-mix(in oklab, var(--heat-0), ${c > 0 ? "var(--heat-up)" : "var(--heat-down)"} ${Math.round(25 + s * 75)}%)`;
-}
 
 function Spark({ q }: { q: Quote }) {
   const pts = q.points;
@@ -257,19 +251,7 @@ export default function Markets() {
         </section>
       )}
 
-      {live.length > 0 && (
-        <section className="card">
-          <h2>Heatmap · {RANGES.find((r) => r.id === range)!.label}</h2>
-          <div className="heat">
-            {live.map((i) => (
-              <button key={i.symbol} style={{ background: heat(i.quote.change) }} onClick={() => setSel(i.symbol)} title={`${i.name}: ${pct(i.quote.change)}`}>
-                <b>{i.name}</b>
-                <span>{pct(i.quote.change)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      <Heatmap range={range} onAdd={add} have={have} />
 
       {items && items.length > 0 && (
         <section className="card">

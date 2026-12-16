@@ -5,7 +5,9 @@ import { deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, ev
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
-import { parseChart, thin } from "../src/lib/markets";
+import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
+import { squarify } from "../src/lib/treemap";
+import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -133,6 +135,23 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.ok(!isHidden({ ...ev("Konzultacije"), own: { id: "o", day: "2026-12-17", startTime: null, endTime: null } }, rules));
   assert.ok(looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN\n"));
   assert.ok(!looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\n"));
+}
+
+{
+  const r = squarify([60, 30, 10], 300, 200);
+  const area = r.reduce((a, x) => a + x.w * x.h, 0);
+  assert.ok(Math.abs(area - 60000) < 1, "treemap fills the box");
+  assert.ok(Math.abs(r[0].w * r[0].h - 36000) < 1, "area follows weight");
+  for (const x of r) assert.ok(x.x >= -1e-6 && x.y >= -1e-6 && x.x + x.w <= 300 + 1e-6 && x.y + x.h <= 200 + 1e-6, "inside the box");
+  assert.deepEqual(squarify([], 100, 100), []);
+  assert.equal(weightedChange([{ weight: 3, change: 0.01 }, { weight: 1, change: -0.03 }, { weight: 5, change: null }]), 0);
+  const t = (s: string, c: number | null) => ({ symbol: s, name: s, weight: 1, change: c, price: 1, currency: "USD" });
+  const bw = bestWorst([t("A", 0.05), t("B", -0.02), t("C", 0.01), t("D", null), t("E", -0.07)], 2);
+  assert.deepEqual(bw.best.map((x) => x.symbol), ["A", "C"]);
+  assert.deepEqual(bw.worst.map((x) => x.symbol), ["E", "B"]);
+  const syms = MAPS.flatMap((m) => (m.kind === "region" ? Object.values(m.sectors).flat().map((x) => x[0]) : m.holdings.map((x) => x[0])));
+  for (const s of syms) assert.ok(SYMBOL_RE.test(s), s);
+  for (const m of MAPS) if (m.kind === "region") assert.equal(new Set(Object.values(m.sectors).flat().map((x) => x[0])).size, Object.values(m.sectors).flat().length, `duplicates in ${m.id}`);
 }
 
 console.log("Vsi testi so uspešni.");

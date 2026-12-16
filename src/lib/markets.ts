@@ -44,12 +44,17 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
 }
 
 async function yahoo(path: string) {
+  return yahooJson(path);
+}
+
+/** GET a Yahoo Finance JSON path (query1, then query2); null on 404. */
+export async function yahooJson(path: string, headers: Record<string, string> = {}) {
   const base = process.env.YAHOO_URL;
   const hosts = base ? [base] : ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
   let last: unknown;
   for (const h of hosts) {
     try {
-      const r = await fetch(`${h}${path}`, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+      const r = await fetch(`${h}${path}`, { headers: { "User-Agent": UA, Accept: "application/json", ...headers }, signal: AbortSignal.timeout(8000) });
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return await r.json();
