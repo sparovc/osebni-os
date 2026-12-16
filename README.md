@@ -47,7 +47,7 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
 
 `vercel.json` nastavi dnevni klic `/api/cron` ob 5:00 UTC. Na brezplačnem paketu Vercel dovoli le en klic na dan, z odstopanjem do ene ure, zato jutranji briefing pride med 6. in 9. uro po slovenskem času, opomnikov pred dogodki pa sam ne more pošiljati.
 
-Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat.
+Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat. Ko časovnik teče, dnevni Vercelov cron ne pošlje briefinga prezgodaj, ampak ga vsak dobi ob uri, ki jo je izbral v Nastavitvah.
 
 ### Obvestila na iPhonu
 

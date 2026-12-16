@@ -33,8 +33,16 @@ export async function GET(req: Request) {
     return Response.json({ error: "Ni dovoljeno" }, { status: 401 });
   }
   if (!pushConfigured()) return Response.json({ skipped: "VAPID ključi niso nastavljeni" });
-  const forceMorning = new URL(req.url).searchParams.get("morning") === "all";
   const sql = await db();
+  // Vercel's daily run (?morning=all) sends every briefing at once. When an outside pinger has run in
+  // the last hour, it already sends each briefing at the user's own hour, so the daily run must not.
+  let forceMorning = new URL(req.url).searchParams.get("morning") === "all";
+  if (forceMorning) {
+    const [p] = await sql`select 1 from sent_notifications where key = 'pinger' and created_at > now() - interval '1 hour'`;
+    if (p) forceMorning = false;
+  } else {
+    await sql`insert into sent_notifications (key) values ('pinger') on conflict (key) do update set created_at = now()`;
+  }
   const now = localNow();
   const users = await sql<{ id: string; name: string; place: string; lat: number; lon: number; morning_push: boolean; brief_hour: number; remind_minutes: number | null }[]>`
     select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.remind_minutes from users u
