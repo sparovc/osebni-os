@@ -499,7 +499,6 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .tr-camlist { max-height: 220px; overflow: auto; }
 .tr-camlist label { display: flex; gap: 6px; align-items: center; }
 .outside-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
-.windy-card { grid-column: 1 / -1; }
 .promet-wrap { margin: 6px 0; overflow: hidden; border-radius: 10px; }
 .promet-map { display: block; border: 0; transform-origin: 0 0; }
 .windy-card .radar-layers { flex-wrap: wrap; }
@@ -510,3 +509,14 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
   .wx-days .what { display: none; }
   .wx-days .wx-range { grid-column: 3; }
 }
+
+/* traffic map (Leaflet) */
+.tmap { height: clamp(280px, 50vh, 460px); border-radius: 12px; border: 1px solid var(--line); margin: 6px 0; z-index: 0; }
+@media (prefers-color-scheme: dark) { .tmap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); } }
+.tmap .leaflet-popup-content { margin: 10px 12px; font: 13px/1.35 Archivo, sans-serif; }
+.tm-pop { display: grid; gap: 3px; }
+.tm-pop img { width: 100%; border-radius: 6px; margin-top: 4px; }
+.tmap-key { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 4px 0 8px; color: var(--mut); }
+.tmap-key li { display: flex; align-items: center; gap: 5px; }
+.tmap-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid #111; }
+.tmap-key i.cam { background: #111; border: 2px solid #fff; outline: 1px solid var(--line); }

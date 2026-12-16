@@ -2,6 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RADAR_SHAPES, RADAR_TOWNS, radarXY } from "@/lib/radarShapes";
+import type {
+  Severity,
+  TrafficEvent,
+  TrafficOptions,
+  TrafficPrefs,
+  TrafficView,
+} from "@/lib/promet";
+import { browserOptions } from "@/lib/trafficBrowser";
+import dynamic from "next/dynamic";
+
+const TrafficMap = dynamic(() => import("./TrafficMap"), {
+  ssr: false,
+  loading: () => <p className="muted small">Loading map…</p>,
+});
 
 // ---- shared types (match the API routes) -------------------------------------------
 
@@ -58,50 +72,10 @@ export type Weather = {
   warnings?: WxWarning[];
   error?: string;
 };
-type Severity = "closed" | "jam" | "accident" | "roadworks" | "other";
-type TEvent = {
-  id: string;
-  title: string;
-  description: string;
-  road: string;
-  cause: string;
-  severity: Severity;
-  queueKm: number;
-  delayMin: number;
-  to: string | null;
-  updated: string | null;
-  distanceKm?: number;
-};
-type Travel = {
-  id: string;
-  route: string;
-  minutes: number;
-  text: string;
-  delayMin: number;
-  delayText: string;
-  closed: boolean;
-  status: "normal" | "slow" | "congested" | "closed";
-};
-type Prefs = {
-  roads: string[];
-  radiusKm: number;
-  routes: string[];
-  cameras: string[];
-};
-export type Traffic = {
-  prefs: Prefs;
-  home: string;
-  events: TEvent[] | null;
-  travel: Travel[] | null;
-  cameras: { id: string; title: string; region: string; src: string }[] | null;
-  error: string | null;
-};
-type Options = {
-  roads: string[];
-  routes: { id: string; route: string }[];
-  cameras: { id: string; title: string; region: string }[];
-  error: string | null;
-};
+type TEvent = TrafficEvent;
+type Prefs = TrafficPrefs;
+export type Traffic = TrafficView;
+type Options = TrafficOptions;
 type Radar = {
   bbox: [number, number, number, number];
   frames: { url: string; time: string }[];
@@ -382,9 +356,21 @@ export function TrafficCard({
 function CamImg({ src, title }: { src: string; title: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  if (failed) return <div className="tr-cam-off small muted">Camera image unavailable right now.</div>;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={`Traffic camera ${title}`} loading="lazy" onError={() => setFailed(true)} />;
+  if (failed)
+    return (
+      <div className="tr-cam-off small muted">
+        Camera image unavailable right now.
+      </div>
+    );
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={`Traffic camera ${title}`}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 // ---- promet.si map widget ---------------------------------------------------------------
@@ -415,7 +401,9 @@ export function PrometMap() {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setScale(Math.min(1, e.contentRect.width / PW)));
+    const ro = new ResizeObserver(([e]) =>
+      setScale(Math.min(1, e.contentRect.width / PW)),
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -471,7 +459,12 @@ function WindyMap({ lat, lon }: { lat: number; lon: number }) {
     <>
       <div className="radar-layers" role="group" aria-label="Windy layer">
         {(Object.keys(WINDY) as (keyof typeof WINDY)[]).map((k) => (
-          <button key={k} className={`chip${overlay === k ? " on" : ""}`} aria-pressed={overlay === k} onClick={() => setOverlay(k)}>
+          <button
+            key={k}
+            className={`chip${overlay === k ? " on" : ""}`}
+            aria-pressed={overlay === k}
+            onClick={() => setOverlay(k)}
+          >
             {WINDY[k]}
           </button>
         ))}
@@ -484,7 +477,9 @@ function WindyMap({ lat, lon }: { lat: number; lon: number }) {
         loading="lazy"
         referrerPolicy="no-referrer"
       />
-      <p className="small muted">Interactive forecast map · Windy.com (ECMWF)</p>
+      <p className="small muted">
+        Interactive forecast map · Windy.com (ECMWF)
+      </p>
     </>
   );
 }
@@ -495,7 +490,10 @@ function WindyMap({ lat, lon }: { lat: number; lon: number }) {
  * ARSO draws the edge of its radar area as a red line and sends transparent pictures.
  * Remove that line (red pixels near the picture's edge) and note whether any rain is left.
  */
-async function cleanFrame(url: string, clouds: boolean): Promise<{ src: string; rain: boolean }> {
+async function cleanFrame(
+  url: string,
+  clouds: boolean,
+): Promise<{ src: string; rain: boolean }> {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -509,15 +507,25 @@ async function cleanFrame(url: string, clouds: boolean): Promise<{ src: string; 
   const px = d.data;
   const edge = 32;
   // Clouds come as white; on a light map draw them slate grey so they show.
-  const tint = clouds && !matchMedia("(prefers-color-scheme: dark)").matches ? [96, 108, 130] : null;
+  const tint =
+    clouds && !matchMedia("(prefers-color-scheme: dark)").matches
+      ? [96, 108, 130]
+      : null;
   let wet = 0;
   for (let y = 0; y < c.height; y++) {
     for (let x = 0; x < c.width; x++) {
       const k = (y * c.width + x) * 4;
       if (px[k + 3] === 0) continue;
-      const nearEdge = x < edge || y < edge || x >= c.width - edge || y >= c.height - edge;
+      const nearEdge =
+        x < edge || y < edge || x >= c.width - edge || y >= c.height - edge;
       // Red, or red blended into white cloud.
-      if (nearEdge && px[k] > 90 && px[k] - px[k + 1] > 50 && px[k] - px[k + 2] > 50) px[k + 3] = 0;
+      if (
+        nearEdge &&
+        px[k] > 90 &&
+        px[k] - px[k + 1] > 50 &&
+        px[k] - px[k + 2] > 50
+      )
+        px[k + 3] = 0;
       else {
         if (px[k + 3] > 40) wet++;
         if (tint) [px[k], px[k + 1], px[k + 2]] = tint;
@@ -525,20 +533,27 @@ async function cleanFrame(url: string, clouds: boolean): Promise<{ src: string; 
     }
   }
   g.putImageData(d, 0, 0);
-  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
+  const blob = await new Promise<Blob | null>((res) =>
+    c.toBlob(res, "image/png"),
+  );
   // A few stray pixels are radar noise, not rain.
   return { src: blob ? URL.createObjectURL(blob) : url, rain: wet > 25 };
 }
 
 const LAYERS = {
   rain: { label: "Rain", note: "Precipitation radar, last 2 hours · ARSO" },
-  clouds: { label: "Clouds", note: "Cloud cover from satellite, with a 1-hour forecast · ARSO" },
+  clouds: {
+    label: "Clouds",
+    note: "Cloud cover from satellite, with a 1-hour forecast · ARSO",
+  },
 } as const;
 
 function RadarView() {
   const [layer, setLayer] = useState<keyof typeof LAYERS>("rain");
   const [r, setR] = useState<Radar | null>(null);
-  const [frames, setFrames] = useState<{ src: string; rain: boolean; time: string }[] | null>(null);
+  const [frames, setFrames] = useState<
+    { src: string; rain: boolean; time: string }[] | null
+  >(null);
   const [err, setErr] = useState("");
   const [i, setI] = useState(0);
   const [play, setPlay] = useState(true);
@@ -553,7 +568,10 @@ function RadarView() {
         const done = await Promise.all(
           x.frames.map(async (f) => {
             try {
-              return { ...(await cleanFrame(f.url, layer === "clouds")), time: f.time };
+              return {
+                ...(await cleanFrame(f.url, layer === "clouds")),
+                time: f.time,
+              };
             } catch {
               return { src: f.url, rain: true, time: f.time };
             }
@@ -580,7 +598,12 @@ function RadarView() {
   const tabs = (
     <div className="radar-layers" role="group" aria-label="Map layer">
       {(Object.keys(LAYERS) as (keyof typeof LAYERS)[]).map((k) => (
-        <button key={k} className={`chip${layer === k ? " on" : ""}`} aria-pressed={layer === k} onClick={() => setLayer(k)}>
+        <button
+          key={k}
+          className={`chip${layer === k ? " on" : ""}`}
+          aria-pressed={layer === k}
+          onClick={() => setLayer(k)}
+        >
           {LAYERS[k].label}
         </button>
       ))}
@@ -602,9 +625,10 @@ function RadarView() {
     );
   const f = frames[i];
   const [hx, hy] = radarXY(r.home.lat, r.home.lon, r.bbox);
-  const towns = RADAR_TOWNS.map((t) => ({ ...t, xy: radarXY(t.lat, t.lon, r.bbox) })).filter(
-    (t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 40,
-  );
+  const towns = RADAR_TOWNS.map((t) => ({
+    ...t,
+    xy: radarXY(t.lat, t.lon, r.bbox),
+  })).filter((t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 40);
   const anyRain = frames.some((x) => x.rain);
   const ahead = f && new Date(f.time).getTime() > Date.now() + 60e3;
   return (
@@ -612,9 +636,15 @@ function RadarView() {
       {tabs}
       <div className="radar-box">
         <svg viewBox="0 0 800 600" className="radar-map" aria-hidden="true">
-          {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map((k) => (
-            <path key={k} d={RADAR_SHAPES[k]} className={k === "SI" ? "si" : "nb"} />
-          ))}
+          {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map(
+            (k) => (
+              <path
+                key={k}
+                d={RADAR_SHAPES[k]}
+                className={k === "SI" ? "si" : "nb"}
+              />
+            ),
+          )}
           {towns.map((t) => (
             <g key={t.name} className="town">
               <circle cx={t.xy[0]} cy={t.xy[1]} r="3.5" />
@@ -627,7 +657,13 @@ function RadarView() {
         {/* All frames stay in the page so the loop doesn't flicker. */}
         {frames.map((fr, k) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={fr.time} src={fr.src} alt="" className="radar-img" style={{ opacity: k === i ? 1 : 0 }} />
+          <img
+            key={fr.time}
+            src={fr.src}
+            alt=""
+            className="radar-img"
+            style={{ opacity: k === i ? 1 : 0 }}
+          />
         ))}
         <svg viewBox="0 0 800 600" className="radar-pin" aria-hidden="true">
           <circle cx={hx} cy={hy} r="9" />
@@ -640,10 +676,16 @@ function RadarView() {
             No rain or snow in the last 2 hours · show clouds
           </button>
         )}
-        {layer === "clouds" && !anyRain && <p className="radar-dry">Clear skies over the whole area.</p>}
+        {layer === "clouds" && !anyRain && (
+          <p className="radar-dry">Clear skies over the whole area.</p>
+        )}
       </div>
       <figcaption className="radar-bar">
-        <button className="btn ghost" onClick={() => setPlay((p) => !p)} aria-pressed={play}>
+        <button
+          className="btn ghost"
+          onClick={() => setPlay((p) => !p)}
+          aria-pressed={play}
+        >
           {play ? "Pause" : "Play"}
         </button>
         <input
@@ -685,6 +727,8 @@ function TrafficSettings({
   const [msg, setMsg] = useState("");
   useEffect(() => {
     getJson<Options>("/api/traffic/options")
+      // promet.si usually refuses our server; then ask it from the browser.
+      .then((o) => (o.error ? browserOptions() : o))
       .then(setOpts)
       .catch((e) =>
         setOpts({
@@ -877,98 +921,100 @@ export default function Outside({
   const hi = Math.max(...days.map((d) => d.max ?? -99));
   return (
     <div className="grid outside">
-      {w?.lat != null && w?.lon != null && (
-        <section className="card windy-card">
-          <h2>Weather map</h2>
-          <WindyMap lat={w.lat} lon={w.lon} />
-        </section>
-      )}
-      <section className="card">
-        <h2>Weather · {w?.place ?? "…"}</h2>
-        {!w ? (
-          <p className="muted">Loading weather…</p>
-        ) : w.error || !w.now ? (
-          <p className="muted">Weather unavailable right now.</p>
-        ) : (
-          <>
-            <div className="wx-now">
-              <WxIcon icon={w.now.icon} text={w.now.text} size={64} />
-              <div className="wx-big">{deg(w.now.temp)}</div>
-              <div className="small">
-                <b>{w.now.text}</b>
-                <br />
-                Wind {w.now.dir} {w.now.wind ?? "–"} km/h
-                {w.now.gusts ? `, gusts ${w.now.gusts}` : ""} · Humidity{" "}
-                {w.now.humidity ?? "–"} %
-                <br />
-                <span className="muted">
-                  Measured {hourFmt.format(new Date(w.now.time))}
-                  {w.source === "ARSO" && w.home && w.place !== w.home
-                    ? ` · nearest ARSO place to ${w.home}`
-                    : ""}
-                </span>
+      <div className="outside-col">
+        <section className="card">
+          <h2>Weather · {w?.place ?? "…"}</h2>
+          {!w ? (
+            <p className="muted">Loading weather…</p>
+          ) : w.error || !w.now ? (
+            <p className="muted">Weather unavailable right now.</p>
+          ) : (
+            <>
+              <div className="wx-now">
+                <WxIcon icon={w.now.icon} text={w.now.text} size={64} />
+                <div className="wx-big">{deg(w.now.temp)}</div>
+                <div className="small">
+                  <b>{w.now.text}</b>
+                  <br />
+                  Wind {w.now.dir} {w.now.wind ?? "–"} km/h
+                  {w.now.gusts ? `, gusts ${w.now.gusts}` : ""} · Humidity{" "}
+                  {w.now.humidity ?? "–"} %
+                  <br />
+                  <span className="muted">
+                    Measured {hourFmt.format(new Date(w.now.time))}
+                    {w.source === "ARSO" && w.home && w.place !== w.home
+                      ? ` · nearest ARSO place to ${w.home}`
+                      : ""}
+                  </span>
+                </div>
               </div>
-            </div>
-            {w.warnings && w.warnings.length > 0 ? (
-              <>
-                <h3>Warnings · {w.region}</h3>
-                <WarningList warnings={w.warnings} full />
-              </>
-            ) : w.source === "ARSO" ? (
-              <p className="small muted">
-                No ARSO warnings for {w.region ?? "your region"}.
-              </p>
-            ) : null}
-            <h3>Next 24 hours</h3>
-            <ul className="wx-hours scroll" aria-label="Next 24 hours">
-              {(w.hours ?? []).map((h) => (
-                <li key={h.time}>
-                  <small>{hourFmt.format(new Date(h.time))}</small>
-                  <WxIcon icon={h.icon} text={h.text} size={30} />
-                  <b>{deg(h.temp)}</b>
-                  <small className="muted">
-                    {h.rain ? `${h.rain} mm` : " "}
-                  </small>
-                </li>
-              ))}
-            </ul>
-            <h3>{days.length} days</h3>
-            <ul className="wx-days">
-              {days.map((d) => (
-                <li key={d.date}>
-                  <span className="when">{dayName(d.date, today)}</span>
-                  <WxIcon icon={d.icon} text={d.text} size={28} />
-                  <span className="what small">
-                    {d.text}
-                    {d.rain ? ` · ${d.rain} mm` : ""}
-                  </span>
-                  <span
-                    className="wx-range"
-                    aria-label={`${d.min}° to ${d.max}°`}
-                  >
-                    <small>{deg(d.min)}</small>
-                    <span className="bar">
-                      <span
-                        style={{
-                          left: `${(((d.min ?? lo) - lo) / Math.max(1, hi - lo)) * 100}%`,
-                          right: `${100 - (((d.max ?? hi) - lo) / Math.max(1, hi - lo)) * 100}%`,
-                        }}
-                      />
+              {w.warnings && w.warnings.length > 0 ? (
+                <>
+                  <h3>Warnings · {w.region}</h3>
+                  <WarningList warnings={w.warnings} full />
+                </>
+              ) : w.source === "ARSO" ? (
+                <p className="small muted">
+                  No ARSO warnings for {w.region ?? "your region"}.
+                </p>
+              ) : null}
+              <h3>Next 24 hours</h3>
+              <ul className="wx-hours scroll" aria-label="Next 24 hours">
+                {(w.hours ?? []).map((h) => (
+                  <li key={h.time}>
+                    <small>{hourFmt.format(new Date(h.time))}</small>
+                    <WxIcon icon={h.icon} text={h.text} size={30} />
+                    <b>{deg(h.temp)}</b>
+                    <small className="muted">
+                      {h.rain ? `${h.rain} mm` : " "}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              <h3>{days.length} days</h3>
+              <ul className="wx-days">
+                {days.map((d) => (
+                  <li key={d.date}>
+                    <span className="when">{dayName(d.date, today)}</span>
+                    <WxIcon icon={d.icon} text={d.text} size={28} />
+                    <span className="what small">
+                      {d.text}
+                      {d.rain ? ` · ${d.rain} mm` : ""}
                     </span>
-                    <b>{deg(d.max)}</b>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="small muted">
-              Source:{" "}
-              {w.source === "ARSO"
-                ? "ARSO (Slovenian Environment Agency)"
-                : "Open-Meteo"}
-            </p>
-          </>
+                    <span
+                      className="wx-range"
+                      aria-label={`${d.min}° to ${d.max}°`}
+                    >
+                      <small>{deg(d.min)}</small>
+                      <span className="bar">
+                        <span
+                          style={{
+                            left: `${(((d.min ?? lo) - lo) / Math.max(1, hi - lo)) * 100}%`,
+                            right: `${100 - (((d.max ?? hi) - lo) / Math.max(1, hi - lo)) * 100}%`,
+                          }}
+                        />
+                      </span>
+                      <b>{deg(d.max)}</b>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="small muted">
+                Source:{" "}
+                {w.source === "ARSO"
+                  ? "ARSO (Slovenian Environment Agency)"
+                  : "Open-Meteo"}
+              </p>
+            </>
+          )}
+        </section>
+        {w?.lat != null && w?.lon != null && (
+          <section className="card">
+            <h2>Weather map</h2>
+            <WindyMap lat={w.lat} lon={w.lon} />
+          </section>
         )}
-      </section>
+      </div>
 
       <div className="outside-col">
         <section className="card">
@@ -1000,7 +1046,8 @@ export default function Outside({
             <p className="muted">Loading traffic…</p>
           ) : traffic.events === null ? (
             <p className="muted small">
-              Details for your roads are unavailable: promet.si doesn&apos;t answer our server right now.
+              Details for your roads are unavailable: promet.si doesn&apos;t
+              answer our server right now.
             </p>
           ) : needsSetup ? null : traffic.events.length === 0 ? (
             <p className="muted small">
@@ -1038,15 +1085,22 @@ export default function Outside({
               <div className="tr-cams">
                 {traffic.cameras.map((c) => (
                   <figure key={c.id}>
-                    <CamImg src={`${c.src}&t=${stamp}`} title={c.title} />
+                    <CamImg
+                      src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
+                      title={c.title}
+                    />
                     <figcaption className="small">{c.title}</figcaption>
                   </figure>
                 ))}
               </div>
             </>
           )}
-          <h3>Live map</h3>
-          <PrometMap />
+          <h3>Map</h3>
+          {traffic && traffic.events !== null ? (
+            <TrafficMap t={traffic} />
+          ) : (
+            <PrometMap />
+          )}
           <p className="small muted">
             Source: promet.si (DARS, DRSI) ·{" "}
             <a href={PROMET_CALENDAR} target="_blank" rel="noreferrer">

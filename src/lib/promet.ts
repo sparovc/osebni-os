@@ -37,7 +37,7 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
   return value;
 }
 
-type Feature = { geometry?: { type?: string; coordinates?: unknown } | null; properties?: Record<string, unknown> };
+export type Feature = { geometry?: { type?: string; coordinates?: unknown } | null; properties?: Record<string, unknown> };
 
 async function feed(name: string): Promise<Feature[]> {
   let r: Response;
@@ -188,13 +188,74 @@ export function parseCamera(f: Feature): Camera {
   return { id: s(p.Id) || s(p.Title), title: s(p.Title) || s(p.Description), region: s(p.Region), image: s(p.Image), at: point(f.geometry) };
 }
 
-export const cameras = () =>
-  cached("cams", 30 * 60e3, async () =>
-    (await feed("agg.kamere.v2")).map(parseCamera).filter((c) => {
-      try {
-        return c.image && CAMERA_HOSTS.has(new URL(c.image).hostname);
-      } catch {
-        return false;
-      }
-    }),
-  );
+const knownHost = (c: Camera) => {
+  try {
+    return !!c.image && CAMERA_HOSTS.has(new URL(c.image).hostname);
+  } catch {
+    return false;
+  }
+};
+
+export const cameras = () => cached("cams", 30 * 60e3, async () => (await feed("agg.kamere.v2")).map(parseCamera).filter(knownHost));
+
+// ---- parsing raw feeds (also used in the browser, which promet.si does answer) ------------
+
+export const parseEvents = (fs: Feature[]) => fs.map(parseEvent).filter((e) => e.title);
+export const parseTravels = (fs: Feature[]) => fs.map(parseTravel).filter((t) => t.route);
+export const parseCameras = (fs: Feature[]) => fs.map(parseCamera).filter(knownHost);
+
+export type TrafficView = {
+  prefs: TrafficPrefs;
+  home: string;
+  homeAt: [number, number];
+  events: TrafficEvent[] | null;
+  travel: TravelTime[] | null;
+  cameras: { id: string; title: string; region: string; src: string; at: [number, number] | null }[] | null;
+  error: string | null;
+};
+
+/** The user's traffic from whatever feeds arrived (null = that feed failed). */
+export function trafficView(
+  prefs: TrafficPrefs,
+  home: string,
+  homeAt: [number, number],
+  ev: TrafficEvent[] | null,
+  tt: TravelTime[] | null,
+  cams: Camera[] | null,
+  camSrc: (c: Camera) => string,
+  error: string | null = null,
+): TrafficView {
+  return {
+    prefs,
+    home,
+    homeAt,
+    events: ev ? relevantEvents(ev, homeAt, prefs) : null,
+    travel: tt ? prefs.routes.map((id) => tt.find((t) => t.id === id)).filter((t): t is TravelTime => !!t) : null,
+    cameras: cams
+      ? prefs.cameras
+          .map((id) => cams.find((c) => c.id === id))
+          .filter((c): c is Camera => !!c)
+          .map((c) => ({ id: c.id, title: c.title, region: c.region, src: camSrc(c), at: c.at }))
+      : null,
+    error,
+  };
+}
+
+export type TrafficOptions = {
+  roads: string[];
+  routes: { id: string; route: string }[];
+  cameras: { id: string; title: string; region: string }[];
+  error: string | null;
+};
+
+/** Everything the user can choose from: roads with events now, all travel-time routes, all cameras. */
+export function trafficOptions(ev: TrafficEvent[] | null, tt: TravelTime[] | null, cams: Camera[] | null, error: string | null = null): TrafficOptions {
+  return {
+    roads: ev ? [...new Set(ev.map((e) => e.road).filter((r) => /^[AH]\d/.test(r)))].sort() : [],
+    routes: tt ? tt.map((t) => ({ id: t.id, route: t.route })).sort((a, b) => a.route.localeCompare(b.route, "sl")) : [],
+    cameras: cams
+      ? cams.map((c) => ({ id: c.id, title: c.title, region: c.region })).sort((a, b) => (a.region + a.title).localeCompare(b.region + b.title, "sl"))
+      : [],
+    error,
+  };
+}

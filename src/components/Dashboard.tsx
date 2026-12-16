@@ -6,6 +6,7 @@ import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
 import Outside, { TrafficCard, WeatherCard, type Traffic, type Weather } from "./Outside";
+import { completeTraffic } from "@/lib/trafficBrowser";
 import Markets from "./Markets";
 import FinancePlan from "./FinancePlan";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
@@ -178,8 +179,11 @@ export default function Dashboard() {
   }, []);
   const loadTraffic = useCallback(() => {
     api<Traffic>("/api/traffic")
+      .then(completeTraffic)
       .then(setTraffic)
-      .catch((e) => setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [] }, home: "", events: null, travel: null, cameras: null, error: (e as Error).message }));
+      .catch((e) =>
+        setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [] }, home: "", homeAt: [46.05, 14.5], events: null, travel: null, cameras: null, error: (e as Error).message }),
+      );
   }, []);
 
   useEffect(() => {
