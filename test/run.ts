@@ -10,6 +10,10 @@ import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
 import { cleanSheets, dateColumns, headerRow, parseCsv, toCell } from "../src/lib/plan";
 import { readSheets, seal, unseal } from "../src/lib/onedrive";
+import { cellRef, excelSerial, formulaCells, patchXlsx } from "../src/lib/xlsx";
+import { applyToRows, cleanOps } from "../src/lib/planEdit";
+import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
+import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -200,7 +204,40 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.throws(() => unseal(sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A")));
 }
 
+{
+  // Editing: typed values, CSV round trip, xlsx patching.
+  assert.equal(typedCell("16. 12. 2026"), "2026-12-16");
+  assert.equal(typedCell("-12,50"), -12.5);
+  assert.equal(typedCell("31.13.2026"), "31.13.2026");
+  assert.equal(cellRef(0, 0), "A1");
+  assert.equal(cellRef(9, 27), "AB10");
+  assert.equal(excelSerial("2026-12-16"), 46372);
+  assert.equal(csvSeparator("a;b\n1;2"), ";");
+  assert.equal(toCsv([["Datum", "Znesek"], ["2026-12-01", -1234.5]], ";"), "Datum;Znesek\r\n1.12.2026;-1234,5\r\n");
+  assert.deepEqual(applyToRows([["a"]], [{ r: 2, c: 1, v: 5 }]), [["a"], [], [null, 5]]);
+  assert.throws(() => cleanOps([{ r: -1, c: 0, v: 1 }]));
+  assert.throws(() => cleanOps([]));
+  assert.deepEqual(cleanOps([{ r: 1, c: 2, v: "" }]), [{ r: 1, c: 2, v: null }]);
+  const x = (name: string, body: string) => [name, strToU8(body)] as const;
+  const book = zipSync(Object.fromEntries([
+    x("[Content_Types].xml", "<Types/>"),
+    x("xl/workbook.xml", '<workbook><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="1"/></workbook>'),
+    x("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
+    x("xl/styles.xml", '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>'),
+    x("xl/worksheets/sheet1.xml", '<worksheet><dimension ref="A1:B2"/><sheetData><row r="1" spans="1:2"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1"><f>SUM(1,2)</f><v>3</v></c></row><row r="2"><c r="A2" s="1"><v>46000</v></c></row></sheetData></worksheet>'),
+  ]));
+  assert.deepEqual(formulaCells(book), [[[0, 1]]]);
+  const out = unzipSync(patchXlsx(book, 0, [{ r: 2, c: 0, v: "2026-12-16" }, { r: 2, c: 2, v: "A&B" }, { r: 0, c: 0, v: "Day" }]));
+  const sx = strFromU8(out["xl/worksheets/sheet1.xml"]);
+  assert.ok(sx.includes('<c r="A3" s="1"><v>46372</v></c>'), "new date takes the date style from above");
+  assert.ok(sx.includes('<c r="C3" t="inlineStr"><is><t xml:space="preserve">A&amp;B</t></is></c>'));
+  assert.ok(sx.includes('<t xml:space="preserve">Day</t>') && sx.includes("<f>SUM(1,2)</f>") && !sx.includes("<dimension"));
+  assert.ok(sx.indexOf('r="2"') < sx.indexOf('r="3"'));
+  assert.ok(strFromU8(out["xl/workbook.xml"]).includes('fullCalcOnLoad="1"'));
+  assert.throws(() => patchXlsx(book, 0, [{ r: 0, c: 1, v: 1 }]), /formula/);
+}
+
 readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {
-  assert.deepEqual(csv?.[0].rows[1], ["1.12.2026", -1234.5]);
+  assert.deepEqual(csv?.[0].rows[1], ["2026-12-01", -1234.5]);
   console.log("Vsi testi so uspešni.");
 });

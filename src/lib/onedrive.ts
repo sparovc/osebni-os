@@ -1,6 +1,7 @@
 /**
- * Read-only link to one spreadsheet in the user's OneDrive (Microsoft Graph, delegated Files.Read).
- * The site keeps a copy of the cell values and checks the file again every few minutes.
+ * Link to one spreadsheet in the user's OneDrive (Microsoft Graph, delegated Files.ReadWrite).
+ * The site keeps a copy of the cell values and checks the file again every few minutes. Edits made
+ * on the site are written into the file itself (see editLinked), so Excel on every device sees them.
  *
  * Needs an app registration in Microsoft Entra (MS_CLIENT_ID, MS_CLIENT_SECRET). The refresh token
  * is stored encrypted with a key derived from MS_CLIENT_SECRET (or ONEDRIVE_TOKEN_KEY).
@@ -8,11 +9,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { cleanSheets, parseCsv, type Cell, type Sheet } from "./plan";
+import { formulaCells } from "./xlsx";
 
 const LOGIN = () => (process.env.MS_LOGIN_URL || "https://login.microsoftonline.com").replace(/\/$/, "");
 const GRAPH = () => (process.env.GRAPH_URL || "https://graph.microsoft.com/v1.0").replace(/\/$/, "");
 const TENANT = () => process.env.MS_TENANT || "common";
-export const SCOPE = "offline_access Files.Read";
+export const SCOPE = "offline_access Files.ReadWrite";
 export const STATE_COOKIE = "oos_ms";
 export const MAX_BYTES = 5 * 1024 * 1024;
 /** How long a check of the file is trusted before the next page load looks again. */
@@ -81,7 +83,7 @@ async function tokenRequest(params: Record<string, string>, origin?: string): Pr
 }
 
 export class OneDriveError extends Error {
-  constructor(public code: "reconnect" | "auth" | "graph" | "file", message: string) {
+  constructor(public code: "reconnect" | "auth" | "graph" | "file" | "changed", message: string) {
     super(message);
   }
 }
@@ -122,9 +124,17 @@ async function accessToken(userId: string): Promise<string> {
   return t.access_token;
 }
 
-async function graph(userId: string, path: string): Promise<Response> {
+async function graph(userId: string, path: string, init: { method?: string; body?: Uint8Array; headers?: Record<string, string> } = {}): Promise<Response> {
   const token = await accessToken(userId);
-  const r = await fetch(`${GRAPH()}${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+  const r = await fetch(`${GRAPH()}${path}`, {
+    method: init.method,
+    body: init.body as BodyInit | undefined,
+    headers: { Authorization: `Bearer ${token}`, ...init.headers },
+    signal: AbortSignal.timeout(30000),
+  });
+  if (r.status === 412) throw new OneDriveError("changed", "The file changed in the meantime.");
+  if (r.status === 423) throw new OneDriveError("file", "The file is locked (open for editing somewhere?). Try again in a minute.");
+  if (r.status === 403 && init.method === "PUT") throw new OneDriveError("reconnect", "The site may only read your OneDrive. Disconnect and connect OneDrive again to allow editing.");
   if (r.status === 401) {
     cache.delete(userId);
     throw new OneDriveError("reconnect", "OneDrive refused access. Connect it again.");
@@ -142,6 +152,8 @@ type Item = {
   name: string;
   size?: number;
   cTag?: string;
+  eTag?: string;
+  webUrl?: string;
   lastModifiedDateTime?: string;
   file?: unknown;
   parentReference?: { driveId?: string; path?: string };
@@ -187,10 +199,25 @@ export async function readSheets(name: string, buf: Buffer): Promise<Sheet[] | n
   if (/\.csv$/i.test(name)) return cleanSheets([{ name: name.replace(/\.csv$/i, ""), rows: parseCsv(buf.toString("utf8").replace(/^\uFEFF/, "")) }]);
   const { default: readXlsxFile } = await import("read-excel-file/node");
   const sheets = (await readXlsxFile(buf)) as unknown as { sheet: string; data: unknown[][] }[];
-  return cleanSheets(sheets.map((s) => ({ name: s.sheet, rows: s.data.map((r) => r.map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : (v as Cell)))) })));
+  let formulas: [number, number][][] = [];
+  try {
+    formulas = formulaCells(buf);
+  } catch {
+    // still readable, only formulas aren't marked
+  }
+  return cleanSheets(
+    sheets.map((s, idx) => ({
+      name: s.sheet,
+      idx,
+      formulas: formulas[idx],
+      rows: s.data.map((r) => r.map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : (v as Cell)))),
+    })),
+  );
 }
 
-export type LinkState = { configured: boolean; connected: boolean; file?: string; checkedAt?: string; error?: string; needsFile?: boolean };
+export type LinkState = { configured: boolean; connected: boolean; file?: string; webUrl?: string; checkedAt?: string; error?: string; needsFile?: boolean };
+
+const safeWebUrl = (u?: string) => (u && /^https:\/\/[\w.-]+\.(live\.com|sharepoint\.com|microsoft\.com|1drv\.ms)\//.test(u) ? u.slice(0, 500) : null);
 
 /**
  * Checks the linked file and, when it changed, reads it into the user's plan.
@@ -199,14 +226,15 @@ export type LinkState = { configured: boolean; connected: boolean; file?: string
 export async function sync(userId: string, force = false): Promise<LinkState> {
   if (!configured()) return { configured: false, connected: false };
   const sql = await db();
-  const [l] = await sql<{ drive_id: string | null; item_id: string | null; name: string | null; ctag: string | null; checked_at: Date | null; error: string | null }[]>`
-    select drive_id, item_id, name, ctag, checked_at, error from onedrive_links where user_id = ${userId}`;
+  const [l] = await sql<{ drive_id: string | null; item_id: string | null; name: string | null; ctag: string | null; web_url: string | null; checked_at: Date | null; error: string | null }[]>`
+    select drive_id, item_id, name, ctag, web_url, checked_at, error from onedrive_links where user_id = ${userId}`;
   if (!l) return { configured: true, connected: false };
   if (!l.item_id || !l.drive_id) return { configured: true, connected: true, needsFile: true };
   const state = (over: Partial<LinkState> = {}): LinkState => ({
     configured: true,
     connected: true,
     file: l.name ?? undefined,
+    webUrl: l.web_url ?? undefined,
     checkedAt: l.checked_at?.toISOString(),
     error: l.error ?? undefined,
     ...over,
@@ -215,7 +243,7 @@ export async function sync(userId: string, force = false): Promise<LinkState> {
 
   try {
     const base = `/drives/${encodeURIComponent(l.drive_id)}/items/${encodeURIComponent(l.item_id)}`;
-    const meta = (await (await graph(userId, `${base}?$select=id,name,size,cTag,lastModifiedDateTime`)).json()) as Item;
+    const meta = (await (await graph(userId, `${base}?$select=id,name,size,cTag,eTag,webUrl,lastModifiedDateTime`)).json()) as Item;
     const [plan] = await sql<{ n: number }[]>`select 1 as n from finance_plans where user_id = ${userId}`;
     if (!force && plan && meta.cTag && meta.cTag === l.ctag) {
       const [t] = await sql<{ checked_at: Date }[]>`update onedrive_links set checked_at = now(), error = null where user_id = ${userId} returning checked_at`;
@@ -228,15 +256,53 @@ export async function sync(userId: string, force = false): Promise<LinkState> {
     const sheets = await readSheets(meta.name, buf).catch(() => null);
     if (!sheets) throw new OneDriveError("file", "Could not read the file. Is it an .xlsx or .csv spreadsheet?");
     await sql`
-      insert into finance_plans (user_id, file_name, sheets) values (${userId}, ${meta.name.slice(0, 120)}, ${sql.json(sheets as never)})
-      on conflict (user_id) do update set file_name = excluded.file_name, sheets = excluded.sheets, updated_at = now()`;
+      insert into finance_plans (user_id, file_name, sheets, original) values (${userId}, ${meta.name.slice(0, 120)}, ${sql.json(sheets as never)}, null)
+      on conflict (user_id) do update set file_name = excluded.file_name, sheets = excluded.sheets, original = null, updated_at = now()`;
     const [t] = await sql<{ checked_at: Date }[]>`
-      update onedrive_links set name = ${meta.name.slice(0, 200)}, ctag = ${meta.cTag ?? null}, checked_at = now(), error = null
+      update onedrive_links set name = ${meta.name.slice(0, 200)}, ctag = ${meta.cTag ?? null}, web_url = ${safeWebUrl(meta.webUrl)}, checked_at = now(), error = null
       where user_id = ${userId} returning checked_at`;
-    return state({ file: meta.name, checkedAt: t.checked_at.toISOString(), error: undefined });
+    return state({ file: meta.name, webUrl: safeWebUrl(meta.webUrl) ?? undefined, checkedAt: t.checked_at.toISOString(), error: undefined });
   } catch (e) {
     const msg = e instanceof OneDriveError ? e.message : "Could not reach OneDrive.";
     await sql`update onedrive_links set checked_at = now(), error = ${msg} where user_id = ${userId}`;
     return state({ error: msg, checkedAt: new Date().toISOString(), ...(e instanceof OneDriveError && e.code === "file" && /no longer/.test(msg) ? { needsFile: true } : {}) });
+  }
+}
+
+/** The linked file, if there is one (drive and item ids). */
+export async function linkedFile(userId: string) {
+  if (!configured()) return null;
+  const sql = await db();
+  const [l] = await sql<{ drive_id: string | null; item_id: string | null }[]>`select drive_id, item_id from onedrive_links where user_id = ${userId}`;
+  return l?.drive_id && l.item_id ? { driveId: l.drive_id, itemId: l.item_id } : null;
+}
+
+/**
+ * Downloads the linked file, changes it with edit(), and uploads it only if nobody saved it in the
+ * meantime (If-Match). Tries twice. Returns the new bytes and file name; also marks the copy as current.
+ */
+export async function editLinked(userId: string, edit: (buf: Buffer, name: string) => Uint8Array): Promise<{ buf: Buffer; name: string }> {
+  const f = await linkedFile(userId);
+  if (!f) throw new OneDriveError("file", "No OneDrive file is linked.");
+  const base = `/drives/${encodeURIComponent(f.driveId)}/items/${encodeURIComponent(f.itemId)}`;
+  for (let attempt = 0; ; attempt++) {
+    const meta = (await (await graph(userId, `${base}?$select=id,name,size,eTag,cTag`)).json()) as Item;
+    if ((meta.size ?? 0) > MAX_BYTES) throw new OneDriveError("file", "The file is larger than 5 MB.");
+    const buf = Buffer.from(await (await graph(userId, `${base}/content`)).arrayBuffer());
+    const next = edit(buf, meta.name);
+    try {
+      const r = await graph(userId, `${base}/content`, {
+        method: "PUT",
+        body: next,
+        headers: { "Content-Type": "application/octet-stream", ...(meta.eTag ? { "If-Match": meta.eTag } : {}) },
+      });
+      const saved = (await r.json().catch(() => ({}))) as Item;
+      const sql = await db();
+      await sql`update onedrive_links set ctag = ${saved.cTag ?? null}, checked_at = now(), error = null where user_id = ${userId}`;
+      return { buf: Buffer.from(next), name: meta.name };
+    } catch (e) {
+      if (e instanceof OneDriveError && e.code === "changed" && attempt === 0) continue;
+      throw e;
+    }
   }
 }

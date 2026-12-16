@@ -15,7 +15,7 @@ Stran je v angleščini (tudi AI briefing in obvestila). Razdeljena je na zavihk
 - **Tasks:** stolpci Today (danes in zamujeno), This week (do nedelje), Later in No date; opravljene so zložene spodaj.
 - **Notes:** zapiski kot kartice.
 - **Markets:** osebni seznam spremljanja (privzeto S&P 500, Nasdaq, Euro Stoxx 50, DAX, VWCE, EUR/USD, zlato, Brent, Bitcoin, Ethereum), trak s tečaji, toplotna karta, graf z obdobji 1D/5D/1M/1Y in kazalcem, iskanje simbolov in hitro dodajanje (BMW, Mercedes, Honda, Mazda …). Gumb »Why did it move?« iz zadnjih novic napiše kratko razlago (Groq). Podatki: javni Yahoo Finance (kot pri prijatelju), predpomnjeni 2–10 minut; niso naložbeni nasvet.
-- **My financial plan (Markets):** tabela iz tvoje datoteke na OneDrive (stran jo prebere vsakih nekaj minut, urejaš jo v Excelu na računalniku ali telefonu) ali enkrat naložena .xlsx/.csv. Iskanje po vrsticah, razvrščanje s klikom na stolpec, vsota stolpcev z zneski (tudi samo za najdene vrstice) in graf stolpca.
+- **My financial plan (Markets):** tabela iz tvoje datoteke na OneDrive ali naložena .xlsx/.csv. Urejanje na strani (dodaj vrstico, spremeni ali počisti celice) se zapiše v datoteko; formul stran ne spreminja, Excel jih preračuna ob odprtju. Iskanje, razvrščanje, vsote zneskov (tudi samo za najdene vrstice) in graf stolpca.
 - **Heatmap (Markets):** toplotna karta kot pri prijatelju: regije US, Europe, China (največja podjetja po sektorjih, velikost = tržna kapitalizacija) in ETF-ji (VWCE, IWDA, CSPX, QQQ, EXSA, SMH, XLE, XLF, MCHI) z deleži največjih naložb, sektorji ter Best/Worst. Podatki iz Yahoo Finance (tečaji, kapitalizacija in sestava ETF-jev); če Yahoo zavrne podroben dostop, so velikosti in deleži približni (konec 2025).
 - **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
 - **AI briefing:** kratek povzetek dneva iz koledarja, nalog in vremena, napiše ga AI prek Groq. Napiše se enkrat na dan in shrani; gumb »Refresh« ga napiše znova (največ vsakih 5 minut). Brez ključa Groq se uporabi preprost povzetek po pravilih.
@@ -64,13 +64,13 @@ Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. 
 
 ### Povezava z OneDrive (finančni načrt)
 
-Stran tvojo datoteko samo bere (dovoljenje `Files.Read`), nikoli je ne spreminja. Microsoft zahteva, da stran registriraš kot aplikacijo:
+Stran tvojo datoteko bere in vanjo zapiše spremembe, ki jih narediš na strani (dovoljenje `Files.ReadWrite`). Zapiše samo spremenjene celice: oblika, formule in drugi listi ostanejo. Microsoft zahteva, da stran registriraš kot aplikacijo:
 
 1. Odpri [entra.microsoft.com](https://entra.microsoft.com) in se prijavi z Microsoftovim računom, na katerem je tvoj OneDrive. Če piše, da nimaš imenika (directory), najprej ustvari brezplačen račun Azure (azure.microsoft.com/free); Microsoft pri tem običajno zahteva kartico za preverjanje.
 2. **Applications → App registrations → New registration.** Ime: `Personal OS`. Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**. Redirect URI: **Web**, `https://<tvoja-stran>/api/onedrive/callback` (npr. `https://osebni-os.vercel.app/api/onedrive/callback`). Za predogledne povezave Vercela dodaj še njihove naslove.
 3. Na strani aplikacije kopiraj **Application (client) ID** v `MS_CLIENT_ID`.
 4. **Certificates & secrets → New client secret** (npr. 24 mesecev). Kopiraj **Value** (ne Secret ID) v `MS_CLIENT_SECRET`. Ko skrivnost poteče, ustvari novo in jo zamenjaj; nato OneDrive na strani poveži znova.
-5. **API permissions → Add a permission → Microsoft Graph → Delegated:** `Files.Read` in `offline_access`.
+5. **API permissions → Add a permission → Microsoft Graph → Delegated:** `Files.ReadWrite` in `offline_access`.
 6. Redeploy. Na zavihku Markets tapni **Connect OneDrive**, se prijavi in izberi datoteko.
 
 Microsoftov Excelov vmesnik (workbook API) z osebnimi OneDrive računi ne deluje, zato stran prenese celo datoteko in prebere zadnje shranjene vrednosti celic. Če datoteko zamenjaš z novo (drugo ime), jo na strani izberi znova z »Change file«.

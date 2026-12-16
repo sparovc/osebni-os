@@ -125,6 +125,8 @@ create table if not exists onedrive_links (
   error text,
   connected_at timestamptz not null default now()
 );
+alter table finance_plans add column if not exists original bytea;
+alter table onedrive_links add column if not exists web_url text;
 create table if not exists notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
