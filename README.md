@@ -32,7 +32,6 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
    | --- | --- |
    | `DATABASE_URL` | Doda jo Vercel pri koraku 1. |
    | `SIGNUP_CODE` | Priporočeno. Koda, ki jo mora vpisati, kdor si ustvari račun. Brez nje si lahko račun ustvari kdorkoli s povezavo. Kodo daš prijateljem, ki jim dovoliš dostop. |
-
    | `GROQ_API_KEY` | Ključ za AI briefing: console.groq.com → API Keys (brezplačni paket). |
    | `GROQ_MODEL` | Neobvezno. Privzeto `openai/gpt-oss-120b`. |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Ključa za obvestila. Ustvariš ju enkrat na svojem računalniku z `npx web-push generate-vapid-keys`. Zasebnega ne deli z nikomer. |
