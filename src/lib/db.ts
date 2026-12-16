@@ -78,6 +78,8 @@ create table if not exists briefs (
   created_at timestamptz not null default now(),
   primary key (user_id, day)
 );
+-- Briefings written before the site switched to English are not reused.
+alter table briefs add column if not exists lang text not null default 'sl';
 create table if not exists sent_notifications (
   key text primary key,
   created_at timestamptz not null default now()

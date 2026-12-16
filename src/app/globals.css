@@ -238,3 +238,16 @@ textarea { font: inherit; color: inherit; }
 .wk-now { position: absolute; left: 0; right: 0; height: 2px; background: #e5484d; pointer-events: none; z-index: 3; }
 .wk-free { position: absolute; left: 50%; transform: translateX(-50%); font: 600 11px "Archivo Narrow", sans-serif; color: light-dark(#0a7a3a, #7dff9a); border: 1px dashed currentColor; border-radius: 999px; padding: 0 8px; white-space: nowrap; pointer-events: none; }
 @media (max-width: 520px) { .wk-grid { grid-template-columns: 40px repeat(var(--n), minmax(0, 1fr)); } .wk .head h2 { font-size: 18px; } }
+.mo-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.mo-wd { font: 700 12px "Archivo Narrow", sans-serif; color: var(--mut); padding: 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.mo-cell { min-height: 104px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; cursor: copy; }
+.mo-cell.out { background: var(--bg); }
+.mo-cell.out .mo-num { color: var(--mut); }
+.mo-num { align-self: flex-start; border: 0; background: none; font: 700 14px "Archivo Narrow", sans-serif; border-radius: 999px; min-width: 28px; height: 28px; padding: 0 6px; }
+.mo-num:hover { background: var(--lime); color: #111; }
+.mo-cell.on .mo-num { background: var(--blue); color: #fff; }
+.mo-ev { border: 0; border-left: 3px solid var(--blue); background: var(--bg); border-radius: 4px; padding: 1px 5px; font: 500 12px Archivo, sans-serif; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-ev.own { background: var(--ink); color: var(--bg); border-left-color: var(--pink); }
+.mo-ev b { font-weight: 700; }
+.mo-more { border: 0; background: none; color: var(--blue); font: 600 12px Archivo, sans-serif; text-align: left; padding: 0 4px; }
+@media (max-width: 520px) { .mo-cell { min-height: 72px; padding: 2px; } .mo-ev { font-size: 10px; padding: 0 3px; } .mo-num { font-size: 12px; min-width: 22px; height: 22px; } }
