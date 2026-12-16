@@ -11,6 +11,9 @@ import {
 } from "./promet";
 import { loadPrefs } from "./trafficPrefs";
 import { groqChat } from "./groq";
+import { outfitLine } from "./outfit";
+import { shortTitle } from "./titles";
+import { ruleOutfitFor } from "./wardrobe";
 
 type BriefUser = {
   id: string;
@@ -72,7 +75,10 @@ async function weatherFor(u: BriefUser, day: string) {
     const w = await userWeather(u.lat, u.lon, u.place);
     const d = w.days.find((x) => x.date === day) ?? w.days[0];
     if (!d) return null;
+    // What to wear, by rule from the user's wardrobe (no AI call), e.g. "Puffer jacket, Hoodie and beanie".
+    const o = await ruleOutfitFor(u.id, w, d.date).catch(() => null);
     return {
+      wear: o ? outfitLine(o) || null : null,
       text: d.text.toLowerCase(),
       low: d.min,
       high: d.max,
@@ -283,7 +289,8 @@ export async function briefFacts(
       time: e.allDay
         ? "all day"
         : `${hm(e.start)}${e.end ? `–${hm(e.end)}` : ""}`,
-      title: e.title,
+      // Timetable entries short, e.g. "e-P TO" (e-lecture, Teorije organizacije).
+      title: shortTitle(e.title),
       place: e.location ?? null,
       calendar: e.cal,
     }));
@@ -384,6 +391,7 @@ export function ruleBrief(f: Facts) {
     parts.push(
       `${tmr ? "Tomorrow in " : ""}${f.place}: ${bits.join(", ")}${w.rainMm >= 2 ? `, take an umbrella` : ""}.`,
     );
+    if (w.wear) parts.push(`Wear: ${w.wear}.`);
   }
   if (f.weatherWarnings.length)
     parts.push(
@@ -410,21 +418,23 @@ const SYSTEM = `You are a personal assistant writing a short morning briefing in
 Rules:
 - 4 to 6 short sentences, relaxed friendly tone, address the user by name.
 - Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them and do not switch language around them.
+- Short class titles like "e-P TO", "P MIS" or "V2 OV" are the user's own shorthand (e-P = e-lecture, P = lecture, V = tutorial, then the course initials): write them exactly like that, do not expand them.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
 - Weather: always give today's high and low, the chance of rain (weather.rainChancePct, if not null) and the wind speed (weather.windKmh, and gusts if strong). One sentence.
 - If there is a weather warning (weatherWarnings), mention it in one sentence.
 - Traffic: for each trip (traffic.trips) give the expected driving time = typicalMin + delayMin, and the delay and its cause (onTheWay) if delayMin > 0. Mention closures, accidents or jams in traffic.events. If traffic.checked is true and there are no events and no delays, say briefly that the roads look clear. If traffic.checked is false, do NOT say the roads are clear; give trip times as typical times only. Road and place names stay as written.
 - Most important first: the first event of the day and any overdue tasks or deadlines.
-- If 2 mm of rain or more is expected (weather.rainMm), suggest an umbrella; if it is cold, a warm layer.
+- If weather.wear is given, end with a short tip on what to wear built from it (it names the user's own clothes); otherwise suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 const EVENING = `You are a personal assistant writing a short evening briefing in English about TOMORROW.
 Rules:
 - 4 to 6 short sentences, relaxed friendly tone, address the user by name. Start with "Good evening".
 - Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them.
+- Short class titles like "e-P TO", "P MIS" or "V2 OV" are the user's own shorthand (e-P = e-lecture, P = lecture, V = tutorial, then the course initials): write them exactly like that, do not expand them.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
 - Most important first: tomorrow's first event (time and place) and anything due tomorrow (tasks with due=true) or overdue, so the user can prepare tonight.
-- Weather tomorrow: high and low, chance of rain (weather.rainChancePct, if not null) and wind (weather.windKmh, gusts if strong). Suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
+- Weather tomorrow: high and low, chance of rain (weather.rainChancePct, if not null) and wind (weather.windKmh, gusts if strong). If weather.wear is given, suggest laying out those clothes (the user's own) tonight; otherwise suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
 - Mention ARSO warnings (weatherWarnings) for tomorrow in one sentence.
 - Trips (traffic.trips): give the usual driving time (typicalMin) as a usual time; there is no live traffic for tomorrow, so never say the roads will be clear.
 - If tomorrow is empty, say so briefly.

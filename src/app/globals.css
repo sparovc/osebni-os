@@ -554,3 +554,20 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .brief .tabs { background: rgba(0, 0, 0, .08); }
 .brief .tabs button { color: #111; min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .brief .tabs button.on { background: #111; color: var(--lime); }
+
+/* What to wear */
+.wear .head { flex-wrap: wrap; gap: 8px; }
+.wear .ai { font: 700 12px "Archivo Narrow", sans-serif; background: #111; color: var(--lime); border-radius: 4px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+.wear-cond { margin: 2px 0 8px; }
+.wear-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.wear-list li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.wear-list li.generic b { font-weight: 600; }
+.wear-list small { font: 700 11px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
+.wear-add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: center; }
+.wear-add > input:first-child { grid-column: 1 / -1; }
+.wear-add .check { display: flex; gap: 6px; align-items: center; }
+.wear-items .what small { display: block; }
+.wardrobe select { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.wardrobe .row-btns input { flex: 1; min-width: 0; }
+.wear-items { max-height: 260px; overflow: auto; }
+.wear-items li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
