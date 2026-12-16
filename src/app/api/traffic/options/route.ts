@@ -2,6 +2,8 @@ import { requireUser } from "@/lib/auth";
 import { cameras, trafficEvents, travelTimes } from "@/lib/promet";
 
 export const dynamic = "force-dynamic";
+// promet.si blocks some foreign servers; run near Slovenia (Frankfurt).
+export const preferredRegion = "fra1";
 
 /** Everything the user can choose from: roads with events now, all travel-time routes, all cameras. */
 export async function GET() {
