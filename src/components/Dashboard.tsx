@@ -17,6 +17,7 @@ import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
 import Portfolio from "./Portfolio";
 import TickerTape from "./TickerTape";
+import Budget from "./Budget";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -1171,6 +1172,7 @@ export default function Dashboard() {
               </button>
             </section>
 
+            <Budget compact onMore={() => go("markets")} />
             <WeatherCard w={w} today={today} onMore={() => go("outside")} />
             <WhatToWear />
             <TrafficCard t={traffic} onMore={() => go("outside")} />
@@ -1252,6 +1254,9 @@ export default function Dashboard() {
         <>
           <div className="single">
             <Portfolio />
+          </div>
+          <div className="single">
+            <Budget />
           </div>
           <Markets />
           <div className="single">

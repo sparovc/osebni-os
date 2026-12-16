@@ -68,6 +68,7 @@ import {
 import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
+import { dayOf, findLimits, findSpending, summarize } from "../src/lib/budget";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -1400,3 +1401,101 @@ console.log("Naslovi: OK");
   assert.equal(g.positions[1].valueEur, null);
 }
 console.log("Portfelj: OK");
+// Proračun: poraba iz načrta (Excel) in ročni vnos
+{
+  const sheets = [
+    {
+      name: "Naložbe",
+      rows: [
+        ["Naziv", "Vrednost"],
+        ["Varčevalni račun", 500],
+      ],
+    },
+    {
+      name: "Transakcije",
+      rows: [
+        ["Finančni načrt"],
+        [null, null, null, null],
+        ["Datum", "Opis", "Kategorija", "Znesek"],
+        ["2026-12-01", "Plača", "Prihodek", 1200],
+        ["2026-12-03", "Spar", "Hrana", -54.2],
+        ["5.12.2026", "Bon", "Hrana", -3.6],
+        ["2026-12-10", "Vlak", "Prevoz", -12],
+        ["2026-11-28", "Kino", "Zabava", -8],
+        [null, "Skupaj", null, -77.8],
+      ],
+    },
+    {
+      name: "Proračun",
+      rows: [
+        ["Kategorija", "Proračun", "Porabljeno"],
+        ["Hrana", 200, 57.8],
+        ["Prevoz", 60, 12],
+        ["Skupaj", 260, 69.8],
+      ],
+    },
+  ];
+  const sp = findSpending(sheets as never)!;
+  assert.equal(sp.sheet, "Transakcije");
+  assert.deepEqual(
+    sp.items.map((x) => [x.day, x.amount, x.category]),
+    [
+      ["2026-12-03", 54.2, "Hrana"],
+      ["2026-12-05", 3.6, "Hrana"],
+      ["2026-12-10", 12, "Prevoz"],
+      ["2026-11-28", 8, "Zabava"],
+    ],
+  );
+  const lim = findLimits(sheets as never)!;
+  assert.deepEqual(lim, { sheet: "Proračun", limits: { Hrana: 200, Prevoz: 60 } });
+  const v = summarize(
+    [
+      ...sp.items,
+      { id: "m", source: "manual", day: "2026-12-16", amount: 14.5, category: "hrana", note: "Pica" },
+    ],
+    "2026-12-16",
+    { limits: lim.limits },
+  );
+  assert.equal(v.spent, 84.3);
+  assert.equal(v.limit, 260);
+  assert.equal(v.left, 175.7);
+  assert.equal(v.daysLeft, 16);
+  assert.equal(v.perDay, 10.98);
+  assert.equal(v.limitSource, "plan");
+  assert.deepEqual(v.categories[0], { name: "Hrana", spent: 72.3, limit: 200 });
+  assert.equal(v.recent[0].note, "Pica");
+  // Over the limit, a manual limit wins, an earlier month has no days left.
+  const o = summarize(sp.items, "2026-12-31", { limit: 50 });
+  assert.equal(o.left, -19.8);
+  assert.equal(o.perDay, 0);
+  assert.equal(o.limitSource, "manual");
+  assert.equal(summarize(sp.items, "2026-12-16", { month: "2026-11" }).daysLeft, 0);
+  // All positive amounts with no type column: everything is spending except income.
+  const pos = findSpending([
+    {
+      name: "S",
+      rows: [
+        ["Date", "Category", "Amount"],
+        ["2026-12-02", "Food", 10],
+        ["2026-12-02", "Salary", 900],
+      ],
+    },
+  ] as never)!;
+  assert.deepEqual(pos.items.map((x) => x.amount), [10]);
+  // A type column decides.
+  const typed = findSpending([
+    {
+      name: "S",
+      rows: [
+        ["Datum", "Tip", "Znesek"],
+        ["2026-12-02", "Odhodek", 10],
+        ["2026-12-03", "Prihodek", 50],
+      ],
+    },
+  ] as never)!;
+  assert.deepEqual(typed.items.map((x) => x.amount), [10]);
+  assert.equal(dayOf("3. 12. 2026"), "2026-12-03");
+  assert.equal(dayOf("x"), null);
+}
+console.log("Proračun: OK");
+

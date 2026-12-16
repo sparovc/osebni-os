@@ -626,3 +626,35 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
   .tape-track { animation: none; }
   .tape-row[aria-hidden] { display: none; }
 }
+
+/* Budget */
+.bd .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bd-nav { display: flex; gap: 4px; }
+.bd-nav .chip { min-width: 36px; }
+.bd-fig { display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap; margin: 4px 0 6px; }
+.bd-fig b { font: 900 34px/1 Archivo, sans-serif; font-variant-numeric: tabular-nums; }
+.bd.compact .bd-fig b { font-size: 30px; }
+.bd-bar { height: 10px; border-radius: 999px; background: color-mix(in oklab, var(--line) 80%, transparent); overflow: hidden; margin: 6px 0; }
+.bd-bar i { display: block; height: 100%; border-radius: 999px; background: var(--blue); }
+@media (prefers-color-scheme: dark) { .bd-bar i { background: var(--lime); } }
+.bd-bar.over i { background: var(--down); }
+.bd-bar.small { height: 6px; grid-column: 1 / -1; margin: 0; }
+.bd-cats { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; gap: 10px; }
+.bd-cats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-items: baseline; }
+.bd-cat { overflow-wrap: anywhere; }
+.bd-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bd-add { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.bd-add .row-btns { grid-column: 1 / -1; align-items: center; }
+.bd-add label, .bd-set label { display: grid; gap: 4px; font-size: 13px; }
+.bd .row-btns { align-items: center; margin-top: 8px; }
+.bd-h3 { font: 700 12px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); margin: 14px 0 0; }
+.bd-recent li { gap: 10px; }
+.bd-recent .bd-day { width: 50px; flex: none; }
+.bd-recent .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bd-recent .what small { display: block; color: var(--mut); }
+.bd-tag { width: 36px; text-align: center; flex: none; }
+.bd-set { margin: 12px 0 6px; }
+.bd-set summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.bd-set label { margin: 6px 0; }
+.bd-lim { display: grid; grid-template-columns: minmax(0, 1fr) 110px 36px; gap: 6px; margin-bottom: 6px; align-items: center; }
+.bd input:not([type="checkbox"]) { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; min-width: 0; width: 100%; box-sizing: border-box; }

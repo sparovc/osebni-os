@@ -133,6 +133,19 @@ create table if not exists holdings (
   created_at timestamptz not null default now()
 );
 create index if not exists holdings_user on holdings (user_id);
+-- Budget: expenses entered on the site (ones in the financial plan are read from it) and the monthly limit.
+create table if not exists expenses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  amount numeric not null,
+  category text not null default '',
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists expenses_user_day on expenses (user_id, day);
+alter table users add column if not exists budget_limit numeric;
+alter table users add column if not exists budget_limits jsonb;
 create table if not exists outfits (
   user_id uuid not null references users(id) on delete cascade,
   day date not null,
