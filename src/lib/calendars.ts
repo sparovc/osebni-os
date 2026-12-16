@@ -1,4 +1,5 @@
 import ical from "node-ical";
+import { cleanTitle } from "./titles";
 import { db } from "./db";
 import { fetchCalendarText } from "./safeFetch";
 import { KINDS, type Kind } from "./kinds";
@@ -138,7 +139,7 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
         id: `${cal}:${item.uid}:${s.toISOString()}`,
         cal,
         color,
-        title,
+        title: cleanTitle(title),
         start: allDay ? dayString(s, s.tz) : s.toISOString(),
         end: e ? (allDay ? dayString(e, e.tz) : e.toISOString()) : null,
         allDay,
@@ -172,7 +173,14 @@ export const seriesKey = (e: { cal: string; title: string }) => `${e.cal}\u0001$
 export function isHidden(e: CalEvent, rules: HideRule[]) {
   if (e.own) return false;
   const t = e.title.toLowerCase();
-  return rules.some((r) => (r.type === "one" ? r.value === e.id : r.type === "series" ? r.value === seriesKey(e) : t.includes(r.value.toLowerCase())));
+  // Series hidden before titles were cleaned still carry "UNI-redni" in their key.
+  const key = seriesKey(e);
+  const series = (v: string) => {
+    if (v === key) return true;
+    const [cal, ...rest] = v.split("\u0001");
+    return seriesKey({ cal, title: cleanTitle(rest.join("\u0001")) }) === key;
+  };
+  return rules.some((r) => (r.type === "one" ? r.value === e.id : r.type === "series" ? series(r.value) : t.includes(r.value.toLowerCase())));
 }
 
 export function ownEvent(r: { id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind?: string | null }): CalEvent {

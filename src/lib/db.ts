@@ -108,6 +108,26 @@ create table if not exists evening_briefs (
 );
 alter table users add column if not exists evening_push boolean not null default false;
 alter table users add column if not exists evening_hour int not null default 20;
+-- What to wear: the user's own clothes, their style in words, and the outfit picked per day.
+create table if not exists wardrobe_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  kind text not null,
+  warmth int not null default 2,
+  rain boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists wardrobe_items_user on wardrobe_items (user_id);
+alter table users add column if not exists wear_style text not null default '';
+create table if not exists outfits (
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  data jsonb not null,
+  tries int not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
 create table if not exists sent_notifications (
   key text primary key,
   created_at timestamptz not null default now()
