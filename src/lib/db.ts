@@ -60,6 +60,28 @@ create table if not exists tasks (
   done boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table users add column if not exists brief_hour int not null default 7;
+alter table users add column if not exists morning_push boolean not null default false;
+alter table users add column if not exists remind_minutes int;
+create table if not exists push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists briefs (
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  text text not null,
+  ai boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+create table if not exists sent_notifications (
+  key text primary key,
+  created_at timestamptz not null default now()
+);
 create table if not exists notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,

@@ -7,20 +7,23 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "TZ=UTC tsx test/run.ts"
+    "test": "TZ=UTC tsx test/run.ts",
+    "vapid": "web-push generate-vapid-keys"
   },
   "dependencies": {
     "next": "15.5.31",
     "node-ical": "^0.27.7",
     "postgres": "^4.3.0",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
     "tsx": "^4.23.16",

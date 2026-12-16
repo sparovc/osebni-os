@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Obvestila from "@/components/Obvestila";
 
 type Me = { username: string; name: string; place: string };
 type Cal = { id: string; name: string; color: string; host: string };
@@ -115,6 +116,11 @@ export default function Nastavitve() {
           <p><b>Šola:</b> prilepi povezavo .ics s spletne strani urnika.</p>
           <p className="small muted">Povezava je kot geslo: kdor jo ima, vidi koledar. Tukaj je shranjena samo pod tvojim računom in se drugim ne prikaže. Dogodki se osvežijo vsakih 10 minut.</p>
         </details>
+      </section>
+
+      <section className="card">
+        <h2>Obvestila na telefon</h2>
+        <Obvestila />
       </section>
 
       <section className="card">
