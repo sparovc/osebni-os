@@ -1,6 +1,7 @@
 /** A user's own spreadsheet (financial plan), kept as plain cell values. */
 export type Cell = string | number | boolean | null;
-export type Sheet = { name: string; rows: Cell[][] };
+/** idx: the sheet's position in the original file. formulas: [row, col] of cells that hold a formula (not editable here). */
+export type Sheet = { name: string; rows: Cell[][]; idx?: number; formulas?: [number, number][] };
 
 export const LIMITS = { sheets: 10, rows: 1000, cols: 40, text: 200, bytes: 1_500_000 };
 
@@ -25,7 +26,12 @@ export function cleanSheets(input: unknown): Sheet[] | null {
     while (rows.length && !filled(rows[rows.length - 1])) rows.pop();
     const width = Math.max(0, ...rows.map((r) => { let n = r.length; while (n && r[n - 1] === null) n--; return n; }));
     rows = rows.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? null));
-    if (rows.length && width) out.push({ name, rows });
+    const idx = (s as { idx?: unknown }).idx;
+    const f = (s as { formulas?: unknown }).formulas;
+    const formulas = Array.isArray(f)
+      ? f.filter((x): x is [number, number] => Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && x[0] < rows.length && x[1] < width).slice(0, 5000)
+      : undefined;
+    if (rows.length && width) out.push({ name, rows, ...(Number.isInteger(idx) ? { idx: idx as number } : {}), ...(formulas?.length ? { formulas } : {}) });
   }
   return out.length ? out : null;
 }
@@ -67,6 +73,9 @@ export function parseCsv(text: string): Cell[][] {
 export function toCell(s: string): Cell {
   const t = s.trim();
   if (!t) return null;
+  // Dates as written in Slovenia: 16. 12. 2026 or 16.12.2026
+  const si = /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})$/.exec(t);
+  if (si && +si[1] >= 1 && +si[1] <= 31 && +si[2] >= 1 && +si[2] <= 12) return `${si[3]}-${si[2].padStart(2, "0")}-${si[1].padStart(2, "0")}`;
   const n = t.replace(/[€$\s%]/g, "");
   if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(n) || /^-?\d+,\d+$/.test(n)) return Number(n.replace(/\./g, "").replace(",", "."));
   if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(n)) return Number(n.replace(/,/g, ""));
@@ -101,3 +110,23 @@ export function dateColumns(header: Cell[], body: Cell[][]): Set<number> {
   });
   return out;
 }
+
+/** Turns a value typed into the table into a cell (same rules as CSV). */
+export const typedCell = (s: string): Cell => toCell(s);
+
+/** Back to CSV text, with the separator the file used. Numbers get a decimal comma when the separator is ";". */
+export function toCsv(rows: Cell[][], sep: string): string {
+  const out = (v: Cell) => {
+    const iso = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const t =
+      v === null ? "" : typeof v === "number" && sep === ";" ? String(v).replace(".", ",")
+      : iso && sep === ";" ? `${+v.slice(8)}.${+v.slice(5, 7)}.${v.slice(0, 4)}` : String(v);
+    return /[";,\t\n\r]/.test(t) && (t.includes(sep) || /["\n\r]/.test(t)) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return rows.map((r) => r.map(out).join(sep)).join("\r\n") + "\r\n";
+}
+
+export const csvSeparator = (text: string) => {
+  const first = text.split(/\r?\n/, 1)[0] ?? "";
+  return [";", "\t", ","].map((c) => [c, first.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+};

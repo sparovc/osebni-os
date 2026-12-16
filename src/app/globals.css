@@ -119,6 +119,26 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); f
 .fp-table td.down { color: var(--down); }
 .fp-table td.day { font-variant-numeric: tabular-nums; }
 .fp-table tfoot td { position: sticky; bottom: 0; background: var(--card); border-top: 2px solid var(--ink); border-bottom: 0; font-weight: 700; }
+.fp-head { display: flex; align-items: center; gap: 8px; }
+.fp-head h2 { margin-right: auto; }
+.fp-src.up { background: var(--ink); color: var(--bg); }
+.fp-gap { flex: 1; }
+.fp-add { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 8px 0; background: color-mix(in oklab, var(--lime) 8%, var(--card)); }
+.fp-add-title { font: 700 13px "Archivo Narrow", sans-serif; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 8px; }
+.fp-add-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.fp-add-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mut); }
+.fp-add-grid input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; }
+.fp-add-btns { display: flex; gap: 8px; margin-top: 10px; }
+.fp-table td.up { color: var(--up); }
+.fp-scroll.editing .fp-table td { padding: 2px 4px; }
+.fp-table td input { width: 100%; min-width: 80px; box-sizing: border-box; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: inherit; }
+.fp-table td input:hover { border-color: var(--line); }
+.fp-table td input:focus { border-color: var(--blue); background: var(--bg); outline: none; }
+.fp-table td.changed { background: color-mix(in oklab, var(--lime) 30%, var(--card)) !important; }
+.fp-scroll.editing td.formula { color: var(--mut); font-style: italic; }
+.fp-table tr.cleared td { text-decoration: line-through; opacity: .5; }
+.fp-rowbtn button { border: 0; background: none; color: var(--mut); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.fp-rowbtn button:hover:not(:disabled) { color: var(--down); background: color-mix(in oklab, var(--down) 12%, transparent); }
 .fp-chart { margin-top: 14px; }
 .fp-chart select { margin-left: 6px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .fp-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
@@ -397,3 +417,4 @@ textarea { font: inherit; color: inherit; }
 .hm-sectors b { text-align: right; }
 .hm-foot { font: 600 10px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin: 12px 0 0; }
 .cal-local { color: var(--mut); display: flex; align-items: center; gap: 4px; margin-top: 2px; cursor: pointer; }
+.fp-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
