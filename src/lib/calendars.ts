@@ -100,10 +100,11 @@ export function calendarZone(text: string): string {
  */
 function fixFloating(d: Tz, zone: string, localTimes = false): Date {
   if (d.dateOnly) return d;
-  // "localTimes": the feed marks local times as UTC (…Z), so read every UTC time as local too.
-  const utc = d.tz === "Etc/UTC" || d.tz === "UTC" || d.tz === "Z";
-  if (d.tz && !(localTimes && utc)) return d;
-  const [day, time] = wallClock(d, d.tz ? "UTC" : serverTz());
+  if (d.tz && !localTimes) return d;
+  // "localTimes": the feed's clock times are right but its zone label isn't (e.g. local times marked …Z),
+  // so keep the clock time it shows and read it in the calendar's zone.
+  const shownIn = !d.tz ? serverTz() : d.tz === "Z" || !validTz(d.tz) ? "UTC" : d.tz;
+  const [day, time] = wallClock(d, shownIn);
   return new Date(zonedToUtc(day, time, zone).getTime() + d.getSeconds() * 1000 + d.getMilliseconds());
 }
 
