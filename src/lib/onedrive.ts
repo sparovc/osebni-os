@@ -156,30 +156,71 @@ type Item = {
   webUrl?: string;
   lastModifiedDateTime?: string;
   file?: unknown;
+  folder?: { childCount?: number };
   parentReference?: { driveId?: string; path?: string };
-  remoteItem?: { id: string; parentReference?: { driveId?: string } };
+  remoteItem?: { id: string; folder?: { childCount?: number }; file?: unknown; parentReference?: { driveId?: string } };
 };
 
-export const SHEET_RE = /\.(xlsx|csv)$/i;
+export type DriveFolder = { id: string; driveId: string; name: string; count: number };
+export type FolderView = { folders: DriveFolder[]; files: DriveFile[] };
 
-/** Spreadsheets in the user's OneDrive whose name matches the search (default: all .xlsx). */
-export async function searchFiles(userId: string, q: string): Promise<DriveFile[]> {
-  const term = q.replace(/['\\]/g, " ").trim().slice(0, 60) || "xlsx";
-  const r = await graph(userId, `/me/drive/root/search(q='${encodeURIComponent(term)}')?$top=100&$select=id,name,size,lastModifiedDateTime,file,parentReference,remoteItem`);
-  const j = (await r.json()) as { value?: Item[] };
-  return (j.value ?? [])
-    .filter((it) => it.file !== undefined && SHEET_RE.test(it.name))
+const ID_RE = /^[\w!.-]{1,200}$/;
+const SELECT = "$select=id,name,size,lastModifiedDateTime,file,folder,parentReference,remoteItem";
+
+function toFile(it: Item): DriveFile {
+  return {
+    id: it.remoteItem?.id ?? it.id,
+    driveId: it.remoteItem?.parentReference?.driveId ?? it.parentReference?.driveId ?? "",
+    name: it.name,
+    folder: decodeURIComponent((it.parentReference?.path ?? "").replace(/^\/drive(s\/[^/]+)?\/root:?/, "")) || "/",
+    modified: it.lastModifiedDateTime ?? "",
+    size: it.size ?? 0,
+  };
+}
+
+/** One folder of the user's OneDrive (root when no id): its subfolders and spreadsheets. */
+export async function browseFolder(userId: string, driveId?: string, id?: string): Promise<FolderView> {
+  if ((driveId || id) && !(driveId && id && ID_RE.test(driveId) && ID_RE.test(id))) throw new OneDriveError("graph", "Unknown folder.");
+  let path: string | null = driveId && id ? `/drives/${driveId}/items/${id}/children?$top=200&${SELECT}` : `/me/drive/root/children?$top=200&${SELECT}`;
+  const items: Item[] = [];
+  for (let page = 0; path && page < 5; page++) {
+    const j = (await (await graph(userId, path)).json()) as { value?: Item[]; "@odata.nextLink"?: string };
+    items.push(...(j.value ?? []));
+    const next = j["@odata.nextLink"];
+    path = next && next.startsWith(GRAPH()) ? next.slice(GRAPH().length) : null;
+  }
+  const folders = items
+    .filter((it) => it.folder || it.remoteItem?.folder)
     .map((it) => ({
       id: it.remoteItem?.id ?? it.id,
       driveId: it.remoteItem?.parentReference?.driveId ?? it.parentReference?.driveId ?? "",
       name: it.name,
-      folder: (it.parentReference?.path ?? "").replace(/^\/drive\/root:?/, "") || "/",
-      modified: it.lastModifiedDateTime ?? "",
-      size: it.size ?? 0,
+      count: it.folder?.childCount ?? it.remoteItem?.folder?.childCount ?? 0,
     }))
     .filter((f) => f.driveId)
+    .sort((a, b) => a.name.localeCompare(b.name, "sl"));
+  const files = items
+    .filter((it) => (it.file !== undefined || it.remoteItem?.file !== undefined) && SHEET_RE.test(it.name))
+    .map(toFile)
+    .filter((f) => f.driveId)
+    .sort((a, b) => b.modified.localeCompare(a.modified));
+  return { folders, files };
+}
+
+export const SHEET_RE = /\.(xlsx|csv)$/i;
+
+/** Spreadsheets anywhere in the user's OneDrive whose name or text matches the search. */
+export async function searchFiles(userId: string, q: string): Promise<DriveFile[]> {
+  const term = q.replace(/['\\]/g, " ").trim().slice(0, 60);
+  if (!term) return (await browseFolder(userId)).files;
+  const r = await graph(userId, `/me/drive/root/search(q='${encodeURIComponent(term)}')?$top=200&${SELECT}`);
+  const j = (await r.json()) as { value?: Item[] };
+  return (j.value ?? [])
+    .filter((it) => (it.file !== undefined || it.remoteItem?.file !== undefined) && SHEET_RE.test(it.name))
+    .map(toFile)
+    .filter((f) => f.driveId)
     .sort((a, b) => b.modified.localeCompare(a.modified))
-    .slice(0, 40);
+    .slice(0, 60);
 }
 
 export async function chooseFile(userId: string, driveId: string, itemId: string) {

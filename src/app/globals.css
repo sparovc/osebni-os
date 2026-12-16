@@ -424,3 +424,10 @@ textarea { font: inherit; color: inherit; }
 .fp-choice { display: flex; gap: 4px; align-items: center; }
 .fp-choice input { flex: 1; min-width: 0; }
 .fp-choice-back { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.fp-crumbs { margin: 2px 0 6px; color: var(--mut); }
+.linkish { all: unset; cursor: pointer; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.linkish:disabled { cursor: default; color: var(--ink); text-decoration: none; font-weight: 600; }
+.linkish:focus-visible, .fp-folder:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.fp-folder { all: unset; cursor: pointer; display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 2px 0; }
+.fp-folder small { color: var(--mut); margin-left: auto; }
+.fp-folder:hover { color: var(--blue); }

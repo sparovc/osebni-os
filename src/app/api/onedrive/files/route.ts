@@ -1,13 +1,19 @@
 import { requireUser } from "@/lib/auth";
 import { bad, body, str } from "@/lib/http";
-import { chooseFile, OneDriveError, searchFiles } from "@/lib/onedrive";
+import { browseFolder, chooseFile, OneDriveError, searchFiles } from "@/lib/onedrive";
 
-/** ?q= : spreadsheets in the user's OneDrive to choose from. */
+/**
+ * ?q= : spreadsheets anywhere in the user's OneDrive whose name matches.
+ * Otherwise one folder (?drive=&id=, root when left out): { folders, files }.
+ */
 export async function GET(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
+  const p = new URL(req.url).searchParams;
   try {
-    return Response.json(await searchFiles(u.id, new URL(req.url).searchParams.get("q") ?? ""));
+    const q = p.get("q")?.trim();
+    if (q) return Response.json({ folders: [], files: await searchFiles(u.id, q) });
+    return Response.json(await browseFolder(u.id, p.get("drive") || undefined, p.get("id") || undefined));
   } catch (e) {
     return bad(e instanceof OneDriveError ? e.message : "Could not reach OneDrive.", 502);
   }
