@@ -8,7 +8,8 @@ import { normalizeItems } from "../src/lib/aiParse";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
 import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
-import { cleanSheets, parseCsv, toCell } from "../src/lib/plan";
+import { cleanSheets, dateColumns, headerRow, parseCsv, toCell } from "../src/lib/plan";
+import { readSheets, seal, unseal } from "../src/lib/onedrive";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -183,4 +184,21 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.equal(calendarZone("X-WR-TIMEZONE:Nowhere/Land\n"), "Europe/Ljubljana");
 }
 
-console.log("Vsi testi so uspešni.");
+{
+  // Financial plan view: title rows above the header, date columns.
+  const rows = [["Finančni načrt 2027", null, null], [null, null, null], ["Datum", "Opis", "Znesek"], ["2026-12-01", "Plača", 1200], ["2026-12-03", "Hrana", -54.2]];
+  assert.equal(headerRow(rows), 2);
+  assert.equal(headerRow([["a", "b"], [1, 2]]), 0);
+  assert.equal(headerRow([[1, 2], [3, 4]]), 0);
+  assert.deepEqual([...dateColumns(rows[2], rows.slice(3))], [0]);
+  process.env.MS_CLIENT_SECRET = "test-secret";
+  const sealed = seal("refresh-token-123");
+  assert.ok(!sealed.includes("refresh"));
+  assert.equal(unseal(sealed), "refresh-token-123");
+  assert.throws(() => unseal(sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A")));
+}
+
+readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {
+  assert.deepEqual(csv?.[0].rows[1], ["1.12.2026", -1234.5]);
+  console.log("Vsi testi so uspešni.");
+});

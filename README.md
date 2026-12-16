@@ -15,6 +15,7 @@ Stran je v angleščini (tudi AI briefing in obvestila). Razdeljena je na zavihk
 - **Tasks:** stolpci Today (danes in zamujeno), This week (do nedelje), Later in No date; opravljene so zložene spodaj.
 - **Notes:** zapiski kot kartice.
 - **Markets:** osebni seznam spremljanja (privzeto S&P 500, Nasdaq, Euro Stoxx 50, DAX, VWCE, EUR/USD, zlato, Brent, Bitcoin, Ethereum), trak s tečaji, toplotna karta, graf z obdobji 1D/5D/1M/1Y in kazalcem, iskanje simbolov in hitro dodajanje (BMW, Mercedes, Honda, Mazda …). Gumb »Why did it move?« iz zadnjih novic napiše kratko razlago (Groq). Podatki: javni Yahoo Finance (kot pri prijatelju), predpomnjeni 2–10 minut; niso naložbeni nasvet.
+- **My financial plan (Markets):** tabela iz tvoje datoteke na OneDrive (stran jo prebere vsakih nekaj minut, urejaš jo v Excelu na računalniku ali telefonu) ali enkrat naložena .xlsx/.csv. Iskanje po vrsticah, razvrščanje s klikom na stolpec, vsota stolpcev z zneski (tudi samo za najdene vrstice) in graf stolpca.
 - **Heatmap (Markets):** toplotna karta kot pri prijatelju: regije US, Europe, China (največja podjetja po sektorjih, velikost = tržna kapitalizacija) in ETF-ji (VWCE, IWDA, CSPX, QQQ, EXSA, SMH, XLE, XLF, MCHI) z deleži največjih naložb, sektorji ter Best/Worst. Podatki iz Yahoo Finance (tečaji, kapitalizacija in sestava ETF-jev); če Yahoo zavrne podroben dostop, so velikosti in deleži približni (konec 2025).
 - **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
 - **AI briefing:** kratek povzetek dneva iz koledarja, nalog in vremena, napiše ga AI prek Groq. Napiše se enkrat na dan in shrani; gumb »Refresh« ga napiše znova (največ vsakih 5 minut). Brez ključa Groq se uporabi preprost povzetek po pravilih.
@@ -47,6 +48,8 @@ Napiši po svoje, v angleščini ali slovenščini, tudi več stvari naenkrat, n
    | `GROQ_MODEL` | Neobvezno. Privzeto `openai/gpt-oss-120b`. |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Ključa za obvestila. Ustvariš ju enkrat na svojem računalniku z `npx web-push generate-vapid-keys`. Zasebnega ne deli z nikomer. |
    | `VAPID_SUBJECT` | Neobvezno, `mailto:` naslov za kontakt ponudnikov obvestil. |
+   | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | Neobvezno, za povezavo z OneDrive (glej spodaj). Skrivnosti ne deli z nikomer. |
+   | `MS_TENANT` | Neobvezno. Privzeto `common`. Če si aplikacijo registriral samo za osebne račune, nastavi `consumers`. |
    | `CRON_SECRET` | Poljubno dolgo naključno besedilo. Vercel ga sam pošlje svojemu dnevnemu časovniku. |
 
    Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Settings. Lahko jih izbrišeš.
@@ -58,6 +61,19 @@ Napiši po svoje, v angleščini ali slovenščini, tudi več stvari naenkrat, n
 `vercel.json` nastavi dnevni klic `/api/cron` ob 5:00 UTC. Na brezplačnem paketu Vercel dovoli le en klic na dan, z odstopanjem do ene ure, zato jutranji briefing pride med 6. in 9. uro po slovenskem času, opomnikov pred dogodki pa sam ne more pošiljati.
 
 Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat. Ko časovnik teče, dnevni Vercelov cron ne pošlje briefinga prezgodaj, ampak ga vsak dobi ob uri, ki jo je izbral v Settings.
+
+### Povezava z OneDrive (finančni načrt)
+
+Stran tvojo datoteko samo bere (dovoljenje `Files.Read`), nikoli je ne spreminja. Microsoft zahteva, da stran registriraš kot aplikacijo:
+
+1. Odpri [entra.microsoft.com](https://entra.microsoft.com) in se prijavi z Microsoftovim računom, na katerem je tvoj OneDrive. Če piše, da nimaš imenika (directory), najprej ustvari brezplačen račun Azure (azure.microsoft.com/free); Microsoft pri tem običajno zahteva kartico za preverjanje.
+2. **Applications → App registrations → New registration.** Ime: `Personal OS`. Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**. Redirect URI: **Web**, `https://<tvoja-stran>/api/onedrive/callback` (npr. `https://osebni-os.vercel.app/api/onedrive/callback`). Za predogledne povezave Vercela dodaj še njihove naslove.
+3. Na strani aplikacije kopiraj **Application (client) ID** v `MS_CLIENT_ID`.
+4. **Certificates & secrets → New client secret** (npr. 24 mesecev). Kopiraj **Value** (ne Secret ID) v `MS_CLIENT_SECRET`. Ko skrivnost poteče, ustvari novo in jo zamenjaj; nato OneDrive na strani poveži znova.
+5. **API permissions → Add a permission → Microsoft Graph → Delegated:** `Files.Read` in `offline_access`.
+6. Redeploy. Na zavihku Markets tapni **Connect OneDrive**, se prijavi in izberi datoteko.
+
+Microsoftov Excelov vmesnik (workbook API) z osebnimi OneDrive računi ne deluje, zato stran prenese celo datoteko in prebere zadnje shranjene vrednosti celic. Če datoteko zamenjaš z novo (drugo ime), jo na strani izberi znova z »Change file«.
 
 ### Obvestila na iPhonu
 

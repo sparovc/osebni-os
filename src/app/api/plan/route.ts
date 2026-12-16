@@ -2,15 +2,17 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, str } from "@/lib/http";
 import { cleanSheets, LIMITS, type Sheet } from "@/lib/plan";
+import { sync } from "@/lib/onedrive";
 
-/** The user's uploaded financial plan (sheets of cell values), or null. */
+/** The user's financial plan (sheets of cell values) or null, plus the OneDrive link's state. A linked file is checked first. */
 export async function GET() {
   const u = await requireUser();
   if (u instanceof Response) return u;
+  const onedrive = await sync(u.id);
   const sql = await db();
   const [p] = await sql<{ file_name: string; sheets: Sheet[]; updated_at: Date }[]>`
     select file_name, sheets, updated_at from finance_plans where user_id = ${u.id}`;
-  return Response.json(p ? { fileName: p.file_name, sheets: p.sheets, updatedAt: p.updated_at } : null);
+  return Response.json({ plan: p ? { fileName: p.file_name, sheets: p.sheets, updatedAt: p.updated_at } : null, onedrive });
 }
 
 /** Saves the sheets read in the browser from the user's .xlsx or .csv file (replaces the previous one). */

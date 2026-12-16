@@ -114,6 +114,17 @@ create table if not exists finance_plans (
   sheets jsonb not null,
   updated_at timestamptz not null default now()
 );
+create table if not exists onedrive_links (
+  user_id uuid primary key references users(id) on delete cascade,
+  refresh_enc text not null,
+  drive_id text,
+  item_id text,
+  name text,
+  ctag text,
+  checked_at timestamptz,
+  error text,
+  connected_at timestamptz not null default now()
+);
 create table if not exists notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
