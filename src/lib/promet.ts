@@ -6,6 +6,27 @@
  */
 
 const BASE = () => process.env.PROMET_URL || "https://www.promet.si/dc";
+export const PROMET_FEEDS = new Set(["agg.dogodki.v2", "agg.potovalnicasi.v2", "agg.kamere.v2"]);
+
+/**
+ * On Vercel, promet.si is reached through our own Frankfurt edge relay (/api/traffic/relay),
+ * because it drops connections from the US region the other functions run in.
+ * PROMET_RELAY overrides the relay's origin; PROMET_URL skips the relay (tests, local mock).
+ */
+function relayOrigin(): string | null {
+  if (process.env.PROMET_URL) return null;
+  if (process.env.PROMET_RELAY) return process.env.PROMET_RELAY.replace(/\/$/, "");
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return host ? `https://${host}` : null;
+}
+export const feedUrl = (name: string) => {
+  const relay = relayOrigin();
+  return relay ? `${relay}/api/traffic/relay?feed=${encodeURIComponent(name)}` : `${BASE()}/${name}`;
+};
+export const cameraFetchUrl = (image: string) => {
+  const relay = relayOrigin();
+  return relay ? `${relay}/api/traffic/relay?img=${encodeURIComponent(image)}` : image;
+};
 
 const cache = new Map<string, { at: number; value: unknown }>();
 async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
@@ -21,7 +42,7 @@ type Feature = { geometry?: { type?: string; coordinates?: unknown } | null; pro
 async function feed(name: string): Promise<Feature[]> {
   let r: Response;
   try {
-    r = await fetch(`${BASE()}/${name}`, {
+    r = await fetch(feedUrl(name), {
       headers: { Accept: "application/json", "User-Agent": "osebni-os/1.0 (+https://www.promet.si/)" },
       signal: AbortSignal.timeout(12000),
       cache: "no-store",
@@ -31,7 +52,11 @@ async function feed(name: string): Promise<Feature[]> {
     console.error(`promet.si ${name} failed (region ${process.env.VERCEL_REGION ?? "local"}): ${cause}`);
     throw new Error("promet.si is not reachable right now.");
   }
-  if (!r.ok) throw new Error(`promet.si answered HTTP ${r.status}.`);
+  if (!r.ok) {
+    const why = (await r.json().catch(() => null)) as { error?: string; region?: string } | null;
+    console.error(`promet.si ${name}: HTTP ${r.status}${why?.error ? ` (${why.error}, relay region ${why.region})` : ""}`);
+    throw new Error(r.status === 502 && why?.error ? "promet.si is not reachable right now." : `promet.si answered HTTP ${r.status}.`);
+  }
   const j = (await r.json().catch(() => null)) as { features?: Feature[] } | null;
   if (!j || !Array.isArray(j.features)) throw new Error("promet.si sent data in an unexpected shape.");
   return j.features;

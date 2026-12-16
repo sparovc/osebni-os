@@ -294,6 +294,10 @@ const regionName = (r: string) => (REGION_NAMES[r] ? `Slovenia / ${REGION_NAMES[
 export type RadarFrame = { url: string; time: string };
 export type Radar = { bbox: [number, number, number, number]; width: number; height: number; frames: RadarFrame[] };
 
+/** One INCA radar picture, as ARSO names it, e.g. inca_si0zm_20261216-1010+0000.png. */
+export const RADAR_FILE = /^\/uploads\/probase\/www\/nowcast\/inca\/(inca_si0zm_\d{8}-\d{4}\+0000\.png)$/;
+export const radarImageUrl = (name: string) => `${METEO()}/uploads/probase/www/nowcast/inca/${name}`;
+
 /** The last two hours of precipitation radar (INCA analysis), oldest first. bbox = [south, west, north, east]. */
 export async function arsoRadar(): Promise<Radar> {
   return cached("radar", 4 * 60e3, async () => {
@@ -312,9 +316,11 @@ export async function arsoRadar(): Promise<Radar> {
       width: Number(last.width) || 800,
       height: Number(last.height) || 600,
       frames: list
-        .filter((f) => /^\/uploads\/[\w/.+-]+\.png$/.test(f.path))
+        .map((f) => ({ name: RADAR_FILE.exec(f.path)?.[1], time: f.valid }))
+        .filter((f): f is { name: string; time: string } => !!f.name)
         .slice(-24)
-        .map((f) => ({ url: `https://meteo.arso.gov.si${f.path}`, time: f.valid })),
+        // Served through our own route so the page may read the pixels (ARSO sends no CORS header).
+        .map((f) => ({ url: `/api/radar/img?f=${encodeURIComponent(f.name)}`, time: f.time })),
     };
   });
 }
