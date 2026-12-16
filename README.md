@@ -8,6 +8,7 @@ Stran je v angleščini (tudi AI briefing in obvestila). Razdeljena je na zavihk
 
 - **Računi:** registracija z uporabniškim imenom in geslom, prijava na več napravah, odjava, sprememba gesla, izbris računa z vsemi podatki. Vsak vidi samo svoje podatke.
 - **Koledarji:** v Settings poveži poljubno število koledarjev (do 10) prek povezave .ics ali webcal://. Povezava se preveri ob dodajanju, dogodki se osvežujejo na 10 minut. Povezava je shranjena samo na strežniku, brskalnik vidi le ime strežnika.
+- **Roki iz Moodla (Arnes učilnice):** povezavo za izvoz koledarja (Koledar → Izvozi koledar → Vsi predmeti → Get calendar URL) dodaj v Settings; prepozna se sama (ali odkljukaj »Deadlines«). Roki se pojavijo v Tasks z datumom in uro, odkljukaš jih sam; naslov, datum in ura se osvežujejo iz Moodla, odstranjeni roki izginejo (opravljeni ostanejo).
 - **Calendar:** pogledi Day, Week (na telefonu 3 dni) in Month; v mesecu tap na datum odpre ta dan. Z miško povleci čez mrežo in dodaš dogodek za ta čas; na telefonu tapni uro. Svoje dogodke premakneš z vlečenjem (tudi na drug dan) ali jim spodnji rob potegneš za daljši ali krajši čas. Pri vsakem dnevu piše število dogodkov in zasedene ure, med dogodki so označeni prosti termini, rdeča črta kaže trenutni čas. Naloge z datumom so v vrstici »all day«.
 - **Tasks:** stolpci Today (danes in zamujeno), This week (do nedelje), Later in No date; opravljene so zložene spodaj.
 - **Notes:** zapiski kot kartice.

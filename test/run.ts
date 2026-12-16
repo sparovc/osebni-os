@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { eventsFromIcs, zonedToUtc } from "../src/lib/calendars";
+import { deadlineTitle, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
@@ -97,5 +97,12 @@ const t = thin(Array.from({ length: 1000 }, (_, i) => i), 120);
 assert.equal(t.length, 120);
 assert.equal(t[0], 0);
 assert.equal(t[119], 999);
+
+// Roki iz Moodla (Arnes učilnice)
+assert.equal(deadlineTitle("Seminarska naloga 2 is due"), "Seminarska naloga 2");
+assert.equal(deadlineTitle("Kviz 1 closes"), "Kviz 1");
+assert.equal(deadlineTitle("Predavanje"), "Predavanje");
+assert.ok(looksLikeDeadlines("https://ucilnice.arnes.si/calendar/export_execute.php?userid=1&authtoken=x"));
+assert.ok(!looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic.ics"));
 
 console.log("Vsi testi so uspešni.");

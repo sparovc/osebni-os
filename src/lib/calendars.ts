@@ -85,7 +85,7 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
 
 // Calendar files are shared by all users who link the same URL; keep them 10 minutes.
 const cache = new Map<string, { at: number; text: string }>();
-async function cachedIcs(url: string) {
+export async function cachedIcs(url: string) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < 10 * 60e3) return hit.text;
   const text = await fetchCalendarText(url);
@@ -116,8 +116,9 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   // From a given day (midnight in Ljubljana, minus a day for timezone slack), or from yesterday.
   const from = fromDay ? new Date(zonedToUtc(fromDay, "00:00").getTime() - 24 * 3600e3) : new Date(now.getTime() - 24 * 3600e3);
   const to = new Date((fromDay ? zonedToUtc(fromDay, "00:00").getTime() : now.getTime()) + days * 24 * 3600e3);
+  // Deadline calendars (e.g. Moodle) show up as tasks instead, see syncDeadlines.
   const cals = await sql<{ id: string; name: string; url: string; color: string }[]>`
-    select id, name, url, color from calendars where user_id = ${userId} order by created_at`;
+    select id, name, url, color from calendars where user_id = ${userId} and kind = 'events' order by created_at`;
   const own = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }[]>`
     select id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place from events
     where user_id = ${userId} and day between ${dayString(from, TZ)}::date and ${dayString(to, TZ)}::date`;
@@ -134,4 +135,55 @@ export async function loadUserEvents(userId: string, days = 14, fromDay?: string
   );
   const events = [...lists.flat(), ...own.map(ownEvent)].sort((a, b) => a.start.localeCompare(b.start));
   return { calendars: cals.map((c) => ({ name: c.name, color: c.color })), events, errors };
+}
+
+/** Moodle titles end in "is due" and similar; the task list doesn't need that. */
+export function deadlineTitle(t: string) {
+  return t.replace(/\s*(?:is due|je zapadl[aoi]?|zapade|rok za oddajo|opens|closes)\.?\s*$/i, "").trim() || t;
+}
+
+/** Links of a Moodle calendar export (Arnes učilnice and others) hold deadlines. */
+export function looksLikeDeadlines(url: string) {
+  return /\/calendar\/export_execute\.php/i.test(url);
+}
+
+const lastSync = new Map<string, number>();
+
+/**
+ * Copies upcoming items of the user's deadline calendars into their tasks, at most every 5 minutes.
+ * Title, date and time follow the calendar; "done" stays the user's. Items that vanish from the feed are
+ * removed unless already done.
+ */
+export async function syncDeadlines(userId: string, force = false) {
+  if (!force && Date.now() - (lastSync.get(userId) ?? 0) < 5 * 60e3) return;
+  lastSync.set(userId, Date.now());
+  const sql = await db();
+  const cals = await sql<{ id: string; name: string; url: string }[]>`
+    select id, name, url from calendars where user_id = ${userId} and kind = 'tasks'`;
+  for (const c of cals) {
+    let items: CalEvent[];
+    try {
+      items = eventsFromIcs(await cachedIcs(c.url), c.name, new Date(Date.now() - 14 * 864e5), new Date(Date.now() + 180 * 864e5));
+    } catch {
+      continue; // keep what we have when the feed is down
+    }
+    const rows = items.slice(0, 300).map((e) => ({
+      user_id: userId,
+      title: deadlineTitle(e.title).slice(0, 200),
+      day: e.allDay ? e.start : dayString(new Date(e.start), TZ),
+      time: e.allDay ? null : new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(e.start)),
+      source: `${c.id}:${e.id}`.slice(0, 500),
+    }));
+    if (rows.length) {
+      await sql`
+        insert into tasks ${sql(rows)}
+        on conflict (user_id, source) where source is not null
+        do update set title = excluded.title, day = excluded.day, time = excluded.time`;
+    }
+    const keep = rows.map((r) => r.source);
+    await sql`
+      delete from tasks where user_id = ${userId} and not done and source like ${c.id + ":%"}
+        and (day is null or day >= (now() - interval '14 days')::date)
+        and not (source = any(${keep}::text[]))`;
+  }
 }

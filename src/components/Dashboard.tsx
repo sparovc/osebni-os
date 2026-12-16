@@ -438,8 +438,17 @@ export default function Dashboard() {
       <label>
         <input type="checkbox" checked={t.done} onChange={() => toggle(t)} /> {t.title}
       </label>
-      {t.date && <small>{dayLabel(t.date, today)}</small>}
-      <button className="x" aria-label={`Delete ${t.title}`} onClick={() => removeTask(t)}>×</button>
+      {t.date && (
+        <small>
+          {dayLabel(t.date, today)}
+          {t.time ? ` ${t.time}` : ""}
+        </small>
+      )}
+      {t.synced ? (
+        <span className="synced" title="Deadline from a linked calendar. Tick it when done; it updates on its own.">⟳</span>
+      ) : (
+        <button className="x" aria-label={`Delete ${t.title}`} onClick={() => removeTask(t)}>×</button>
+      )}
     </li>
   );
 

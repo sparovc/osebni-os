@@ -9,5 +9,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   if (!UUID_RE.test(id)) return bad("Invalid calendar.");
   const sql = await db();
   const r = await sql`delete from calendars where id = ${id} and user_id = ${u.id}`;
+  // Deadlines copied from it go too.
+  if (r.count) await sql`delete from tasks where user_id = ${u.id} and source like ${id + ":%"}`;
   return r.count ? Response.json({ ok: true }) : bad("Calendar not found.", 404);
 }
