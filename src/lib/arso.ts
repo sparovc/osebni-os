@@ -6,14 +6,20 @@
  * Texts in the JSON are Slovenian only, so conditions are read from the icon codes and written in English.
  */
 
-const API = () => process.env.ARSO_API_URL || "https://vreme.arso.gov.si/api/1.0";
+const API = () =>
+  process.env.ARSO_API_URL || "https://vreme.arso.gov.si/api/1.0";
 const METEO = () => process.env.ARSO_METEO_URL || "https://meteo.arso.gov.si";
-export const ICON_BASE = "https://vreme.arso.gov.si/app/common/images/svg/weather/";
+export const ICON_BASE =
+  "https://vreme.arso.gov.si/app/common/images/svg/weather/";
 
 // ---- small cache, per server instance ----------------------------------------
 
 const cache = new Map<string, { at: number; value: unknown }>();
-async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+async function cached<T>(
+  key: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+): Promise<T> {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
   const value = await load();
@@ -23,7 +29,11 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
 }
 
 async function get(url: string): Promise<Response> {
-  const r = await fetch(url, { headers: { "User-Agent": "osebni-os/1.0" }, signal: AbortSignal.timeout(10000), cache: "no-store" });
+  const r = await fetch(url, {
+    headers: { "User-Agent": "osebni-os/1.0" },
+    signal: AbortSignal.timeout(10000),
+    cache: "no-store",
+  });
   if (!r.ok) throw new Error(`ARSO answered HTTP ${r.status}`);
   return r;
 }
@@ -59,11 +69,17 @@ const PHENOMENA: Record<string, string> = {
   TSSN: "thunderstorms with snow",
   TSGR: "thunderstorms with hail",
 };
-const INTENSITY: Record<string, string> = { light: "light", mod: "", heavy: "heavy" };
+const INTENSITY: Record<string, string> = {
+  light: "light",
+  mod: "",
+  heavy: "heavy",
+};
 
 /** "overcast_modRA_day" → "Overcast, rain"; "partCloudy_lightFG_night" → "Partly cloudy, light fog". */
 export function conditionText(icon: string): string {
-  const parts = icon.split("_").filter((p) => p !== "day" && p !== "night" && p);
+  const parts = icon
+    .split("_")
+    .filter((p) => p !== "day" && p !== "night" && p);
   if (!parts.length) return "";
   const out: string[] = [];
   for (const p of parts) {
@@ -73,7 +89,9 @@ export function conditionText(icon: string): string {
     }
     const m = p.match(/^(light|mod|heavy)?([A-Z]+)$/);
     if (m && PHENOMENA[m[2]]) {
-      const words = [INTENSITY[m[1] ?? "mod"], PHENOMENA[m[2]]].filter(Boolean).join(" ");
+      const words = [INTENSITY[m[1] ?? "mod"], PHENOMENA[m[2]]]
+        .filter(Boolean)
+        .join(" ");
       out.push(out.length ? words : words[0].toUpperCase() + words.slice(1));
     }
   }
@@ -81,7 +99,16 @@ export function conditionText(icon: string): string {
 }
 
 const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-const SL_DIRS: Record<string, string> = { S: "N", SV: "NE", V: "E", JV: "SE", J: "S", JZ: "SW", Z: "W", SZ: "NW" };
+const SL_DIRS: Record<string, string> = {
+  S: "N",
+  SV: "NE",
+  V: "E",
+  JV: "SE",
+  J: "S",
+  JZ: "SW",
+  Z: "W",
+  SZ: "NW",
+};
 
 /** Wind direction (where it blows from) in English letters, from "lightNE" or the Slovenian "SV". */
 export function windDir(ddffIcon?: string, sl?: string): string {
@@ -113,21 +140,80 @@ type Point = {
   tp_24h_acc?: string;
   sn_acc?: string;
 };
-type Feed = { features?: { geometry?: { coordinates?: [number, number] }; properties: { title?: string; days?: { date: string; timeline: Point[] }[] } }[]; tsUpdated?: string };
-type LocationJson = { observation?: Feed; forecast1h?: Feed; forecast3h?: Feed; forecast24h?: Feed };
+type Feed = {
+  features?: {
+    geometry?: { coordinates?: [number, number] };
+    properties: {
+      title?: string;
+      days?: { date: string; timeline: Point[] }[];
+    };
+  }[];
+  tsUpdated?: string;
+};
+type LocationJson = {
+  observation?: Feed;
+  forecast1h?: Feed;
+  forecast3h?: Feed;
+  forecast24h?: Feed;
+};
 
-export type WeatherNow = { time: string; temp: number | null; text: string; icon: string; wind: number | null; gusts: number | null; dir: string; humidity: number | null };
-export type WeatherHour = { time: string; temp: number | null; text: string; icon: string; rain: number | null; wind: number | null; dir: string };
-export type WeatherDay = { date: string; min: number | null; max: number | null; text: string; icon: string; rain: number | null };
-export type ArsoWeather = { place: string; lat: number; lon: number; updated: string | null; now: WeatherNow | null; hours: WeatherHour[]; days: WeatherDay[] };
+export type WeatherNow = {
+  time: string;
+  temp: number | null;
+  text: string;
+  icon: string;
+  wind: number | null;
+  gusts: number | null;
+  dir: string;
+  humidity: number | null;
+};
+export type WeatherHour = {
+  time: string;
+  temp: number | null;
+  text: string;
+  icon: string;
+  rain: number | null;
+  wind: number | null;
+  dir: string;
+};
+export type WeatherDay = {
+  date: string;
+  min: number | null;
+  max: number | null;
+  text: string;
+  icon: string;
+  rain: number | null;
+  /** Highest chance of rain or snow that day, %, from Open-Meteo. */
+  rainChance?: number | null;
+  /** Strongest mean wind and gusts that day, km/h, from Open-Meteo. */
+  wind?: number | null;
+  gusts?: number | null;
+};
+export type ArsoWeather = {
+  place: string;
+  lat: number;
+  lon: number;
+  updated: string | null;
+  now: WeatherNow | null;
+  hours: WeatherHour[];
+  days: WeatherDay[];
+};
 
-const points = (f?: Feed) => (f?.features?.[0]?.properties.days ?? []).flatMap((d) => d.timeline ?? []);
+const points = (f?: Feed) =>
+  (f?.features?.[0]?.properties.days ?? []).flatMap((d) => d.timeline ?? []);
 
 /** The ARSO forecast place nearest to the given point, e.g. "Ljubljana". */
-export async function nearestPlace(lat: number, lon: number): Promise<{ title: string; lat: number; lon: number }> {
+export async function nearestPlace(
+  lat: number,
+  lon: number,
+): Promise<{ title: string; lat: number; lon: number }> {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   return cached(`near:${key}`, 7 * 864e5, async () => {
-    const j = (await (await get(`${API()}/locations/?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`)).json()) as {
+    const j = (await (
+      await get(
+        `${API()}/locations/?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`,
+      )
+    ).json()) as {
       properties?: { title?: string };
       geometry?: { coordinates?: [number, number] };
     };
@@ -138,7 +224,11 @@ export async function nearestPlace(lat: number, lon: number): Promise<{ title: s
   });
 }
 
-export function parseLocation(j: LocationJson, place: string, now = Date.now()): ArsoWeather {
+export function parseLocation(
+  j: LocationJson,
+  place: string,
+  now = Date.now(),
+): ArsoWeather {
   const obs = points(j.observation).at(-1);
   const icon = (p?: Point) => p?.clouds_icon_wwsyn_icon ?? "";
   const hours = points(j.forecast1h)
@@ -153,11 +243,21 @@ export function parseLocation(j: LocationJson, place: string, now = Date.now()):
       wind: num(p.ff_val),
       dir: windDir(p.ddff_icon, p.dd_shortText),
     }));
-  const days = (j.forecast24h?.features?.[0]?.properties.days ?? []).map((d) => {
-    const p = d.timeline?.[0];
-    return { date: d.date, min: num(p?.tnsyn), max: num(p?.txsyn), text: conditionText(icon(p)), icon: icon(p), rain: num(p?.tp_24h_acc) };
-  });
-  const [lon, lat] = j.observation?.features?.[0]?.geometry?.coordinates ?? j.forecast24h?.features?.[0]?.geometry?.coordinates ?? [NaN, NaN];
+  const days = (j.forecast24h?.features?.[0]?.properties.days ?? []).map(
+    (d) => {
+      const p = d.timeline?.[0];
+      return {
+        date: d.date,
+        min: num(p?.tnsyn),
+        max: num(p?.txsyn),
+        text: conditionText(icon(p)),
+        icon: icon(p),
+        rain: num(p?.tp_24h_acc),
+      };
+    },
+  );
+  const [lon, lat] = j.observation?.features?.[0]?.geometry?.coordinates ??
+    j.forecast24h?.features?.[0]?.geometry?.coordinates ?? [NaN, NaN];
   return {
     place: j.observation?.features?.[0]?.properties.title || place,
     lat,
@@ -181,32 +281,67 @@ export function parseLocation(j: LocationJson, place: string, now = Date.now()):
 }
 
 /** Current conditions and forecast for the ARSO place nearest to lat/lon (cached 10 min). */
-export async function arsoWeather(lat: number, lon: number): Promise<ArsoWeather> {
+export async function arsoWeather(
+  lat: number,
+  lon: number,
+): Promise<ArsoWeather> {
   const near = await nearestPlace(lat, lon);
   return cached(`loc:${near.title}`, 10 * 60e3, async () => {
-    const j = (await (await get(`${API()}/location/?lang=sl&location=${encodeURIComponent(near.title)}`)).json()) as LocationJson;
+    const j = (await (
+      await get(
+        `${API()}/location/?lang=sl&location=${encodeURIComponent(near.title)}`,
+      )
+    ).json()) as LocationJson;
     return parseLocation(j, near.title);
   });
 }
 
 // ---- warnings -------------------------------------------------------------------
 
-export const WARNING_REGIONS = ["SLOVENIA_NORTH-WEST", "SLOVENIA_NORTH-EAST", "SLOVENIA_MIDDLE", "SLOVENIA_SOUTH-WEST", "SLOVENIA_SOUTH-EAST"];
+export const WARNING_REGIONS = [
+  "SLOVENIA_NORTH-WEST",
+  "SLOVENIA_NORTH-EAST",
+  "SLOVENIA_MIDDLE",
+  "SLOVENIA_SOUTH-WEST",
+  "SLOVENIA_SOUTH-EAST",
+];
 
-export type Warning = { level: number; color: string; type: string; headline: string; description: string; instruction: string; onset: string; expires: string; area: string };
+export type Warning = {
+  level: number;
+  color: string;
+  type: string;
+  headline: string;
+  description: string;
+  instruction: string;
+  onset: string;
+  expires: string;
+  area: string;
+};
 
 const unescape = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) =>
+      String.fromCodePoint(parseInt(h, 16)),
+    )
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, "&")
     .trim();
-const tag = (block: string, name: string) => unescape(block.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] ?? "");
-const param = (block: string, name: string) => unescape(block.match(new RegExp(`<valueName>${name}</valueName>\\s*<value>([\\s\\S]*?)</value>`))?.[1] ?? "");
+const tag = (block: string, name: string) =>
+  unescape(
+    block.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] ?? "",
+  );
+const param = (block: string, name: string) =>
+  unescape(
+    block.match(
+      new RegExp(
+        `<valueName>${name}</valueName>\\s*<value>([\\s\\S]*?)</value>`,
+      ),
+    )?.[1] ?? "",
+  );
 
 /** Is the point inside a CAP polygon ("lat,lon lat,lon …")? */
 export function inPolygon(lat: number, lon: number, polygon: string): boolean {
@@ -219,19 +354,34 @@ export function inPolygon(lat: number, lon: number, polygon: string): boolean {
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [yi, xi] = pts[i];
     const [yj, xj] = pts[j];
-    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    if (
+      yi > lat !== yj > lat &&
+      lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    )
+      inside = !inside;
   }
   return inside;
 }
 
 /** Reads one CAP file: does it cover the point, and its English warnings of level 2 (yellow) and up. */
-export function parseCap(xml: string, lat: number, lon: number, now = Date.now()): { covers: boolean; warnings: Warning[] } {
+export function parseCap(
+  xml: string,
+  lat: number,
+  lon: number,
+  now = Date.now(),
+): { covers: boolean; warnings: Warning[] } {
   const infos = xml.match(/<info>[\s\S]*?<\/info>/g) ?? [];
-  const covers = infos.some((i) => (i.match(/<polygon>([^<]+)<\/polygon>/g) ?? []).some((p) => inPolygon(lat, lon, p.replace(/<\/?polygon>/g, ""))));
+  const covers = infos.some((i) =>
+    (i.match(/<polygon>([^<]+)<\/polygon>/g) ?? []).some((p) =>
+      inPolygon(lat, lon, p.replace(/<\/?polygon>/g, "")),
+    ),
+  );
   const warnings: Warning[] = [];
   for (const i of infos) {
     if (!/<language>en/i.test(i)) continue;
-    const [lvl, color] = param(i, "awareness_level").split(";").map((s) => s.trim());
+    const [lvl, color] = param(i, "awareness_level")
+      .split(";")
+      .map((s) => s.trim());
     const level = Number(lvl);
     if (!(level >= 2)) continue;
     const expires = tag(i, "expires");
@@ -263,13 +413,20 @@ export function parseCap(xml: string, lat: number, lon: number, now = Date.now()
 }
 
 /** Official ARSO warnings (yellow and up) for the region the point is in. */
-export async function arsoWarnings(lat: number, lon: number): Promise<{ region: string | null; warnings: Warning[] }> {
+export async function arsoWarnings(
+  lat: number,
+  lon: number,
+): Promise<{ region: string | null; warnings: Warning[] }> {
   const files = await cached("caps", 10 * 60e3, async () => {
     const out: { region: string; xml: string }[] = [];
     await Promise.all(
       WARNING_REGIONS.map(async (region) => {
         try {
-          const xml = await (await get(`${METEO()}/uploads/probase/www/warning/text/sl/warning_${region}_latest_CAP.xml`)).text();
+          const xml = await (
+            await get(
+              `${METEO()}/uploads/probase/www/warning/text/sl/warning_${region}_latest_CAP.xml`,
+            )
+          ).text();
           out.push({ region, xml });
         } catch {
           // one region missing is not worth failing the card for
@@ -281,49 +438,83 @@ export async function arsoWarnings(lat: number, lon: number): Promise<{ region: 
   });
   for (const f of files) {
     const r = parseCap(f.xml, lat, lon);
-    if (r.covers) return { region: r.warnings[0]?.area ?? regionName(f.region), warnings: r.warnings };
+    if (r.covers)
+      return {
+        region: r.warnings[0]?.area ?? regionName(f.region),
+        warnings: r.warnings,
+      };
   }
   return { region: null, warnings: [] };
 }
 
-const REGION_NAMES: Record<string, string> = { "SLOVENIA_NORTH-WEST": "North-West", "SLOVENIA_NORTH-EAST": "North-East", SLOVENIA_MIDDLE: "Central", "SLOVENIA_SOUTH-WEST": "South-West", "SLOVENIA_SOUTH-EAST": "South-East" };
-const regionName = (r: string) => (REGION_NAMES[r] ? `Slovenia / ${REGION_NAMES[r]}` : r);
+const REGION_NAMES: Record<string, string> = {
+  "SLOVENIA_NORTH-WEST": "North-West",
+  "SLOVENIA_NORTH-EAST": "North-East",
+  SLOVENIA_MIDDLE: "Central",
+  "SLOVENIA_SOUTH-WEST": "South-West",
+  "SLOVENIA_SOUTH-EAST": "South-East",
+};
+const regionName = (r: string) =>
+  REGION_NAMES[r] ? `Slovenia / ${REGION_NAMES[r]}` : r;
 
 // ---- radar ----------------------------------------------------------------------
 
 export type RadarFrame = { url: string; time: string };
-export type Radar = { bbox: [number, number, number, number]; width: number; height: number; frames: RadarFrame[] };
+export type Radar = {
+  bbox: [number, number, number, number];
+  width: number;
+  height: number;
+  frames: RadarFrame[];
+};
 
 /** INCA map layers: si0zm = precipitation radar, sp = cloud cover (satellite analysis + short forecast). */
 export type RadarLayer = "si0zm" | "sp";
 /** One INCA picture, as ARSO names it, e.g. inca_si0zm_20261216-1010+0000.png or inca_sp_20261216-1200+0030.png. */
 export const RADAR_NAME = /^inca_(si0zm|sp)_\d{8}-\d{4}\+\d{4}\.png$/;
-const RADAR_FILE = /^\/uploads\/probase\/www\/nowcast\/inca\/(inca_[a-z0-9]+_\d{8}-\d{4}\+\d{4}\.png)$/;
-export const radarImageUrl = (name: string) => `${METEO()}/uploads/probase/www/nowcast/inca/${name}`;
+const RADAR_FILE =
+  /^\/uploads\/probase\/www\/nowcast\/inca\/(inca_[a-z0-9]+_\d{8}-\d{4}\+\d{4}\.png)$/;
+export const radarImageUrl = (name: string) =>
+  `${METEO()}/uploads/probase/www/nowcast/inca/${name}`;
 
 /** The latest INCA pictures of one layer (radar: last two hours), oldest first. bbox = [south, west, north, east]. */
 export async function arsoRadar(layer: RadarLayer = "si0zm"): Promise<Radar> {
   return cached(`radar-${layer}`, 4 * 60e3, async () => {
-    const list = (await (await get(`${METEO()}/uploads/probase/www/nowcast/inca/inca_${layer}_data.json`)).json()) as {
+    const list = (await (
+      await get(
+        `${METEO()}/uploads/probase/www/nowcast/inca/inca_${layer}_data.json`,
+      )
+    ).json()) as {
       path: string;
       valid: string;
       bbox: string;
       width: string;
       height: string;
     }[];
-    if (!Array.isArray(list) || !list.length) throw new Error("No radar images");
+    if (!Array.isArray(list) || !list.length)
+      throw new Error("No radar images");
     const last = list.at(-1)!;
-    const bbox = last.bbox.split(",").map(Number) as [number, number, number, number];
+    const bbox = last.bbox.split(",").map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
     return {
       bbox,
       width: Number(last.width) || 800,
       height: Number(last.height) || 600,
       frames: list
         .map((f) => ({ name: RADAR_FILE.exec(f.path)?.[1], time: f.valid }))
-        .filter((f): f is { name: string; time: string } => !!f.name && RADAR_NAME.test(f.name))
+        .filter(
+          (f): f is { name: string; time: string } =>
+            !!f.name && RADAR_NAME.test(f.name),
+        )
         .slice(-24)
         // Served through our own route so the page may read the pixels (ARSO sends no CORS header).
-        .map((f) => ({ url: `/api/radar/img?f=${encodeURIComponent(f.name)}`, time: f.time })),
+        .map((f) => ({
+          url: `/api/radar/img?f=${encodeURIComponent(f.name)}`,
+          time: f.time,
+        })),
     };
   });
 }

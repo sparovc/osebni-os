@@ -1,20 +1,54 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { calendarZone, deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
+import {
+  calendarZone,
+  deadlineTitle,
+  detectKind,
+  isHidden,
+  looksLikeMoodleFile,
+  seriesKey,
+  eventsFromIcs,
+  looksLikeDeadlines,
+  zonedToUtc,
+} from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
-import { ruleBrief } from "../src/lib/brief";
-import { conditionText, inPolygon, parseCap, parseLocation, windDir } from "../src/lib/arso";
+import { cleanBriefTraffic, ruleBrief } from "../src/lib/brief";
+import {
+  conditionText,
+  inPolygon,
+  parseCap,
+  parseLocation,
+  windDir,
+} from "../src/lib/arso";
 import { radarXY } from "../src/lib/radarShapes";
-import { eventsAlong, parseEvent, parseTravel, relevantEvents, roadMatches } from "../src/lib/promet";
+import {
+  eventsAlong,
+  parseEvent,
+  parseTravel,
+  relevantEvents,
+  roadMatches,
+} from "../src/lib/promet";
 import { cleanPrefs } from "../src/lib/trafficPrefs";
 import { normalizeItems } from "../src/lib/aiParse";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
 import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
-import { cleanSheets, dateColumns, headerRow, parseCsv, toCell } from "../src/lib/plan";
+import {
+  cleanSheets,
+  dateColumns,
+  headerRow,
+  parseCsv,
+  toCell,
+} from "../src/lib/plan";
 import { readSheets, seal, unseal } from "../src/lib/onedrive";
-import { cellRef, excelSerial, formulaCells, patchXlsx, validationLists } from "../src/lib/xlsx";
+import {
+  cellRef,
+  excelSerial,
+  formulaCells,
+  patchXlsx,
+  validationLists,
+} from "../src/lib/xlsx";
 import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
@@ -22,61 +56,293 @@ import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
 const cases: [string, unknown][] = [
-  ["jutri 10:00 kolokvij PIS", { kind: "event", title: "Kolokvij PIS", date: "2026-12-16", start: "10:00", end: "11:00" }],
-  ["pet 18:00-19:30 trening", { kind: "event", title: "Trening", date: "2026-12-18", start: "18:00", end: "19:30" }],
-  ["danes ob 15.30 frizer", { kind: "event", title: "Frizer", date: "2026-12-15", start: "15:30", end: "16:30" }],
-  ["23:30 film", { kind: "event", title: "Film", date: "2026-12-15", start: "23:30", end: "23:59" }],
-  ["3.1. izpit", { kind: "task", title: "Izpit", date: "2027-01-03", time: null }],
+  [
+    "jutri 10:00 kolokvij PIS",
+    {
+      kind: "event",
+      title: "Kolokvij PIS",
+      date: "2026-12-16",
+      start: "10:00",
+      end: "11:00",
+    },
+  ],
+  [
+    "pet 18:00-19:30 trening",
+    {
+      kind: "event",
+      title: "Trening",
+      date: "2026-12-18",
+      start: "18:00",
+      end: "19:30",
+    },
+  ],
+  [
+    "danes ob 15.30 frizer",
+    {
+      kind: "event",
+      title: "Frizer",
+      date: "2026-12-15",
+      start: "15:30",
+      end: "16:30",
+    },
+  ],
+  [
+    "23:30 film",
+    {
+      kind: "event",
+      title: "Film",
+      date: "2026-12-15",
+      start: "23:30",
+      end: "23:59",
+    },
+  ],
+  [
+    "3.1. izpit",
+    { kind: "task", title: "Izpit", date: "2027-01-03", time: null },
+  ],
   ["kupi mleko", { kind: "task", title: "Kupi mleko", date: null, time: null }],
   ["z: ideja", { kind: "note", text: "ideja" }],
   ["10:00", { kind: "empty" }],
-  ["tomorrow at 9:15 dentist", { kind: "event", title: "Dentist", date: "2026-12-16", start: "09:15", end: "10:15" }],
-  ["friday 18:00 to 20:00 dinner", { kind: "event", title: "Dinner", date: "2026-12-18", start: "18:00", end: "20:00" }],
-  ["buy sun cream", { kind: "task", title: "Buy sun cream", date: null, time: null }],
+  [
+    "tomorrow at 9:15 dentist",
+    {
+      kind: "event",
+      title: "Dentist",
+      date: "2026-12-16",
+      start: "09:15",
+      end: "10:15",
+    },
+  ],
+  [
+    "friday 18:00 to 20:00 dinner",
+    {
+      kind: "event",
+      title: "Dinner",
+      date: "2026-12-18",
+      start: "18:00",
+      end: "20:00",
+    },
+  ],
+  [
+    "buy sun cream",
+    { kind: "task", title: "Buy sun cream", date: null, time: null },
+  ],
   ["n: gift idea", { kind: "note", text: "gift idea" }],
 ];
-for (const [input, want] of cases) assert.deepEqual(parseCommand(input, now), want, input);
+for (const [input, want] of cases)
+  assert.deepEqual(parseCommand(input, now), want, input);
 
 // Uvoz .ics: ponavljanje, časovni pas, EXDATE, celodnevni dogodek
 const ics = readFileSync(new URL("./sample.ics", import.meta.url), "utf8");
-const ev = eventsFromIcs(ics, "FOV", new Date("2026-12-14T00:00:00Z"), new Date("2027-01-01T00:00:00Z"));
+const ev = eventsFromIcs(
+  ics,
+  "FOV",
+  new Date("2026-12-14T00:00:00Z"),
+  new Date("2027-01-01T00:00:00Z"),
+);
 assert.equal(ev.length, 3);
-assert.ok(ev.some((e) => e.start === "2026-12-15T09:00:00.000Z"), "10:00 v Ljubljani = 09:00 UTC");
+assert.ok(
+  ev.some((e) => e.start === "2026-12-15T09:00:00.000Z"),
+  "10:00 v Ljubljani = 09:00 UTC",
+);
 assert.ok(!ev.some((e) => e.start.startsWith("2026-12-22")), "EXDATE izvzet");
-assert.ok(ev.some((e) => e.allDay && e.start === "2026-12-17"), "celodnevni");
+assert.ok(
+  ev.some((e) => e.allDay && e.start === "2026-12-17"),
+  "celodnevni",
+);
 
 // Lastni dogodki: lokalni čas -> UTC, tudi poleti
-assert.equal(zonedToUtc("2026-12-16", "10:00").toISOString(), "2026-12-16T09:00:00.000Z");
-assert.equal(zonedToUtc("2026-07-01", "10:00").toISOString(), "2026-07-01T08:00:00.000Z");
+assert.equal(
+  zonedToUtc("2026-12-16", "10:00").toISOString(),
+  "2026-12-16T09:00:00.000Z",
+);
+assert.equal(
+  zonedToUtc("2026-07-01", "10:00").toISOString(),
+  "2026-07-01T08:00:00.000Z",
+);
 
 // Povezave koledarjev: samo javni https naslovi
-assert.equal(normalizeCalendarUrl("webcal://p01-caldav.icloud.com/published/2/abc")?.toString(), "https://p01-caldav.icloud.com/published/2/abc");
-assert.equal(normalizeCalendarUrl("https://x.si/calendar/export_execute.php?userid=1&amp;authtoken=t&amp;preset_what=all")?.searchParams.get("authtoken"), "t");
+assert.equal(
+  normalizeCalendarUrl(
+    "webcal://p01-caldav.icloud.com/published/2/abc",
+  )?.toString(),
+  "https://p01-caldav.icloud.com/published/2/abc",
+);
+assert.equal(
+  normalizeCalendarUrl(
+    "https://x.si/calendar/export_execute.php?userid=1&amp;authtoken=t&amp;preset_what=all",
+  )?.searchParams.get("authtoken"),
+  "t",
+);
 assert.equal(normalizeCalendarUrl("http://example.com/a.ics"), null);
 assert.equal(normalizeCalendarUrl("file:///etc/passwd"), null);
 assert.equal(normalizeCalendarUrl("https://user:pw@example.com/a.ics"), null);
-for (const ip of ["::ffff:7f00:1", "127.0.0.1", "10.1.2.3", "192.168.1.1", "172.20.0.1", "169.254.169.254", "::1", "fd00::1", "::ffff:127.0.0.1"])
+for (const ip of [
+  "::ffff:7f00:1",
+  "127.0.0.1",
+  "10.1.2.3",
+  "192.168.1.1",
+  "172.20.0.1",
+  "169.254.169.254",
+  "::1",
+  "fd00::1",
+  "::ffff:127.0.0.1",
+])
   assert.ok(privateAddress(ip), ip);
-for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"]) assert.ok(!privateAddress(ip), ip);
+for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"])
+  assert.ok(!privateAddress(ip), ip);
 
 // Briefing brez AI
 const rb = ruleBrief({
-  name: "Aljaž", date: "sreda, 16. december", place: "Kranj",
-  weather: { text: "rain", min: 2, max: 6, rainMm: 8, now: 3, source: "ARSO" },
-  weatherWarnings: [{ warning: "Moderate Wind Warning (Degree 2/4)", from: "Thu 03:00", until: "Thu 21:59" }],
-  traffic: [{ road: "A2", what: "jam", title: "Zastoj med Kranjem in Ljubljano", delayMin: 15 }],
-  events: [{ time: "10:00–11:30", title: "Kolokvij PIS", place: null, calendar: "FOV" }],
+  name: "Aljaž",
+  date: "sreda, 16. december",
+  place: "Kranj",
+  weather: {
+    text: "rain",
+    low: 2,
+    high: 6,
+    rainChancePct: 80,
+    rainMm: 8,
+    windKmh: 25,
+    gustsKmh: 50,
+    now: 3,
+    source: "ARSO",
+  },
+  weatherWarnings: [
+    {
+      warning: "Moderate Wind Warning (Degree 2/4)",
+      from: "Thu 03:00",
+      until: "Thu 21:59",
+    },
+  ],
+  traffic: {
+    checked: true,
+    events: [
+      {
+        road: "A2",
+        what: "jam",
+        title: "Zastoj med Kranjem in Ljubljano",
+        delayMin: 15,
+      },
+    ],
+    trips: [
+      {
+        name: "Work",
+        km: 31,
+        typicalMin: 30,
+        delayMin: 15,
+        onTheWay: ["Zastoj med Kranjem in Ljubljano"],
+      },
+    ],
+  },
+  events: [
+    {
+      time: "10:00–11:30",
+      title: "Kolokvij PIS",
+      place: null,
+      calendar: "FOV",
+    },
+  ],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, dueToday: false }],
 });
-for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Open tasks: 1, 1 overdue", "take an umbrella", "ARSO warning: Moderate Wind Warning (Degree 2/4) from Thu 03:00", "A2 Zastoj med Kranjem in Ljubljano (+15 min)"]) assert.ok(rb.includes(part), part);
+for (const part of [
+  "Aljaž",
+  "10:00–11:30 Kolokvij PIS",
+  "Open tasks: 1, 1 overdue",
+  "take an umbrella",
+  "ARSO warning: Moderate Wind Warning (Degree 2/4) from Thu 03:00",
+  "A2 Zastoj med Kranjem in Ljubljano (+15 min)",
+  "high 6 °C, low 2 °C",
+  "80 % chance of rain",
+  "wind up to 25 km/h (gusts 50)",
+  "Work: about 45 min (15 min delay: Zastoj med Kranjem in Ljubljano)",
+])
+  assert.ok(rb.includes(part), part);
+const clear = ruleBrief({
+  name: "A",
+  date: "d",
+  place: "Kranj",
+  weather: null,
+  weatherWarnings: [],
+  events: [],
+  tasks: [],
+  traffic: {
+    checked: true,
+    events: [],
+    trips: [
+      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
+    ],
+  },
+});
+assert.ok(
+  clear.includes("Work: about 30 min, no delays.") &&
+    clear.includes("Roads look clear."),
+  clear,
+);
+const unknown = ruleBrief({
+  name: "A",
+  date: "d",
+  place: "Kranj",
+  weather: null,
+  weatherWarnings: [],
+  events: [],
+  tasks: [],
+  traffic: {
+    checked: false,
+    events: [],
+    trips: [
+      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
+    ],
+  },
+});
+assert.ok(
+  unknown.includes("Work: about 30 min.") && !unknown.includes("clear"),
+  unknown,
+);
+assert.deepEqual(
+  cleanBriefTraffic({
+    checked: true,
+    events: [{ road: "A2", what: "jam", title: "x", delayMin: 4.6 }, 5],
+    trips: [
+      { name: "W", km: 31.2, typicalMin: 30, delayMin: -3, onTheWay: ["a", 1] },
+    ],
+  }),
+  {
+    checked: true,
+    events: [{ road: "A2", what: "jam", title: "x", delayMin: 5 }],
+    trips: [
+      { name: "W", km: 31, typicalMin: 30, delayMin: 0, onTheWay: ["a", ""] },
+    ],
+  },
+);
+assert.equal(cleanBriefTraffic("x"), null);
 
 // AI vnos: preveri in uredi, kar vrne model
 const items = normalizeItems(
   {
     items: [
-      { type: "event", title: "kava z Majo", date: "2026-12-17", start: "15:00", end: null, place: "Kranj" },
-      { type: "event", title: "rojstni dan", date: "2026-12-20", start: null, end: "10:00" },
-      { type: "event", title: "slab", date: "2026-12-17", start: "14:00", end: "13:00" },
+      {
+        type: "event",
+        title: "kava z Majo",
+        date: "2026-12-17",
+        start: "15:00",
+        end: null,
+        place: "Kranj",
+      },
+      {
+        type: "event",
+        title: "rojstni dan",
+        date: "2026-12-20",
+        start: null,
+        end: "10:00",
+      },
+      {
+        type: "event",
+        title: "slab",
+        date: "2026-12-17",
+        start: "14:00",
+        end: "13:00",
+      },
       { type: "task", title: "oddaj seminarsko", date: "2026-12-18" },
       { type: "task", title: "brez datuma", date: "jutri" },
       { type: "task", title: "", date: null },
@@ -88,79 +354,227 @@ const items = normalizeItems(
   "2026-12-16",
 );
 assert.deepEqual(items, [
-  { type: "event", title: "Kava z Majo", date: "2026-12-17", start: "15:00", end: "16:00", place: "Kranj" },
-  { type: "event", title: "Rojstni dan", date: "2026-12-20", start: null, end: null, place: null },
-  { type: "event", title: "Slab", date: "2026-12-17", start: "14:00", end: "15:00", place: null },
+  {
+    type: "event",
+    title: "Kava z Majo",
+    date: "2026-12-17",
+    start: "15:00",
+    end: "16:00",
+    place: "Kranj",
+  },
+  {
+    type: "event",
+    title: "Rojstni dan",
+    date: "2026-12-20",
+    start: null,
+    end: null,
+    place: null,
+  },
+  {
+    type: "event",
+    title: "Slab",
+    date: "2026-12-17",
+    start: "14:00",
+    end: "15:00",
+    place: null,
+  },
   { type: "task", title: "Oddaj seminarsko", date: "2026-12-18" },
   { type: "task", title: "Brez datuma", date: null },
   { type: "note", text: "ideja za darilo" },
-  { type: "event", title: "Daleč", date: "2026-12-16", start: "09:00", end: "10:00", place: null },
+  {
+    type: "event",
+    title: "Daleč",
+    date: "2026-12-16",
+    start: "09:00",
+    end: "10:00",
+    place: null,
+  },
 ]);
 assert.deepEqual(normalizeItems("nonsense", "2026-12-16"), []);
 
 // Trgi: odgovor Yahoo -> cena, sprememba, graf brez praznih točk
 const q = parseChart({
-  chart: { result: [{ meta: { symbol: "BMW.DE", shortName: "BMW", currency: "EUR", regularMarketPrice: 102, chartPreviousClose: 100 }, timestamp: [1, 2, 3], indicators: { quote: [{ close: [100, null, 102] }] } }] },
+  chart: {
+    result: [
+      {
+        meta: {
+          symbol: "BMW.DE",
+          shortName: "BMW",
+          currency: "EUR",
+          regularMarketPrice: 102,
+          chartPreviousClose: 100,
+        },
+        timestamp: [1, 2, 3],
+        indicators: { quote: [{ close: [100, null, 102] }] },
+      },
+    ],
+  },
 });
 assert.ok(q);
 assert.equal(q.name, "BMW");
 assert.ok(Math.abs(q.change - 0.02) < 1e-9);
-assert.deepEqual(q.points, [[1000, 100], [3000, 102]]);
+assert.deepEqual(q.points, [
+  [1000, 100],
+  [3000, 102],
+]);
 assert.equal(parseChart({ chart: { result: [] } }), null);
 assert.equal(parseChart(null), null);
-const t = thin(Array.from({ length: 1000 }, (_, i) => i), 120);
+const t = thin(
+  Array.from({ length: 1000 }, (_, i) => i),
+  120,
+);
 assert.equal(t.length, 120);
 assert.equal(t[0], 0);
 assert.equal(t[119], 999);
 
 // Roki iz Moodla (Arnes učilnice)
-assert.equal(deadlineTitle("Seminarska naloga 2 is due"), "Seminarska naloga 2");
+assert.equal(
+  deadlineTitle("Seminarska naloga 2 is due"),
+  "Seminarska naloga 2",
+);
 assert.equal(deadlineTitle("Kviz 1 closes"), "Kviz 1");
 assert.equal(deadlineTitle("Predavanje"), "Predavanje");
-assert.ok(looksLikeDeadlines("https://ucilnice.arnes.si/calendar/export_execute.php?userid=1&authtoken=x"));
-assert.ok(!looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic.ics"));
+assert.ok(
+  looksLikeDeadlines(
+    "https://ucilnice.arnes.si/calendar/export_execute.php?userid=1&authtoken=x",
+  ),
+);
+assert.ok(
+  !looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic.ics"),
+);
 
 assert.equal(detectKind("Predavanje IS"), "lecture");
 assert.equal(detectKind("Lecture: Databases"), "lecture");
 assert.equal(detectKind("Vaje IS"), "exercise");
-assert.equal(detectKind("Teorije organizacije · ONLINE", undefined, undefined, "E-učilnica"), "electure");
-assert.equal(detectKind("Predavanje IS", undefined, undefined, "MS Teams"), "electure");
+assert.equal(
+  detectKind(
+    "Teorije organizacije · ONLINE",
+    undefined,
+    undefined,
+    "E-učilnica",
+  ),
+  "electure",
+);
+assert.equal(
+  detectKind("Predavanje IS", undefined, undefined, "MS Teams"),
+  "electure",
+);
 assert.equal(detectKind("E-predavanje: Management"), "electure");
 assert.equal(detectKind("Teorije organizacije (e-P-)"), "electure");
-assert.equal(detectKind("Management kadrovskih virov (P-)", undefined, undefined, "301"), "lecture");
-assert.equal(detectKind("Organizacijsko vedenje (e-V-)", undefined, undefined, "E-učilnica"), "exercise");
-assert.equal(detectKind("Organizacijsko vedenje - vaje", undefined, undefined, "E-učilnica"), "exercise");
-assert.equal(detectKind("Klic s prijatelji", undefined, undefined, "Zoom"), undefined);
-assert.equal(detectKind("Predavanje IS", undefined, undefined, "FOV, predavalnica 1"), "lecture");
+assert.equal(
+  detectKind("Management kadrovskih virov (P-)", undefined, undefined, "301"),
+  "lecture",
+);
+assert.equal(
+  detectKind(
+    "Organizacijsko vedenje (e-V-)",
+    undefined,
+    undefined,
+    "E-učilnica",
+  ),
+  "exercise",
+);
+assert.equal(
+  detectKind(
+    "Organizacijsko vedenje - vaje",
+    undefined,
+    undefined,
+    "E-učilnica",
+  ),
+  "exercise",
+);
+assert.equal(
+  detectKind("Klic s prijatelji", undefined, undefined, "Zoom"),
+  undefined,
+);
+assert.equal(
+  detectKind("Predavanje IS", undefined, undefined, "FOV, predavalnica 1"),
+  "lecture",
+);
 assert.equal(detectKind("Seminar iz managementa"), "exercise");
 assert.equal(detectKind("Rok za seminarsko"), undefined);
 assert.equal(detectKind("Kava z Majo"), undefined);
 {
-  assert.deepEqual(parseCsv('Kategorija;Jan;Feb\r\nNajemnina;350;350\r\n"Hrana; trgovina";"1.234,50";-20\r\n'), [["Kategorija", "Jan", "Feb"], ["Najemnina", 350, 350], ["Hrana; trgovina", 1234.5, -20]]);
-  assert.deepEqual(parseCsv("a,b\n1,234.5\n"), [["a", "b"], [1, 234.5]]);
+  assert.deepEqual(
+    parseCsv(
+      'Kategorija;Jan;Feb\r\nNajemnina;350;350\r\n"Hrana; trgovina";"1.234,50";-20\r\n',
+    ),
+    [
+      ["Kategorija", "Jan", "Feb"],
+      ["Najemnina", 350, 350],
+      ["Hrana; trgovina", 1234.5, -20],
+    ],
+  );
+  assert.deepEqual(parseCsv("a,b\n1,234.5\n"), [
+    ["a", "b"],
+    [1, 234.5],
+  ]);
   assert.equal(toCell("1,234.50"), 1234.5);
   assert.equal(toCell("12 %"), 12);
   assert.equal(toCell("BMW"), "BMW");
-  const c = cleanSheets([{ name: "Plan", rows: [["A", null, null], [1, Infinity, null], [null, null, null]] }, { name: "Empty", rows: [[null]] }, "junk"]);
+  const c = cleanSheets([
+    {
+      name: "Plan",
+      rows: [
+        ["A", null, null],
+        [1, Infinity, null],
+        [null, null, null],
+      ],
+    },
+    { name: "Empty", rows: [[null]] },
+    "junk",
+  ]);
   assert.deepEqual(c, [{ name: "Plan", rows: [["A"], [1]] }]);
   assert.equal(cleanSheets([]), null);
-  assert.equal(cleanSheets([{ name: "x", rows: [[{ evil: 1 }]] }])?.[0].rows[0][0], "[object Object]");
+  assert.equal(
+    cleanSheets([{ name: "x", rows: [[{ evil: 1 }]] }])?.[0].rows[0][0],
+    "[object Object]",
+  );
 }
 
 {
-  const ev = (title: string, id = "c:1") => ({ id, cal: "FOV", color: "#000", title, start: "2026-12-17T13:15:00Z", end: null, allDay: false });
+  const ev = (title: string, id = "c:1") => ({
+    id,
+    cal: "FOV",
+    color: "#000",
+    title,
+    start: "2026-12-17T13:15:00Z",
+    end: null,
+    allDay: false,
+  });
   const rules = [
     { id: "1", type: "one" as const, value: "c:9", label: "" },
-    { id: "2", type: "series" as const, value: seriesKey(ev("Organizacijsko vedenje-2. skupina")), label: "" },
+    {
+      id: "2",
+      type: "series" as const,
+      value: seriesKey(ev("Organizacijsko vedenje-2. skupina")),
+      label: "",
+    },
     { id: "3", type: "match" as const, value: "konzultacije", label: "" },
   ];
   assert.ok(isHidden(ev("x", "c:9"), rules));
   assert.ok(isHidden(ev("Organizacijsko vedenje-2. skupina"), rules));
   assert.ok(!isHidden(ev("Organizacijsko vedenje-1. skupina"), rules));
   assert.ok(isHidden(ev("Konzultacije-Teorije organizacije"), rules));
-  assert.ok(!isHidden({ ...ev("Konzultacije"), own: { id: "o", day: "2026-12-17", startTime: null, endTime: null } }, rules));
-  assert.ok(looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN\n"));
-  assert.ok(!looksLikeMoodleFile("BEGIN:VCALENDAR\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\n"));
+  assert.ok(
+    !isHidden(
+      {
+        ...ev("Konzultacije"),
+        own: { id: "o", day: "2026-12-17", startTime: null, endTime: null },
+      },
+      rules,
+    ),
+  );
+  assert.ok(
+    looksLikeMoodleFile(
+      "BEGIN:VCALENDAR\nPRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN\n",
+    ),
+  );
+  assert.ok(
+    !looksLikeMoodleFile(
+      "BEGIN:VCALENDAR\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\n",
+    ),
+  );
 }
 
 {
@@ -168,46 +582,140 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   const area = r.reduce((a, x) => a + x.w * x.h, 0);
   assert.ok(Math.abs(area - 60000) < 1, "treemap fills the box");
   assert.ok(Math.abs(r[0].w * r[0].h - 36000) < 1, "area follows weight");
-  for (const x of r) assert.ok(x.x >= -1e-6 && x.y >= -1e-6 && x.x + x.w <= 300 + 1e-6 && x.y + x.h <= 200 + 1e-6, "inside the box");
+  for (const x of r)
+    assert.ok(
+      x.x >= -1e-6 &&
+        x.y >= -1e-6 &&
+        x.x + x.w <= 300 + 1e-6 &&
+        x.y + x.h <= 200 + 1e-6,
+      "inside the box",
+    );
   assert.deepEqual(squarify([], 100, 100), []);
-  assert.equal(weightedChange([{ weight: 3, change: 0.01 }, { weight: 1, change: -0.03 }, { weight: 5, change: null }]), 0);
-  const t = (s: string, c: number | null) => ({ symbol: s, name: s, weight: 1, change: c, price: 1, currency: "USD" });
-  const bw = bestWorst([t("A", 0.05), t("B", -0.02), t("C", 0.01), t("D", null), t("E", -0.07)], 2);
-  assert.deepEqual(bw.best.map((x) => x.symbol), ["A", "C"]);
-  assert.deepEqual(bw.worst.map((x) => x.symbol), ["E", "B"]);
-  const syms = MAPS.flatMap((m) => (m.kind === "region" ? Object.values(m.sectors).flat().map((x) => x[0]) : m.holdings.map((x) => x[0])));
+  assert.equal(
+    weightedChange([
+      { weight: 3, change: 0.01 },
+      { weight: 1, change: -0.03 },
+      { weight: 5, change: null },
+    ]),
+    0,
+  );
+  const t = (s: string, c: number | null) => ({
+    symbol: s,
+    name: s,
+    weight: 1,
+    change: c,
+    price: 1,
+    currency: "USD",
+  });
+  const bw = bestWorst(
+    [t("A", 0.05), t("B", -0.02), t("C", 0.01), t("D", null), t("E", -0.07)],
+    2,
+  );
+  assert.deepEqual(
+    bw.best.map((x) => x.symbol),
+    ["A", "C"],
+  );
+  assert.deepEqual(
+    bw.worst.map((x) => x.symbol),
+    ["E", "B"],
+  );
+  const syms = MAPS.flatMap((m) =>
+    m.kind === "region"
+      ? Object.values(m.sectors)
+          .flat()
+          .map((x) => x[0])
+      : m.holdings.map((x) => x[0]),
+  );
   for (const s of syms) assert.ok(SYMBOL_RE.test(s), s);
-  for (const m of MAPS) if (m.kind === "region") assert.equal(new Set(Object.values(m.sectors).flat().map((x) => x[0])).size, Object.values(m.sectors).flat().length, `duplicates in ${m.id}`);
+  for (const m of MAPS)
+    if (m.kind === "region")
+      assert.equal(
+        new Set(
+          Object.values(m.sectors)
+            .flat()
+            .map((x) => x[0]),
+        ).size,
+        Object.values(m.sectors).flat().length,
+        `duplicates in ${m.id}`,
+      );
 }
 
 {
   // Floating times (no TZID, no Z) are Ljubljana time, not the server's zone.
-  const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
-  const cal = (dt: string) => `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART${dt}\nSUMMARY:PIS\nEND:VEVENT\nEND:VCALENDAR\n`;
-  const at = (dt: string, local = false) => hm(eventsFromIcs(cal(dt), "c", new Date("2026-12-15"), new Date("2026-12-18"), undefined, local)[0].start);
+  const hm = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Ljubljana",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date(iso));
+  const cal = (dt: string) =>
+    `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART${dt}\nSUMMARY:PIS\nEND:VEVENT\nEND:VCALENDAR\n`;
+  const at = (dt: string, local = false) =>
+    hm(
+      eventsFromIcs(
+        cal(dt),
+        "c",
+        new Date("2026-12-15"),
+        new Date("2026-12-18"),
+        undefined,
+        local,
+      )[0].start,
+    );
   assert.equal(at(":20261216T080000"), "08:00");
   assert.equal(at(";TZID=Europe/Ljubljana:20261216T080000"), "08:00");
   assert.equal(at(":20261216T070000Z"), "08:00");
-  assert.equal(at(":20261216T080000Z", true), "08:00", "local-times option reads Z as local");
+  assert.equal(
+    at(":20261216T080000Z", true),
+    "08:00",
+    "local-times option reads Z as local",
+  );
   assert.equal(at(";TZID=Europe/Ljubljana:20261216T080000", true), "08:00");
-  assert.equal(at(";TZID=Europe/London:20261216T080000", true), "08:00", "local-times option ignores a wrong zone label");
+  assert.equal(
+    at(";TZID=Europe/London:20261216T080000", true),
+    "08:00",
+    "local-times option ignores a wrong zone label",
+  );
   assert.equal(at(";TZID=Europe/London:20261216T080000"), "09:00");
   assert.equal(calendarZone("X-WR-TIMEZONE:Europe/London\n"), "Europe/London");
-  assert.equal(calendarZone("X-WR-TIMEZONE:Nowhere/Land\n"), "Europe/Ljubljana");
+  assert.equal(
+    calendarZone("X-WR-TIMEZONE:Nowhere/Land\n"),
+    "Europe/Ljubljana",
+  );
 }
 
 {
   // Financial plan view: title rows above the header, date columns.
-  const rows = [["Finančni načrt 2027", null, null], [null, null, null], ["Datum", "Opis", "Znesek"], ["2026-12-01", "Plača", 1200], ["2026-12-03", "Hrana", -54.2]];
+  const rows = [
+    ["Finančni načrt 2027", null, null],
+    [null, null, null],
+    ["Datum", "Opis", "Znesek"],
+    ["2026-12-01", "Plača", 1200],
+    ["2026-12-03", "Hrana", -54.2],
+  ];
   assert.equal(headerRow(rows), 2);
-  assert.equal(headerRow([["a", "b"], [1, 2]]), 0);
-  assert.equal(headerRow([[1, 2], [3, 4]]), 0);
+  assert.equal(
+    headerRow([
+      ["a", "b"],
+      [1, 2],
+    ]),
+    0,
+  );
+  assert.equal(
+    headerRow([
+      [1, 2],
+      [3, 4],
+    ]),
+    0,
+  );
   assert.deepEqual([...dateColumns(rows[2], rows.slice(3))], [0]);
   process.env.MS_CLIENT_SECRET = "test-secret";
   const sealed = seal("refresh-token-123");
   assert.ok(!sealed.includes("refresh"));
   assert.equal(unseal(sealed), "refresh-token-123");
-  assert.throws(() => unseal(sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A")));
+  assert.throws(() =>
+    unseal(sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A")),
+  );
 }
 
 {
@@ -219,42 +727,101 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.equal(cellRef(9, 27), "AB10");
   assert.equal(excelSerial("2026-12-16"), 46372);
   assert.equal(csvSeparator("a;b\n1;2"), ";");
-  assert.equal(toCsv([["Datum", "Znesek"], ["2026-12-01", -1234.5]], ";"), "Datum;Znesek\r\n1.12.2026;-1234,5\r\n");
-  assert.deepEqual(applyToRows([["a"]], [{ r: 2, c: 1, v: 5 }]), [["a"], [], [null, 5]]);
+  assert.equal(
+    toCsv(
+      [
+        ["Datum", "Znesek"],
+        ["2026-12-01", -1234.5],
+      ],
+      ";",
+    ),
+    "Datum;Znesek\r\n1.12.2026;-1234,5\r\n",
+  );
+  assert.deepEqual(applyToRows([["a"]], [{ r: 2, c: 1, v: 5 }]), [
+    ["a"],
+    [],
+    [null, 5],
+  ]);
   assert.throws(() => cleanOps([{ r: -1, c: 0, v: 1 }]));
   assert.throws(() => cleanOps([]));
-  assert.deepEqual(cleanOps([{ r: 1, c: 2, v: "" }]), [{ r: 1, c: 2, v: null }]);
+  assert.deepEqual(cleanOps([{ r: 1, c: 2, v: "" }]), [
+    { r: 1, c: 2, v: null },
+  ]);
   const x = (name: string, body: string) => [name, strToU8(body)] as const;
-  const book = zipSync(Object.fromEntries([
-    x("[Content_Types].xml", "<Types/>"),
-    x("xl/workbook.xml", '<workbook><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="1"/></workbook>'),
-    x("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
-    x("xl/styles.xml", '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>'),
-    x("xl/worksheets/sheet1.xml", '<worksheet><dimension ref="A1:B2"/><sheetData><row r="1" spans="1:2"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1"><f>SUM(1,2)</f><v>3</v></c></row><row r="2"><c r="A2" s="1"><v>46000</v></c></row></sheetData></worksheet>'),
-  ]));
+  const book = zipSync(
+    Object.fromEntries([
+      x("[Content_Types].xml", "<Types/>"),
+      x(
+        "xl/workbook.xml",
+        '<workbook><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="1"/></workbook>',
+      ),
+      x(
+        "xl/_rels/workbook.xml.rels",
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      x(
+        "xl/styles.xml",
+        '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+      ),
+      x(
+        "xl/worksheets/sheet1.xml",
+        '<worksheet><dimension ref="A1:B2"/><sheetData><row r="1" spans="1:2"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1"><f>SUM(1,2)</f><v>3</v></c></row><row r="2"><c r="A2" s="1"><v>46000</v></c></row></sheetData></worksheet>',
+      ),
+    ]),
+  );
   assert.deepEqual(formulaCells(book), [[[0, 1]]]);
-  const out = unzipSync(patchXlsx(book, 0, [{ r: 2, c: 0, v: "2026-12-16" }, { r: 2, c: 2, v: "A&B" }, { r: 0, c: 0, v: "Day" }]));
+  const out = unzipSync(
+    patchXlsx(book, 0, [
+      { r: 2, c: 0, v: "2026-12-16" },
+      { r: 2, c: 2, v: "A&B" },
+      { r: 0, c: 0, v: "Day" },
+    ]),
+  );
   const sx = strFromU8(out["xl/worksheets/sheet1.xml"]);
-  assert.ok(sx.includes('<c r="A3" s="1"><v>46372</v></c>'), "new date takes the date style from above");
-  assert.ok(sx.includes('<c r="C3" t="inlineStr"><is><t xml:space="preserve">A&amp;B</t></is></c>'));
-  assert.ok(sx.includes('<t xml:space="preserve">Day</t>') && sx.includes("<f>SUM(1,2)</f>") && !sx.includes("<dimension"));
+  assert.ok(
+    sx.includes('<c r="A3" s="1"><v>46372</v></c>'),
+    "new date takes the date style from above",
+  );
+  assert.ok(
+    sx.includes(
+      '<c r="C3" t="inlineStr"><is><t xml:space="preserve">A&amp;B</t></is></c>',
+    ),
+  );
+  assert.ok(
+    sx.includes('<t xml:space="preserve">Day</t>') &&
+      sx.includes("<f>SUM(1,2)</f>") &&
+      !sx.includes("<dimension"),
+  );
   assert.ok(sx.indexOf('r="2"') < sx.indexOf('r="3"'));
   assert.ok(strFromU8(out["xl/workbook.xml"]).includes('fullCalcOnLoad="1"'));
   assert.throws(() => patchXlsx(book, 0, [{ r: 0, c: 1, v: 1 }]), /formula/);
   const withLists = zipSync({
     ...unzipSync(book),
-    "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData/><dataValidations count="1"><dataValidation type="list" sqref="C2:C99 E2"><formula1>"Hrana,Avto"</formula1></dataValidation><dataValidation type="whole" sqref="D2"><formula1>1</formula1></dataValidation></dataValidations><extLst><ext><x14:dataValidations><x14:dataValidation type="list"><x14:formula1><xm:f>\'Moji seznami\'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B50</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>'),
+    "xl/worksheets/sheet1.xml": strToU8(
+      '<worksheet><sheetData/><dataValidations count="1"><dataValidation type="list" sqref="C2:C99 E2"><formula1>"Hrana,Avto"</formula1></dataValidation><dataValidation type="whole" sqref="D2"><formula1>1</formula1></dataValidation></dataValidations><extLst><ext><x14:dataValidations><x14:dataValidation type="list"><x14:formula1><xm:f>\'Moji seznami\'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B50</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>',
+    ),
   });
-  assert.deepEqual(validationLists(withLists), [[
-    { c1: 2, c2: 2, values: ["Hrana", "Avto"] },
-    { c1: 4, c2: 4, values: ["Hrana", "Avto"] },
-    { c1: 1, c2: 1, ref: { sheet: "Moji seznami", r1: 0, c1: 0, r2: 2, c2: 0 } },
-  ]]);
+  assert.deepEqual(validationLists(withLists), [
+    [
+      { c1: 2, c2: 2, values: ["Hrana", "Avto"] },
+      { c1: 4, c2: 4, values: ["Hrana", "Avto"] },
+      {
+        c1: 1,
+        c2: 1,
+        ref: { sheet: "Moji seznami", r1: 0, c1: 0, r2: 2, c2: 0 },
+      },
+    ],
+  ]);
 }
 
 // Vreme ARSO (pravi odziv API-ja in CAP opozorilo, shranjena 16. 12. 2026)
 {
-  const loc = JSON.parse(readFileSync(new URL("./fixtures/arso-location.json", import.meta.url), "utf8"));
+  const loc = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/arso-location.json", import.meta.url),
+      "utf8",
+    ),
+  );
   const w = parseLocation(loc, "Ljubljana", Date.parse("2026-12-16T09:30:00Z"));
   assert.equal(w.place, "Ljubljana");
   assert.equal(w.now?.temp, -1);
@@ -265,17 +832,43 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.deepEqual([w.days[0].min, w.days[0].max], [-2, 2]);
   assert.ok(Math.abs(w.lat - 46.0655) < 0.01);
   assert.equal(conditionText("overcast_modRASN_day"), "Overcast, sleet");
-  assert.equal(conditionText("partCloudy_lightFG_night"), "Partly cloudy, light fog");
-  assert.equal(conditionText("mostClear_heavyTSRA_day"), "Mostly clear, heavy thunderstorms with rain");
+  assert.equal(
+    conditionText("partCloudy_lightFG_night"),
+    "Partly cloudy, light fog",
+  );
+  assert.equal(
+    conditionText("mostClear_heavyTSRA_day"),
+    "Mostly clear, heavy thunderstorms with rain",
+  );
   assert.equal(windDir("", "JZ"), "SW");
-  const cap = readFileSync(new URL("./fixtures/arso-cap-ne.xml", import.meta.url), "utf8");
+  const cap = readFileSync(
+    new URL("./fixtures/arso-cap-ne.xml", import.meta.url),
+    "utf8",
+  );
   const mb = parseCap(cap, 46.55, 15.65, Date.parse("2026-12-16T10:00:00Z"));
   assert.ok(mb.covers);
-  assert.ok(mb.warnings.length >= 1 && mb.warnings.every((x) => x.level >= 2 && x.headline.includes("Slovenia")));
-  assert.ok(mb.warnings.some((x) => /Wind/.test(x.headline) && x.description.includes("km/h")));
-  assert.ok(!parseCap(cap, 46.05, 14.5).covers, "Ljubljana is not in the north-east");
-  assert.equal(parseCap(cap, 46.55, 15.65, Date.parse("2027-01-01T00:00:00Z")).warnings.length, 0, "expired");
-  assert.ok(inPolygon(1, 1, "0,0 0,2 2,2 2,0") && !inPolygon(3, 1, "0,0 0,2 2,2 2,0"));
+  assert.ok(
+    mb.warnings.length >= 1 &&
+      mb.warnings.every((x) => x.level >= 2 && x.headline.includes("Slovenia")),
+  );
+  assert.ok(
+    mb.warnings.some(
+      (x) => /Wind/.test(x.headline) && x.description.includes("km/h"),
+    ),
+  );
+  assert.ok(
+    !parseCap(cap, 46.05, 14.5).covers,
+    "Ljubljana is not in the north-east",
+  );
+  assert.equal(
+    parseCap(cap, 46.55, 15.65, Date.parse("2027-01-01T00:00:00Z")).warnings
+      .length,
+    0,
+    "expired",
+  );
+  assert.ok(
+    inPolygon(1, 1, "0,0 0,2 2,2 2,0") && !inPolygon(3, 1, "0,0 0,2 2,2 2,0"),
+  );
   const [x, y] = radarXY(46.05, 14.5);
   assert.ok(x > 330 && x < 390 && y > 280 && y < 330, `${x},${y}`);
 }
@@ -284,35 +877,138 @@ assert.equal(detectKind("Kava z Majo"), undefined);
 {
   const ev = parseEvent({
     geometry: { type: "Point", coordinates: [14.36, 46.24] },
-    properties: { Id: "e1", Title: "Zastoj", Description: "<p>Med Kranjem in <b>Ljubljano</b></p>", Cesta: "A2-E61", IsZastoj: true, QueueLength: 2500, DelaySeconds: 900, PrioritetaVal: 2, VeljavnostDo: "2026-12-16T18:00:00+01:00" },
+    properties: {
+      Id: "e1",
+      Title: "Zastoj",
+      Description: "<p>Med Kranjem in <b>Ljubljano</b></p>",
+      Cesta: "A2-E61",
+      IsZastoj: true,
+      QueueLength: 2500,
+      DelaySeconds: 900,
+      PrioritetaVal: 2,
+      VeljavnostDo: "2026-12-16T18:00:00+01:00",
+    },
   });
-  assert.deepEqual([ev.road, ev.severity, ev.queueKm, ev.delayMin, ev.description], ["A2", "jam", 2.5, 15, "Med Kranjem in Ljubljano"]);
-  const far = parseEvent({ geometry: { coordinates: [15.65, 46.55] }, properties: { Id: "e2", Title: "Zapora", Cesta: "A1-E57", IsRoadClosed: "true" } });
-  const old = parseEvent({ geometry: { coordinates: [14.5, 46.05] }, properties: { Id: "e3", Title: "Staro", Cesta: "H3", VeljavnostDo: "2026-12-01T00:00:00Z" } });
+  assert.deepEqual(
+    [ev.road, ev.severity, ev.queueKm, ev.delayMin, ev.description],
+    ["A2", "jam", 2.5, 15, "Med Kranjem in Ljubljano"],
+  );
+  const far = parseEvent({
+    geometry: { coordinates: [15.65, 46.55] },
+    properties: {
+      Id: "e2",
+      Title: "Zapora",
+      Cesta: "A1-E57",
+      IsRoadClosed: "true",
+    },
+  });
+  const old = parseEvent({
+    geometry: { coordinates: [14.5, 46.05] },
+    properties: {
+      Id: "e3",
+      Title: "Staro",
+      Cesta: "H3",
+      VeljavnostDo: "2026-12-01T00:00:00Z",
+    },
+  });
   const now = Date.parse("2026-12-16T09:00:00Z");
-  const near = relevantEvents([ev, far, old], [46.05, 14.5], { roads: [], radiusKm: 30, routes: [], cameras: [], trips: [] }, now);
-  assert.deepEqual(near.map((e) => e.id), ["e1"]);
-  const mine = relevantEvents([ev, far, old], [46.05, 14.5], { roads: ["a1"], radiusKm: 0, routes: [], cameras: [], trips: [] }, now);
-  assert.deepEqual(mine.map((e) => e.id), ["e2"]);
-  const tt = parseTravel({ properties: { Id: "t1", Title: "LJ - Karavanke", Actual: 2400000, ActualDescription: "40 min", Delay: 720000, DelayDescription: "12 min" } });
+  const near = relevantEvents(
+    [ev, far, old],
+    [46.05, 14.5],
+    { roads: [], radiusKm: 30, routes: [], cameras: [], trips: [] },
+    now,
+  );
+  assert.deepEqual(
+    near.map((e) => e.id),
+    ["e1"],
+  );
+  const mine = relevantEvents(
+    [ev, far, old],
+    [46.05, 14.5],
+    { roads: ["a1"], radiusKm: 0, routes: [], cameras: [], trips: [] },
+    now,
+  );
+  assert.deepEqual(
+    mine.map((e) => e.id),
+    ["e2"],
+  );
+  const tt = parseTravel({
+    properties: {
+      Id: "t1",
+      Title: "LJ - Karavanke",
+      Actual: 2400000,
+      ActualDescription: "40 min",
+      Delay: 720000,
+      DelayDescription: "12 min",
+    },
+  });
   assert.deepEqual([tt.minutes, tt.delayMin, tt.status], [40, 12, "slow"]);
-  const p = cleanPrefs({ roads: ["a2-e61", "H3", "DROP TABLE", "a2"], radiusKm: 500, routes: ["t1"] }, { roads: ["A1"], radiusKm: 10, routes: [], cameras: ["c"], trips: [] });
-  assert.deepEqual(p, { roads: ["A2", "H3"], radiusKm: 100, routes: ["t1"], cameras: ["c"], trips: [] });
+  const p = cleanPrefs(
+    {
+      roads: ["a2-e61", "H3", "DROP TABLE", "a2"],
+      radiusKm: 500,
+      routes: ["t1"],
+    },
+    { roads: ["A1"], radiusKm: 10, routes: [], cameras: ["c"], trips: [] },
+  );
+  assert.deepEqual(p, {
+    roads: ["A2", "H3"],
+    radiusKm: 100,
+    routes: ["t1"],
+    cameras: ["c"],
+    trips: [],
+  });
   // Road numbers alone and saved trips.
   const p2 = cleanPrefs(
-    { roads: ["411", "r2-412"], trips: [{ name: " Work ", lat: 46.2512345, lon: 14.3, x: 1 }, { name: "", lat: 1, lon: 1 }, { name: "Bad", lat: 99, lon: 0 }] },
+    {
+      roads: ["411", "r2-412"],
+      trips: [
+        { name: " Work ", lat: 46.2512345, lon: 14.3, x: 1 },
+        { name: "", lat: 1, lon: 1 },
+        { name: "Bad", lat: 99, lon: 0 },
+      ],
+    },
     p,
   );
-  assert.deepEqual([p2.roads, p2.trips], [["411", "R2-412"], [{ name: "Work", lat: 46.25123, lon: 14.3 }]]);
-  assert.ok(roadMatches("R2-411", "411") && roadMatches("R2-412", "r2-412") && !roadMatches("R2-4110", "411") && roadMatches("A2", "a2-e61"));
-  const r411 = parseEvent({ geometry: { coordinates: [14.3, 46.3] }, properties: { Id: "e4", Title: "Dela", Cesta: "R2-411", IsDelo: true } });
-  assert.deepEqual(relevantEvents([r411, far], [46.05, 14.5], { roads: ["411"], radiusKm: 0, routes: [], cameras: [], trips: [] }, now).map((e) => e.id), ["e4"]);
+  assert.deepEqual(
+    [p2.roads, p2.trips],
+    [["411", "R2-412"], [{ name: "Work", lat: 46.25123, lon: 14.3 }]],
+  );
+  assert.ok(
+    roadMatches("R2-411", "411") &&
+      roadMatches("R2-412", "r2-412") &&
+      !roadMatches("R2-4110", "411") &&
+      roadMatches("A2", "a2-e61"),
+  );
+  const r411 = parseEvent({
+    geometry: { coordinates: [14.3, 46.3] },
+    properties: { Id: "e4", Title: "Dela", Cesta: "R2-411", IsDelo: true },
+  });
+  assert.deepEqual(
+    relevantEvents(
+      [r411, far],
+      [46.05, 14.5],
+      { roads: ["411"], radiusKm: 0, routes: [], cameras: [], trips: [] },
+      now,
+    ).map((e) => e.id),
+    ["e4"],
+  );
   // Events along a route line: only the one next to it.
-  const line: [number, number][] = [[46.2, 14.3], [46.24, 14.36], [46.3, 14.4]];
-  assert.deepEqual(eventsAlong([ev, far, r411], line, now).map((e) => e.id), ["e1"]);
+  const line: [number, number][] = [
+    [46.2, 14.3],
+    [46.24, 14.36],
+    [46.3, 14.4],
+  ];
+  assert.deepEqual(
+    eventsAlong([ev, far, r411], line, now).map((e) => e.id),
+    ["e1"],
+  );
 }
 
-readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {
+readSheets(
+  "t.csv",
+  Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n"),
+).then((csv) => {
   assert.deepEqual(csv?.[0].rows[1], ["2026-12-01", -1234.5]);
   console.log("Vsi testi so uspešni.");
 });
