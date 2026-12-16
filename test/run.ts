@@ -14,6 +14,15 @@ import {
 } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { cleanBriefTraffic, nextDay, ruleBrief } from "../src/lib/brief";
+import { cleanTitle, initials, shortTitle } from "../src/lib/titles";
+import {
+  cleanAiOutfit,
+  conditions,
+  needs,
+  outfitLine,
+  ruleOutfit,
+  type WearItem,
+} from "../src/lib/outfit";
 import {
   conditionText,
   inPolygon,
@@ -199,6 +208,7 @@ const rb = ruleBrief({
   date: "sreda, 16. december",
   place: "Kranj",
   weather: {
+    wear: null,
     text: "rain",
     low: 2,
     high: 6,
@@ -328,6 +338,7 @@ const eve = ruleBrief({
   date: "Thursday 17 December",
   place: "Kranj",
   weather: {
+    wear: "Puffer jacket, Hoodie and umbrella",
     text: "light rain",
     low: 1,
     high: 5,
@@ -367,6 +378,7 @@ for (const part of [
   "Tomorrow in Kranj: light rain, high 5 °C, low 1 °C, 70 % chance of rain",
   "take an umbrella",
   "Work: usually 30 min.",
+  "Wear: Puffer jacket, Hoodie and umbrella.",
 ])
   assert.ok(eve.includes(part), `${part} | ${eve}`);
 assert.ok(!eve.includes("clear"), eve);
@@ -1066,3 +1078,159 @@ readSheets(
   assert.deepEqual(csv?.[0].rows[1], ["2026-12-01", -1234.5]);
   console.log("Vsi testi so uspešni.");
 });
+
+// Kaj obleči
+{
+  const day = "2026-12-17";
+  const hours = [7, 9, 12, 15, 18, 21].map((h, i) => ({
+    time: new Date(
+      Date.parse(`${day}T${String(h).padStart(2, "0")}:00:00+01:00`),
+    ).toISOString(),
+    temp: [0, 1, 4, 5, 2, 0][i],
+    text: "",
+    icon: "",
+    rain: 0,
+    wind: 10,
+    dir: "",
+  }));
+  const w = {
+    days: [
+      {
+        date: day,
+        min: -4,
+        max: 5,
+        text: "Light rain",
+        icon: "",
+        rain: 3,
+        rainChance: 70,
+        wind: 15,
+        gusts: 30,
+      },
+    ],
+    hours,
+  };
+  const c = conditions(w, day)!;
+  assert.equal(c.low, 0); // daytime low, not the night's -4
+  assert.equal(c.high, 5);
+  assert.ok(c.wet);
+  const n = needs(c);
+  assert.deepEqual(
+    n.need.map((x) => x.kind),
+    ["outer", "layer", "top", "bottom", "shoes"],
+  );
+  assert.ok(
+    n.need[0].rain &&
+      n.extras.includes("umbrella") &&
+      n.extras.includes("beanie"),
+  );
+  const items: WearItem[] = [
+    { id: "a", name: "Puffer jacket", kind: "outer", warmth: 3, rain: false },
+    { id: "b", name: "Rain shell", kind: "outer", warmth: 1, rain: true },
+    { id: "c", name: "Grey hoodie", kind: "layer", warmth: 2, rain: false },
+    { id: "d", name: "Band tee", kind: "top", warmth: 1, rain: false },
+    { id: "e", name: "Baggy jeans", kind: "bottom", warmth: 2, rain: false },
+    { id: "f", name: "Boots", kind: "shoes", warmth: 3, rain: true },
+    { id: "g", name: "Black beanie", kind: "extra", warmth: 3, rain: false },
+  ];
+  const o = ruleOutfit(c, items);
+  assert.deepEqual(
+    o.pieces.map((p) => p.name),
+    ["Puffer jacket", "Grey hoodie", "Band tee", "Baggy jeans", "Boots"],
+  );
+  assert.deepEqual(o.extras, ["umbrella", "Black beanie"]);
+  assert.equal(
+    outfitLine(o),
+    "Puffer jacket, Grey hoodie, umbrella and Black beanie",
+  );
+  // Empty wardrobe: generic advice
+  assert.equal(ruleOutfit(c, []).pieces[0].name, "warm waterproof jacket");
+  // Hot and dry: no jacket, shorts, cap
+  const hot = needs({
+    ...c,
+    low: 24,
+    high: 31,
+    feels: 27,
+    wet: false,
+    rainChance: 0,
+    rainMm: 0,
+  });
+  assert.ok(!hot.need.some((x) => x.kind === "outer" || x.kind === "layer"));
+  assert.equal(hot.need.find((x) => x.kind === "bottom")!.generic, "shorts");
+  // AI answer: only wardrobe ids, one per kind
+  const ai = cleanAiOutfit(
+    { items: ["b", "a", "c", "d", "zzz", "g"], note: "Cosy and dry." },
+    items,
+    o,
+  )!;
+  assert.deepEqual(
+    ai.pieces.map((p) => p.name),
+    ["Rain shell", "Grey hoodie", "Band tee", "Baggy jeans", "Boots"],
+  );
+  assert.deepEqual(ai.extras, ["Black beanie", "umbrella"]);
+  assert.equal(ai.note, "Cosy and dry.");
+  assert.equal(cleanAiOutfit({ items: ["e"] }, items, o), null);
+  assert.equal(cleanAiOutfit("x", items, o), null);
+}
+console.log("Kaj obleči: OK");
+
+// Krajši naslovi predavanj
+{
+  assert.equal(
+    cleanTitle("Teorije organizacije (e-P-) UNI-redni"),
+    "Teorije organizacije (e-P-)",
+  );
+  assert.equal(
+    cleanTitle("Management kadrovskih virov (P-), UNI-redni"),
+    "Management kadrovskih virov (P-)",
+  );
+  assert.equal(cleanTitle("Kava z Majo"), "Kava z Majo");
+  assert.equal(shortTitle("Teorije organizacije (e-P-) UNI-redni"), "e-P TO");
+  assert.equal(
+    shortTitle("Management informacijskih sistemov (P-) UNI-redni"),
+    "P MIS",
+  );
+  assert.equal(shortTitle("Organizacijsko vedenje (V-2) UNI-redni"), "V2 OV");
+  assert.equal(shortTitle("Organizacijsko vedenje (e-V-)"), "e-V OV");
+  assert.equal(shortTitle("Uvod v programiranje - vaje"), "V UP");
+  assert.equal(shortTitle("Statistika (P-)"), "P Statistika");
+  assert.equal(shortTitle("Razvoj IS (P-)"), "P RIS");
+  assert.equal(shortTitle("Kava z Majo"), "Kava z Majo");
+  assert.equal(initials("Matematika 2"), "M2");
+  // A series hidden with the old title (with UNI-redni) stays hidden.
+  const ev = {
+    id: "x",
+    cal: "FOV",
+    color: "",
+    title: "Teorije organizacije (e-P-)",
+    start: "2026-12-17T07:00:00Z",
+    end: null,
+    allDay: false,
+  };
+  assert.ok(
+    isHidden(ev, [
+      {
+        id: "r",
+        type: "series",
+        value: seriesKey({
+          cal: "FOV",
+          title: "Teorije organizacije (e-P-) UNI-redni",
+        }),
+        label: "",
+      },
+    ]),
+  );
+  assert.ok(
+    !isHidden(ev, [
+      {
+        id: "r",
+        type: "series",
+        value: seriesKey({
+          cal: "Other",
+          title: "Teorije organizacije (e-P-) UNI-redni",
+        }),
+        label: "",
+      },
+    ]),
+  );
+}
+console.log("Naslovi: OK");

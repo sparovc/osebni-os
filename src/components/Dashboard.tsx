@@ -13,6 +13,7 @@ import Outside, {
 } from "./Outside";
 import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import Markets from "./Markets";
+import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
@@ -1161,6 +1162,7 @@ export default function Dashboard() {
             </section>
 
             <WeatherCard w={w} today={today} onMore={() => go("outside")} />
+            <WhatToWear />
             <TrafficCard t={traffic} onMore={() => go("outside")} />
           </div>
         </>
