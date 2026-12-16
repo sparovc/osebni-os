@@ -144,3 +144,13 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); f
 .ok { color: light-dark(#0a7a3a, #7dff9a); }
 .login .tabs { justify-self: start; }
 .login label { font: 600 14px "Archivo Narrow", sans-serif; color: var(--mut); }
+
+/* v3: notifications, AI briefing */
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 10px; font: 500 16px Archivo, sans-serif !important; color: var(--ink) !important; margin-top: 10px !important; min-height: 44px; }
+.settings select { font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+.brief .head { margin-bottom: 4px; }
+.brief .ai { font: 700 12px "Archivo Narrow", sans-serif; background: #111; color: var(--lime); border-radius: 4px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+.brief .re { border: 1px solid #111; background: transparent; color: #111; border-radius: 999px; padding: 4px 12px; min-height: 36px; font-weight: 700; font-size: 13px; }
+.brief .re:disabled { opacity: .5; }
+.settings input[type="checkbox"] { width: 22px; height: 22px; padding: 0; flex: none; }

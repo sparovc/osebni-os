@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
 import { eventsFromIcs, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
+import { ruleBrief } from "../src/lib/brief";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -38,5 +39,14 @@ assert.equal(normalizeCalendarUrl("https://user:pw@example.com/a.ics"), null);
 for (const ip of ["::ffff:7f00:1", "127.0.0.1", "10.1.2.3", "192.168.1.1", "172.20.0.1", "169.254.169.254", "::1", "fd00::1", "::ffff:127.0.0.1"])
   assert.ok(privateAddress(ip), ip);
 for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"]) assert.ok(!privateAddress(ip), ip);
+
+// Briefing brez AI
+const rb = ruleBrief({
+  name: "Aljaž", date: "sreda, 16. december", place: "Kranj",
+  weather: { text: "dež", min: 2, max: 6, rain: 80 },
+  events: [{ time: "10:00–11:30", title: "Kolokvij PIS", place: null, calendar: "FOV" }],
+  tasks: [{ title: "Oddaj seminarsko", overdue: true, dueToday: false }],
+});
+for (const part of ["Aljaž", "10:00–11:30 Kolokvij PIS", "Odprte naloge: 1, 1 zamujenih", "vzemi dežnik"]) assert.ok(rb.includes(part), part);
 
 console.log("Vsi testi so uspešni.");

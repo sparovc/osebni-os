@@ -115,6 +115,8 @@ export default function Dashboard() {
   const [flash, setFlash] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftErr, setDraftErr] = useState("");
+  const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(null);
+  const [briefBusy, setBriefBusy] = useState(false);
   const [undoItem, setUndoItem] = useState<{ type: "task"; item: Task } | { type: "note"; item: Note } | null>(null);
 
   useEffect(() => {
@@ -140,6 +142,8 @@ export default function Dashboard() {
       api<Note[]>("/api/notes").then(setNotes).catch(() => {});
     })();
     loadCal();
+    api<{ text: string; ai: boolean }>("/api/brief").then(setAiBrief).catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     api<Weather>("/api/weather").then(setWeather).catch(() => setWeather({ place: "", error: "ni povezave" }));
     const t = setInterval(loadCal, 10 * 60_000);
     return () => clearInterval(t);
@@ -191,6 +195,14 @@ export default function Dashboard() {
     }
     return parts.join(" ");
   }, [now, me, cal, today, open.length, overdue.length, weather]);
+
+  async function refreshBrief() {
+    setBriefBusy(true);
+    try {
+      setAiBrief(await api<{ text: string; ai: boolean }>("/api/brief", "POST"));
+    } catch {}
+    setBriefBusy(false);
+  }
 
   function showFor(date: string | null) {
     if (date === tomorrow) setTab("jutri");
@@ -343,8 +355,16 @@ export default function Dashboard() {
       {flash && <p className="flash" role="status">{flash}</p>}
 
       <section className="brief card lime">
-        <h2>Briefing</h2>
-        <p>{briefing || "…"}</p>
+        <div className="head">
+          <h2>
+            Briefing
+            {aiBrief?.ai && <span className="ai" title="Napisal AI (Groq) iz tvojega koledarja, nalog in vremena">AI</span>}
+          </h2>
+          <button className="re" onClick={refreshBrief} disabled={briefBusy} aria-label="Napiši briefing znova">
+            {briefBusy ? "Pišem…" : "Osveži"}
+          </button>
+        </div>
+        <p>{aiBrief?.text || briefing || "…"}</p>
       </section>
 
       <div className="grid">

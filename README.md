@@ -9,6 +9,8 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
 - **Lastni dogodki:** prek ukazne vrstice ali gumba »+ Dogodek«; klik na lasten dogodek ga odpre za urejanje ali brisanje.
 - **Naloge in zapiski** v bazi, na vseh napravah. Naloge in zapiski iz prve različice (shranjeni v brskalniku) se ob prvi prijavi samodejno prenesejo v račun.
 - **Vreme** za kraj, ki ga uporabnik nastavi v profilu (Open-Meteo).
+- **AI briefing:** kratek povzetek dneva v slovenščini iz koledarja, nalog in vremena, napiše ga AI prek Groq (enako kot prijateljev »The Terminal«). Napiše se enkrat na dan in shrani; gumb »Osveži« ga napiše znova (največ vsakih 5 minut). Brez ključa Groq se uporabi preprost povzetek po pravilih.
+- **Obvestila na telefon:** jutranji briefing kot obvestilo ob izbrani uri in opomniki pred dogodki (5 do 60 minut prej). Vsak jih vklopi v Nastavitvah, na vsaki napravi posebej.
 
 ## Ukazna vrstica
 
@@ -31,9 +33,25 @@ Osebna nadzorna plošča za več uporabnikov: vsak si ustvari račun, poveže sv
    | `DATABASE_URL` | Doda jo Vercel pri koraku 1. |
    | `SIGNUP_CODE` | Priporočeno. Koda, ki jo mora vpisati, kdor si ustvari račun. Brez nje si lahko račun ustvari kdorkoli s povezavo. Kodo daš prijateljem, ki jim dovoliš dostop. |
 
+   | `GROQ_API_KEY` | Ključ za AI briefing: console.groq.com → API Keys (brezplačni paket). |
+   | `GROQ_MODEL` | Neobvezno. Privzeto `openai/gpt-oss-120b`. |
+   | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Ključa za obvestila. Ustvariš ju enkrat na svojem računalniku z `npx web-push generate-vapid-keys`. Zasebnega ne deli z nikomer. |
+   | `VAPID_SUBJECT` | Neobvezno, `mailto:` naslov za kontakt ponudnikov obvestil. |
+   | `CRON_SECRET` | Poljubno dolgo naključno besedilo. Vercel ga sam pošlje svojemu dnevnemu časovniku. |
+
    Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Nastavitvah. Lahko jih izbrišeš.
 3. **Redeploy**, nato odpri stran, ustvari račun in poveži koledarje.
 4. Na iPhonu odpri stran v Safariju → Deli → **Dodaj na začetni zaslon**.
+
+### Časovnik za obvestila
+
+`vercel.json` nastavi dnevni klic `/api/cron` ob 5:00 UTC. Na brezplačnem paketu Vercel dovoli le en klic na dan, z odstopanjem do ene ure, zato jutranji briefing pride med 6. in 9. uro po slovenskem času, opomnikov pred dogodki pa sam ne more pošiljati.
+
+Za točno uro briefinga in opomnike nastavi brezplačen zunanji časovnik (npr. cron-job.org): vsakih 5 minut naj kliče `https://<tvoja-stran>/api/cron` z glavo `Authorization: Bearer <CRON_SECRET>`. Vsako obvestilo se pošlje samo enkrat.
+
+### Obvestila na iPhonu
+
+Delujejo le, če je stran dodana na začetni zaslon (Safari → Deli → Dodaj na začetni zaslon) in odprta od tam. Potem v Nastavitvah tapni »Vklopi obvestila na tej napravi« in dovoli obvestila.
 
 ### Kje dobiš povezave koledarjev
 
