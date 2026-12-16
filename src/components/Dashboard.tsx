@@ -8,6 +8,8 @@ import type { InputItem } from "@/lib/aiParse";
 import { weatherText } from "@/lib/weather";
 import Markets from "./Markets";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
+import KindLegend from "./KindLegend";
+import { KINDS, KIND_META, kindOf, type Kind, type KindOrOther } from "@/lib/kinds";
 
 type Note = { id: string; text: string; created: number };
 type Me = { username: string; name: string; place: string };
@@ -26,7 +28,7 @@ type Weather = {
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
 type Range = "today" | "tomorrow" | "week";
 type View = "today" | "calendar" | "tasks" | "notes" | "markets";
-type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string };
+type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string; kind: Kind };
 type Pending = { items: (InputItem & { on: boolean })[]; ai: boolean };
 
 const VIEWS: { id: View; label: string }[] = [
@@ -109,7 +111,7 @@ function describe(it: InputItem, today: string) {
   if (it.type === "note") return { kind: "Note", text: it.text, when: "" };
   if (it.type === "task") return { kind: "Task", text: it.title, when: it.date ? `due ${dayLabel(it.date, today).toLowerCase()}` : "no date" };
   return {
-    kind: "Event",
+    kind: it.kind ? KIND_META[it.kind].label.split(" ")[0] : "Event",
     text: it.title + (it.place ? ` · ${it.place}` : ""),
     when: `${dayLabel(it.date, today)}${it.start ? ` ${it.start}${it.end ? `–${it.end}` : ""}` : ", all day"}`,
   };
@@ -119,6 +121,7 @@ export default function Dashboard() {
   const [now, setNow] = useState<Date | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [cal, setCal] = useState<CalData | null>(null);
+  const [hiddenKinds, setHiddenKinds] = useState<KindOrOther[]>([]);
   const [calErr, setCalErr] = useState(false);
   const [calKey, setCalKey] = useState(0);
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -207,6 +210,22 @@ export default function Dashboard() {
     return Array.from({ length: 7 }, (_, i) => addDays(today, i));
   }, [range, today, tomorrow]);
 
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("oos.hiddenKinds") ?? "[]");
+      if (Array.isArray(v)) setHiddenKinds(v.filter((k) => k in KIND_META));
+    } catch {}
+  }, []);
+  function toggleKind(k: KindOrOther) {
+    setHiddenKinds((h) => {
+      const next = h.includes(k) ? h.filter((x) => x !== k) : [...h, k];
+      try {
+        localStorage.setItem("oos.hiddenKinds", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
+
   type Item = { kind: "event"; key: string; sort: string; e: CalEvent } | { kind: "task"; key: string; sort: string; t: Task };
 
   const agenda = useMemo(
@@ -214,13 +233,14 @@ export default function Dashboard() {
       days.map((day) => {
         const items: Item[] = [];
         for (const e of cal?.events ?? []) {
+          if (hiddenKinds.includes(kindOf(e))) continue;
           if (eventCovers(e, day)) items.push({ kind: "event", key: e.id, sort: e.allDay ? "00:00" : timeFmt.format(new Date(e.start)), e });
         }
         for (const t of tasks) if (t.date === day) items.push({ kind: "task", key: t.id, sort: t.time ?? "23:59", t });
         items.sort((a, b) => a.sort.localeCompare(b.sort));
         return { day, items };
       }),
-    [days, cal, tasks],
+    [days, cal, tasks, hiddenKinds],
   );
 
   const open = useMemo(() => tasks.filter((t) => !t.done), [tasks]);
@@ -279,7 +299,7 @@ export default function Dashboard() {
         setTasks((l) => [...l, t]);
         done.push(`task “${it.title}”`);
       } else {
-        const ev = await api<CalEvent>("/api/events", "POST", { title: it.title, day: it.date, startTime: it.start ?? "", endTime: it.end ?? "", place: it.place ?? "" });
+        const ev = await api<CalEvent>("/api/events", "POST", { title: it.title, day: it.date, startTime: it.start ?? "", endTime: it.end ?? "", place: it.place ?? "", kind: it.kind ?? "personal" });
         addEventLocal(ev);
         done.push(`event “${it.title}”`);
       }
@@ -394,16 +414,16 @@ export default function Dashboard() {
 
   function newEvent(d: Partial<Draft> = {}) {
     setDraftErr("");
-    setDraft({ title: "", day: today, startTime: "", endTime: "", place: "", ...d });
+    setDraft({ title: "", day: today, startTime: "", endTime: "", place: "", kind: "personal", ...d });
   }
   function editEvent(e: CalEvent) {
     if (!e.own) return;
     setDraftErr("");
-    setDraft({ id: e.own.id, title: e.title, day: e.own.day, startTime: e.own.startTime ?? "", endTime: e.own.endTime ?? "", place: e.location ?? "" });
+    setDraft({ id: e.own.id, title: e.title, day: e.own.day, startTime: e.own.startTime ?? "", endTime: e.own.endTime ?? "", place: e.location ?? "", kind: e.kind ?? "personal" });
   }
   async function moveEvent(e: CalEvent, day: string, startTime: string, endTime: string) {
     try {
-      addEventLocal(await api<CalEvent>(`/api/events/${e.own!.id}`, "PATCH", { title: e.title, day, startTime, endTime, place: e.location ?? "" }));
+      addEventLocal(await api<CalEvent>(`/api/events/${e.own!.id}`, "PATCH", { title: e.title, day, startTime, endTime, place: e.location ?? "", kind: e.kind ?? "personal" }));
     } catch (err) {
       setFlash((err as Error).message);
     }
@@ -431,7 +451,6 @@ export default function Dashboard() {
   }
 
   const w = weather;
-  const legend = cal ? [...cal.calendars, ...(cal.events.some((e) => e.own) ? [{ name: "Mine", color: "var(--ink)" }] : [])] : [];
 
   const taskRow = (t: Task) => (
     <li key={t.id} className={t.done ? "done" : t.date && t.date < today ? "late" : ""}>
@@ -518,7 +537,9 @@ export default function Dashboard() {
                       checked={it.on}
                       onChange={() => setPending({ ...pending, items: pending.items.map((x, j) => (j === i ? { ...x, on: !x.on } : x)) })}
                     />
-                    <span className={`kind k-${it.type}`}>{d.kind}</span>
+                    <span className={`kind k-${it.type}`} style={it.type === "event" ? { background: KIND_META[it.kind ?? "personal"].color, color: KIND_META[it.kind ?? "personal"].ink } : undefined}>
+                      {d.kind}
+                    </span>
                     <span className="txt">
                       {d.text}
                       {d.when && <small>{d.when}</small>}
@@ -607,7 +628,7 @@ export default function Dashboard() {
                                 {it.e.location && <small>{it.e.location}</small>}
                               </span>
                             )}
-                            <span className={`dot ${it.e.own ? "me" : ""}`} style={it.e.own ? undefined : { background: it.e.color }}>
+                            <span className="dot k" style={{ background: KIND_META[kindOf(it.e)].color, color: KIND_META[kindOf(it.e)].ink }} title={KIND_META[kindOf(it.e)].label}>
                               {it.e.cal}
                             </span>
                           </li>
@@ -630,15 +651,7 @@ export default function Dashboard() {
                 <button className="btn ghost add" onClick={() => go("calendar")}>Open calendar</button>
               </div>
               {cal && cal.errors.length > 0 && <p className="err small">Problem with: {cal.errors.join(", ")}</p>}
-              {legend.length > 0 && (
-                <p className="legend small">
-                  {legend.map((c) => (
-                    <span key={c.name}>
-                      <i style={{ background: c.color }} /> {c.name}
-                    </span>
-                  ))}
-                </p>
-              )}
+              {cal && cal.events.length > 0 && <KindLegend hidden={hiddenKinds} onToggle={toggleKind} />}
             </section>
 
             <section className="card">
@@ -682,6 +695,8 @@ export default function Dashboard() {
             onEdit={editEvent}
             onMove={moveEvent}
             onToggleTask={toggle}
+            hidden={hiddenKinds}
+            onToggleKind={toggleKind}
           />
         </div>
       )}
@@ -765,6 +780,15 @@ export default function Dashboard() {
               </div>
             </div>
             <p className="small muted">Without a time the event lasts all day.</p>
+            <span className="lbl" id="ev-kind">Type</span>
+            <div className="kpick" role="group" aria-labelledby="ev-kind">
+              {KINDS.map((k) => (
+                <button key={k} type="button" aria-pressed={draft.kind === k} onClick={() => setDraft({ ...draft, kind: k })}>
+                  <i style={{ background: KIND_META[k].color }} />
+                  {KIND_META[k].label}
+                </button>
+              ))}
+            </div>
             <label htmlFor="ev-place">Place (optional)</label>
             <input id="ev-place" value={draft.place} onChange={(e) => setDraft({ ...draft, place: e.target.value })} maxLength={200} />
             {draftErr && <p className="err" role="alert">{draftErr}</p>}

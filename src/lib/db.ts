@@ -63,6 +63,7 @@ create table if not exists tasks (
 alter table users add column if not exists brief_hour int not null default 7;
 alter table users add column if not exists morning_push boolean not null default false;
 alter table users add column if not exists remind_minutes int;
+alter table events add column if not exists kind text;
 alter table calendars add column if not exists kind text not null default 'events';
 alter table tasks add column if not exists source text;
 create unique index if not exists tasks_source on tasks(user_id, source) where source is not null;
