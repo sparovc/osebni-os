@@ -12,6 +12,8 @@ const SNAP = 15; // minutes
 
 const hmFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const headFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
+const dayLongFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const monthLongFmt = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
 const monthFmt = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
 
 function parseDay(day: string) {
@@ -116,19 +118,43 @@ export default function WeekCalendar(props: {
     return () => mq.removeEventListener("change", set);
   }, []);
 
-  const [mode, setMode] = useState<"day" | "week">("week");
-  const n = mode === "day" ? 1 : wide ? 7 : 3;
-  const home = useCallback(() => (mode === "week" && wide ? mondayOf(today) : today), [mode, wide, today]);
+  const [mode, setMode] = useState<"day" | "week" | "month">("week");
+  const n = mode === "month" ? 42 : mode === "day" ? 1 : wide ? 7 : 3;
+  const homeFor = useCallback(
+    (m: typeof mode) => (m === "month" ? `${today.slice(0, 8)}01` : m === "week" && wide ? mondayOf(today) : today),
+    [wide, today],
+  );
+  const home = () => homeFor(mode);
+  function switchMode(m: typeof mode) {
+    setMode(m);
+    setAnchor(homeFor(m));
+  }
+  // First load, and when the screen crosses the phone/desktop width.
   useEffect(() => {
-    if (today) setAnchor(home());
-  }, [home, today]);
+    if (today) setAnchor((a) => (a && mode !== "week" ? a : homeFor(mode)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeFor]);
 
-  const days = useMemo(() => (anchor ? Array.from({ length: n }, (_, i) => addDays(anchor, i)) : []), [anchor, n]);
+  // In month view the anchor is the 1st; the grid starts on the Monday before it and shows 6 weeks.
+  const days = useMemo(() => {
+    if (!anchor) return [];
+    const first = mode === "month" ? mondayOf(anchor) : anchor;
+    return Array.from({ length: n }, (_, i) => addDays(first, i));
+  }, [anchor, n, mode]);
+  const step = (dir: number) => {
+    if (mode !== "month") return setAnchor(addDays(anchor, dir * n));
+    const d = parseDay(anchor);
+    setAnchor(ymd(new Date(d.getFullYear(), d.getMonth() + dir, 1)));
+  };
+  function openDay(d: string) {
+    setMode("day");
+    setAnchor(d);
+  }
 
   const load = useCallback(async () => {
-    if (!anchor) return;
+    if (!days.length) return;
     try {
-      const r = await fetch(`/api/calendar?from=${anchor}&days=${n}`);
+      const r = await fetch(`/api/calendar?from=${days[0]}&days=${days.length}`);
       if (r.status === 401) location.href = "/login";
       if (!r.ok) throw new Error();
       setData(await r.json());
@@ -136,7 +162,7 @@ export default function WeekCalendar(props: {
     } catch {
       setErr("Couldn't load the calendar.");
     }
-  }, [anchor, n]);
+  }, [days]);
 
   useEffect(() => {
     load();
@@ -154,7 +180,7 @@ export default function WeekCalendar(props: {
 
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 7 * HOUR - 8;
-  }, []);
+  }, [mode]);
 
   const events = useMemo(() => data?.events ?? [], [data]);
   const segs = useMemo(() => layout(events, days), [events, days]);
@@ -267,9 +293,13 @@ export default function WeekCalendar(props: {
     }
   }
 
-  const label = days.length
-    ? `${parseDay(days[0]).getDate()}–${parseDay(days[days.length - 1]).getDate()} ${monthFmt.format(parseDay(days[days.length - 1]))}`
-    : "";
+  const label = !days.length
+    ? ""
+    : mode === "month"
+      ? monthLongFmt.format(parseDay(anchor))
+      : days.length === 1
+        ? dayLongFmt.format(parseDay(days[0]))
+        : `${parseDay(days[0]).getDate()}–${parseDay(days[days.length - 1]).getDate()} ${monthFmt.format(parseDay(days[days.length - 1]))}`;
   const todayIdx = days.indexOf(today);
 
   return (
@@ -277,129 +307,177 @@ export default function WeekCalendar(props: {
       <div className="head">
         <h2>{label}</h2>
         <div className="wk-nav">
-          <button className="btn ghost" aria-label="Previous" onClick={() => setAnchor(addDays(anchor, -n))}>‹</button>
+          <button className="btn ghost" aria-label="Previous" onClick={() => step(-1)}>‹</button>
           <button className="btn ghost" onClick={() => setAnchor(home())}>Today</button>
-          <button className="btn ghost" aria-label="Next" onClick={() => setAnchor(addDays(anchor, n))}>›</button>
+          <button className="btn ghost" aria-label="Next" onClick={() => step(1)}>›</button>
           <div className="tabs" role="tablist" aria-label="View">
-            {(["day", "week"] as const).map((m) => (
-              <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>
-                {m === "day" ? "Day" : wide ? "Week" : "3 days"}
+            {(["day", "week", "month"] as const).map((m) => (
+              <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} onClick={() => switchMode(m)}>
+                {m === "day" ? "Day" : m === "month" ? "Month" : wide ? "Week" : "3 days"}
               </button>
             ))}
           </div>
         </div>
       </div>
       <p className="small muted wk-hint">
-        {wide ? "Drag across the grid to add an event. Drag your own events to move them, or their bottom edge to change the length." : "Tap a time to add an event. Tap your own event to edit it."}
+        {mode === "month" ? "Tap a date to open that day. Tap an empty spot to add an all-day event." : wide ? "Drag across the grid to add an event. Drag your own events to move them, or their bottom edge to change the length." : "Tap a time to add an event. Tap your own event to edit it."}
       </p>
       {err && <p className="err small">{err} <button className="link" onClick={load}>Try again</button></p>}
       {data && data.errors.length > 0 && <p className="err small">Problem with: {data.errors.join(", ")}</p>}
 
-      <div className="wk-grid" style={{ ["--n" as string]: n }}>
-        <div className="wk-corner" />
-        {days.map((d) => (
-          <div key={d} className={`wk-dh ${d === today ? "on" : ""}`}>
-            {headFmt.format(parseDay(d))}
-            <small>{stats[d]?.count ? `${stats[d].count} · ${dur(stats[d].busy)}` : "free"}</small>
-          </div>
-        ))}
-        <div className="wk-corner small muted">all day</div>
-        {days.map((d) => (
-          <div key={d} className="wk-all" onClick={(ev) => ev.target === ev.currentTarget && onNew({ day: d, startTime: "", endTime: "" })}>
-            {events.filter((e) => e.allDay && covers(e, d)).map((e) => (
-              <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={e.own ? undefined : { background: e.color }} title={`${e.title} · ${e.cal}`} onClick={() => e.own && onEdit(e)}>
-                {e.title}
-              </button>
-            ))}
-            {tasks.filter((t) => t.date === d).map((t) => (
-              <label key={t.id} className={`wk-chip task ${t.done ? "done" : ""}`}>
-                <input type="checkbox" checked={t.done} onChange={() => onToggleTask(t)} /> {t.title}
-              </label>
-            ))}
-          </div>
-        ))}
-      </div>
-
-      <div className="wk-scroll" ref={scroller}>
-        <div className="wk-grid wk-body" style={{ ["--n" as string]: n, height: 24 * HOUR }}>
-          <div className="wk-hours">
-            {todayIdx >= 0 && <em className="wk-nowlbl" style={{ top: (nowMin / 60) * HOUR }}>{toHm(nowMin)}</em>}
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} style={{ top: h * HOUR }}>{h ? `${String(h).padStart(2, "0")}:00` : ""}</span>
-            ))}
-          </div>
-          {days.map((d, i) => (
-            <div
-              key={d}
-              ref={(el) => {
-                cols.current[i] = el;
-              }}
-              className={`wk-col ${d === today ? "on" : ""}`}
-              onPointerDown={(ev) => downOnColumn(ev, d)}
-              onPointerMove={move}
-              onPointerUp={up}
-              onPointerCancel={() => setDrag(null)}
-            >
-              {segs.filter((s) => s.day === d).map((s) => {
-                let top = s.top, bottom = s.bottom;
-                let hidden = false;
-                if (drag && drag.kind !== "select" && drag.e.id === s.e.id && drag.moved) {
-                  if (drag.kind === "move") {
-                    if (drag.dayShift) hidden = true;
-                    top += drag.minShift;
-                    bottom += drag.minShift;
-                  } else bottom = Math.max(top + SNAP, bottom + drag.minShift);
-                }
-                const st = new Date(s.e.start);
-                return (
-                  <div
-                    key={s.e.id}
-                    className={`wk-ev ${s.e.own ? "own" : ""} ${hidden ? "ghost" : ""}`}
-                    style={{
-                      top: (top / 60) * HOUR,
-                      height: Math.max(18, ((bottom - top) / 60) * HOUR - 2),
-                      left: `calc(${(s.lane / s.lanes) * 100}% + 2px)`,
-                      width: `calc(${100 / s.lanes}% - 4px)`,
-                      ...(s.e.own ? {} : { background: s.e.color }),
-                    }}
-                    title={`${s.e.title}${s.e.location ? ` · ${s.e.location}` : ""} · ${s.e.cal}`}
-                    onPointerDown={(ev) => downOnEvent(ev, s.e, "move")}
-                    onPointerMove={move}
-                    onPointerUp={up}
-                    onPointerCancel={() => setDrag(null)}
+      {mode === "month" ? (
+        <div className="mo-grid">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => (
+            <div key={w} className="mo-wd">{w}</div>
+          ))}
+          {days.map((d) => {
+            const inMonth = d.slice(0, 7) === anchor.slice(0, 7);
+            const items = [
+              ...events
+                .filter((e) => (e.allDay ? covers(e, d) : ymd(new Date(e.start)) === d))
+                .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)),
+            ];
+            const dayTasks = tasks.filter((t) => t.date === d && !t.done);
+            const shown = items.slice(0, wide ? 3 : 2);
+            const more = items.length - shown.length + dayTasks.length;
+            return (
+              <div
+                key={d}
+                className={`mo-cell ${inMonth ? "" : "out"} ${d === today ? "on" : ""}`}
+                onClick={(ev) => ev.target === ev.currentTarget && onNew({ day: d, startTime: "", endTime: "" })}
+              >
+                <button className="mo-num" onClick={() => openDay(d)} aria-label={`Open ${d}`}>
+                  {parseDay(d).getDate()}
+                </button>
+                {shown.map((e) => (
+                  <button
+                    key={e.id}
+                    className={`mo-ev ${e.own ? "own" : ""}`}
+                    style={e.own ? undefined : { borderLeftColor: e.color }}
+                    title={`${e.title} · ${e.cal}`}
+                    onClick={() => (e.own ? onEdit(e) : openDay(d))}
                   >
-                    <b>{s.e.title}</b>
-                    <span>{hmFmt.format(st)}{s.e.location ? ` · ${s.e.location}` : ""}</span>
-                    {s.e.own && s.e.own.startTime && <i className="wk-rs" onPointerDown={(ev) => downOnEvent(ev, s.e, "resize")} />}
-                  </div>
-                );
-              })}
-              {drag && drag.kind === "move" && drag.moved && drag.dayShift && drag.e.own && addDays(drag.e.own.day, drag.dayShift) === d && drag.e.own.startTime && (
-                <div
-                  className="wk-ev own ghost-target"
-                  style={{
-                    top: ((fromHm(drag.e.own.startTime) + drag.minShift) / 60) * HOUR,
-                    height: (((drag.e.own.endTime ? fromHm(drag.e.own.endTime) : fromHm(drag.e.own.startTime) + 60) - fromHm(drag.e.own.startTime)) / 60) * HOUR - 2,
-                    left: 2,
-                    width: "calc(100% - 4px)",
-                  }}
-                >
-                  <b>{drag.e.title}</b>
-                </div>
-              )}
-              {drag && drag.kind === "select" && drag.day === d && drag.moved && (
-                <div className="wk-sel" style={{ top: (Math.min(drag.a, drag.b) / 60) * HOUR, height: (Math.abs(drag.b - drag.a) / 60) * HOUR }}>
-                  {toHm(Math.min(drag.a, drag.b))}–{toHm(Math.max(drag.a, drag.b))}
-                </div>
-              )}
-              {stats[d]?.gaps.map(([a, b]) => (
-                <span key={a} className="wk-free" style={{ top: (((a + b) / 2) / 60) * HOUR - 9 }}>{dur(b - a)} free</span>
+                    {!e.allDay && <b>{hmFmt.format(new Date(e.start))}</b>} {e.title}
+                  </button>
+                ))}
+                {more > 0 && (
+                  <button className="mo-more" onClick={() => openDay(d)}>
+                    +{more} more
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+      <div className="wk-grid" style={{ ["--n" as string]: n }}>
+          <div className="wk-corner" />
+          {days.map((d) => (
+            <div key={d} className={`wk-dh ${d === today ? "on" : ""}`}>
+              {headFmt.format(parseDay(d))}
+              <small>{stats[d]?.count ? `${stats[d].count} · ${dur(stats[d].busy)}` : "free"}</small>
+            </div>
+          ))}
+          <div className="wk-corner small muted">all day</div>
+          {days.map((d) => (
+            <div key={d} className="wk-all" onClick={(ev) => ev.target === ev.currentTarget && onNew({ day: d, startTime: "", endTime: "" })}>
+              {events.filter((e) => e.allDay && covers(e, d)).map((e) => (
+                <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={e.own ? undefined : { background: e.color }} title={`${e.title} · ${e.cal}`} onClick={() => e.own && onEdit(e)}>
+                  {e.title}
+                </button>
               ))}
-              {i === todayIdx && <div className="wk-now" style={{ top: (nowMin / 60) * HOUR }} />}
+              {tasks.filter((t) => t.date === d).map((t) => (
+                <label key={t.id} className={`wk-chip task ${t.done ? "done" : ""}`}>
+                  <input type="checkbox" checked={t.done} onChange={() => onToggleTask(t)} /> {t.title}
+                </label>
+              ))}
             </div>
           ))}
         </div>
-      </div>
+  
+        <div className="wk-scroll" ref={scroller}>
+          <div className="wk-grid wk-body" style={{ ["--n" as string]: n, height: 24 * HOUR }}>
+            <div className="wk-hours">
+              {todayIdx >= 0 && <em className="wk-nowlbl" style={{ top: (nowMin / 60) * HOUR }}>{toHm(nowMin)}</em>}
+              {Array.from({ length: 24 }, (_, h) => (
+                <span key={h} style={{ top: h * HOUR }}>{h ? `${String(h).padStart(2, "0")}:00` : ""}</span>
+              ))}
+            </div>
+            {days.map((d, i) => (
+              <div
+                key={d}
+                ref={(el) => {
+                  cols.current[i] = el;
+                }}
+                className={`wk-col ${d === today ? "on" : ""}`}
+                onPointerDown={(ev) => downOnColumn(ev, d)}
+                onPointerMove={move}
+                onPointerUp={up}
+                onPointerCancel={() => setDrag(null)}
+              >
+                {segs.filter((s) => s.day === d).map((s) => {
+                  let top = s.top, bottom = s.bottom;
+                  let hidden = false;
+                  if (drag && drag.kind !== "select" && drag.e.id === s.e.id && drag.moved) {
+                    if (drag.kind === "move") {
+                      if (drag.dayShift) hidden = true;
+                      top += drag.minShift;
+                      bottom += drag.minShift;
+                    } else bottom = Math.max(top + SNAP, bottom + drag.minShift);
+                  }
+                  const st = new Date(s.e.start);
+                  return (
+                    <div
+                      key={s.e.id}
+                      className={`wk-ev ${s.e.own ? "own" : ""} ${hidden ? "ghost" : ""}`}
+                      style={{
+                        top: (top / 60) * HOUR,
+                        height: Math.max(18, ((bottom - top) / 60) * HOUR - 2),
+                        left: `calc(${(s.lane / s.lanes) * 100}% + 2px)`,
+                        width: `calc(${100 / s.lanes}% - 4px)`,
+                        ...(s.e.own ? {} : { background: s.e.color }),
+                      }}
+                      title={`${s.e.title}${s.e.location ? ` · ${s.e.location}` : ""} · ${s.e.cal}`}
+                      onPointerDown={(ev) => downOnEvent(ev, s.e, "move")}
+                      onPointerMove={move}
+                      onPointerUp={up}
+                      onPointerCancel={() => setDrag(null)}
+                    >
+                      <b>{s.e.title}</b>
+                      <span>{hmFmt.format(st)}{s.e.location ? ` · ${s.e.location}` : ""}</span>
+                      {s.e.own && s.e.own.startTime && <i className="wk-rs" onPointerDown={(ev) => downOnEvent(ev, s.e, "resize")} />}
+                    </div>
+                  );
+                })}
+                {drag && drag.kind === "move" && drag.moved && drag.dayShift && drag.e.own && addDays(drag.e.own.day, drag.dayShift) === d && drag.e.own.startTime && (
+                  <div
+                    className="wk-ev own ghost-target"
+                    style={{
+                      top: ((fromHm(drag.e.own.startTime) + drag.minShift) / 60) * HOUR,
+                      height: (((drag.e.own.endTime ? fromHm(drag.e.own.endTime) : fromHm(drag.e.own.startTime) + 60) - fromHm(drag.e.own.startTime)) / 60) * HOUR - 2,
+                      left: 2,
+                      width: "calc(100% - 4px)",
+                    }}
+                  >
+                    <b>{drag.e.title}</b>
+                  </div>
+                )}
+                {drag && drag.kind === "select" && drag.day === d && drag.moved && (
+                  <div className="wk-sel" style={{ top: (Math.min(drag.a, drag.b) / 60) * HOUR, height: (Math.abs(drag.b - drag.a) / 60) * HOUR }}>
+                    {toHm(Math.min(drag.a, drag.b))}–{toHm(Math.max(drag.a, drag.b))}
+                  </div>
+                )}
+                {stats[d]?.gaps.map(([a, b]) => (
+                  <span key={a} className="wk-free" style={{ top: (((a + b) / 2) / 60) * HOUR - 9 }}>{dur(b - a)} free</span>
+                ))}
+                {i === todayIdx && <div className="wk-now" style={{ top: (nowMin / 60) * HOUR }} />}
+              </div>
+            ))}
+          </div>
+        </div>
+        </>
+      )}
       {data && (data.calendars.length > 0 || events.some((e) => e.own)) && (
         <p className="legend small">
           {[...data.calendars, ...(events.some((e) => e.own) ? [{ name: "Mine", color: "var(--ink)" }] : [])].map((c) => (
