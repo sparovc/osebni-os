@@ -396,3 +396,4 @@ textarea { font: inherit; color: inherit; }
 .hm-sectors i { height: 8px; border-radius: 4px; background: var(--blue); }
 .hm-sectors b { text-align: right; }
 .hm-foot { font: 600 10px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin: 12px 0 0; }
+.cal-local { color: var(--mut); display: flex; align-items: center; gap: 4px; margin-top: 2px; cursor: pointer; }
