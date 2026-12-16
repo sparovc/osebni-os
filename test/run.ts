@@ -109,6 +109,12 @@ assert.ok(!looksLikeDeadlines("https://calendar.google.com/calendar/ical/x/basic
 assert.equal(detectKind("Predavanje IS"), "lecture");
 assert.equal(detectKind("Lecture: Databases"), "lecture");
 assert.equal(detectKind("Vaje IS"), "exercise");
+assert.equal(detectKind("Teorije organizacije · ONLINE", undefined, undefined, "E-učilnica"), "electure");
+assert.equal(detectKind("Predavanje IS", undefined, undefined, "MS Teams"), "electure");
+assert.equal(detectKind("E-predavanje: Management"), "electure");
+assert.equal(detectKind("Organizacijsko vedenje - vaje", undefined, undefined, "E-učilnica"), "exercise");
+assert.equal(detectKind("Klic s prijatelji", undefined, undefined, "Zoom"), undefined);
+assert.equal(detectKind("Predavanje IS", undefined, undefined, "FOV, predavalnica 1"), "lecture");
 assert.equal(detectKind("Seminar iz managementa"), "exercise");
 assert.equal(detectKind("Rok za seminarsko"), undefined);
 assert.equal(detectKind("Kava z Majo"), undefined);

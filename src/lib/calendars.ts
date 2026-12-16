@@ -21,11 +21,18 @@ export type CalEvent = {
 };
 
 
-/** Guesses lecture / exercise from the title, description or category of a timetable event. */
+const EXERCISE_RE = /\b(vaj[ae]?|vajah|seminar(?:i|ja|ju|ji|u|s)?|laboratorij\w*|exercises?|tutorials?|lab)\b|^V\b|\(V\)|\bV\s*[-–:]/i;
+
+/** Guesses lecture / e-lecture / exercise from the title, description, category or place of a timetable event. */
 export function detectKind(...texts: (string | undefined)[]): Kind | undefined {
   const t = texts.filter(Boolean).join(" ");
+  // Online lectures: "ONLINE" in the title, or held in the e-classroom / Teams / Zoom.
+  const online = /\b(online|on-line|e-?predavanj\w*|e-?lecture|e-?učilnic\w*|e-?ucilnic\w*|ms teams|teams|zoom|webex)\b/i.test(t);
+  if (online && /\b(predavanj\w*|lecture)\b|^P\b|\(P\)|\bP\s*[-–:]|\be-?predavanj/i.test(t)) return "electure";
+  // A timetable slot in the school's e-classroom that isn't marked as exercises is an e-lecture too.
+  if (/\be-?(učilnic|ucilnic|predavanj)\w*/i.test(t) && !EXERCISE_RE.test(t)) return "electure";
   if (/\b(predavanj\w*|lecture)\b|^P\b|\(P\)|\bP\s*[-–:]/i.test(t)) return "lecture";
-  if (/\b(vaj[ae]?|vajah|seminar(?:i|ja|ju|ji|u|s)?|laboratorij\w*|exercises?|tutorials?|lab)\b|^V\b|\(V\)|\bV\s*[-–:]/i.test(t)) return "exercise";
+  if (EXERCISE_RE.test(t)) return "exercise";
   return undefined;
 }
 
@@ -93,7 +100,7 @@ export function eventsFromIcs(text: string, cal: string, from: Date, to: Date, c
         end: e ? (allDay ? dayString(e, e.tz) : e.toISOString()) : null,
         allDay,
         location: typeof loc === "string" && loc ? loc : undefined,
-        kind: detectKind(title, str(ev.description), cats),
+        kind: detectKind(title, str(ev.description), cats, typeof loc === "string" ? loc : str(loc)),
       });
     }
   }
