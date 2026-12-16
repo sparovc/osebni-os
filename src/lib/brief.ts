@@ -75,7 +75,8 @@ export function ruleBrief(f: Facts) {
 const SYSTEM = `You are a personal assistant writing a short morning briefing in English.
 Rules:
 - 3 to 5 short sentences, relaxed friendly tone, address the user by name.
-- Use ONLY the data in the JSON. Never invent events, times, places or weather. Event titles stay as written.
+- Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them and do not switch language around them.
+- Use ONLY the data in the JSON. Never invent events, times, places or weather.
 - Most important first: the first event of the day and any overdue tasks or deadlines.
 - If rain is likely (50 % or more), suggest an umbrella; if it is cold, a warm layer.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
@@ -95,20 +96,20 @@ export async function getBrief(u: BriefUser, opts: { refresh?: boolean } = {}) {
   const { day } = localNow();
   if (!opts.refresh) {
     const [row] = await sql<{ text: string; ai: boolean; created_at: Date }[]>`
-      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date`;
+      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en'`;
     if (row) return { text: row.text, ai: row.ai, at: row.created_at };
   } else {
     // Refresh at most every 5 minutes, to stay well inside the free AI quota.
     const [row] = await sql<{ text: string; ai: boolean; created_at: Date }[]>`
-      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and created_at > now() - interval '5 minutes'`;
+      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > now() - interval '5 minutes'`;
     if (row) return { text: row.text, ai: row.ai, at: row.created_at };
   }
   const facts = await briefFacts(u);
   const ai = await aiBrief(facts);
   const text = ai ?? ruleBrief(facts);
   const [row] = await sql<{ created_at: Date }[]>`
-    insert into briefs (user_id, day, text, ai) values (${u.id}, ${day}::date, ${text}, ${Boolean(ai)})
-    on conflict (user_id, day) do update set text = excluded.text, ai = excluded.ai, created_at = now()
+    insert into briefs (user_id, day, text, ai, lang) values (${u.id}, ${day}::date, ${text}, ${Boolean(ai)}, 'en')
+    on conflict (user_id, day) do update set text = excluded.text, ai = excluded.ai, lang = 'en', created_at = now()
     returning created_at`;
   return { text, ai: Boolean(ai), at: row.created_at };
 }
