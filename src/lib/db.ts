@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import postgres from "postgres";
 
 declare global {
@@ -137,34 +136,10 @@ create table if not exists notes (
 `;
 
 /** Returns the SQL client, creating the tables on first use. */
-const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
-
-/**
- * Runs SCHEMA once per schema change. Several serverless instances start at the same time after a
- * deploy; running the ALTERs in all of them at once deadlocked (40P01). So: one transaction-scoped
- * advisory lock serialises them, and a stored version lets every later start skip the ALTERs.
- */
-async function migrate(sql: ReturnType<typeof postgres>) {
-  try {
-    const [row] = await sql<{ version: string }[]>`select version from oos_schema where id = 1`;
-    if (row?.version === SCHEMA_VERSION) return;
-  } catch {
-    // first run: the table doesn't exist yet
-  }
-  await sql.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(7712026)`;
-    await tx.unsafe(`create table if not exists oos_schema (id int primary key, version text not null)`);
-    const [row] = await tx<{ version: string }[]>`select version from oos_schema where id = 1`;
-    if (row?.version === SCHEMA_VERSION) return;
-    await tx.unsafe(SCHEMA);
-    await tx`insert into oos_schema (id, version) values (1, ${SCHEMA_VERSION}) on conflict (id) do update set version = excluded.version`;
-  });
-}
-
 export async function db() {
   const sql = client();
   if (!globalThis.__oosMigrated) {
-    const p = migrate(sql);
+    const p = sql.unsafe(SCHEMA).then(() => undefined);
     globalThis.__oosMigrated = p;
     p.catch(() => {
       globalThis.__oosMigrated = undefined;
