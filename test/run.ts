@@ -6,7 +6,7 @@ import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { conditionText, inPolygon, parseCap, parseLocation, windDir } from "../src/lib/arso";
 import { radarXY } from "../src/lib/radarShapes";
-import { parseEvent, parseTravel, relevantEvents } from "../src/lib/promet";
+import { eventsAlong, parseEvent, parseTravel, relevantEvents, roadMatches } from "../src/lib/promet";
 import { cleanPrefs } from "../src/lib/trafficPrefs";
 import { normalizeItems } from "../src/lib/aiParse";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
@@ -290,14 +290,26 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   const far = parseEvent({ geometry: { coordinates: [15.65, 46.55] }, properties: { Id: "e2", Title: "Zapora", Cesta: "A1-E57", IsRoadClosed: "true" } });
   const old = parseEvent({ geometry: { coordinates: [14.5, 46.05] }, properties: { Id: "e3", Title: "Staro", Cesta: "H3", VeljavnostDo: "2026-12-01T00:00:00Z" } });
   const now = Date.parse("2026-12-16T09:00:00Z");
-  const near = relevantEvents([ev, far, old], [46.05, 14.5], { roads: [], radiusKm: 30, routes: [], cameras: [] }, now);
+  const near = relevantEvents([ev, far, old], [46.05, 14.5], { roads: [], radiusKm: 30, routes: [], cameras: [], trips: [] }, now);
   assert.deepEqual(near.map((e) => e.id), ["e1"]);
-  const mine = relevantEvents([ev, far, old], [46.05, 14.5], { roads: ["a1"], radiusKm: 0, routes: [], cameras: [] }, now);
+  const mine = relevantEvents([ev, far, old], [46.05, 14.5], { roads: ["a1"], radiusKm: 0, routes: [], cameras: [], trips: [] }, now);
   assert.deepEqual(mine.map((e) => e.id), ["e2"]);
   const tt = parseTravel({ properties: { Id: "t1", Title: "LJ - Karavanke", Actual: 2400000, ActualDescription: "40 min", Delay: 720000, DelayDescription: "12 min" } });
   assert.deepEqual([tt.minutes, tt.delayMin, tt.status], [40, 12, "slow"]);
-  const p = cleanPrefs({ roads: ["a2-e61", "H3", "DROP TABLE", "a2"], radiusKm: 500, routes: ["t1"] }, { roads: ["A1"], radiusKm: 10, routes: [], cameras: ["c"] });
-  assert.deepEqual(p, { roads: ["A2", "H3"], radiusKm: 100, routes: ["t1"], cameras: ["c"] });
+  const p = cleanPrefs({ roads: ["a2-e61", "H3", "DROP TABLE", "a2"], radiusKm: 500, routes: ["t1"] }, { roads: ["A1"], radiusKm: 10, routes: [], cameras: ["c"], trips: [] });
+  assert.deepEqual(p, { roads: ["A2", "H3"], radiusKm: 100, routes: ["t1"], cameras: ["c"], trips: [] });
+  // Road numbers alone and saved trips.
+  const p2 = cleanPrefs(
+    { roads: ["411", "r2-412"], trips: [{ name: " Work ", lat: 46.2512345, lon: 14.3, x: 1 }, { name: "", lat: 1, lon: 1 }, { name: "Bad", lat: 99, lon: 0 }] },
+    p,
+  );
+  assert.deepEqual([p2.roads, p2.trips], [["411", "R2-412"], [{ name: "Work", lat: 46.25123, lon: 14.3 }]]);
+  assert.ok(roadMatches("R2-411", "411") && roadMatches("R2-412", "r2-412") && !roadMatches("R2-4110", "411") && roadMatches("A2", "a2-e61"));
+  const r411 = parseEvent({ geometry: { coordinates: [14.3, 46.3] }, properties: { Id: "e4", Title: "Dela", Cesta: "R2-411", IsDelo: true } });
+  assert.deepEqual(relevantEvents([r411, far], [46.05, 14.5], { roads: ["411"], radiusKm: 0, routes: [], cameras: [], trips: [] }, now).map((e) => e.id), ["e4"]);
+  // Events along a route line: only the one next to it.
+  const line: [number, number][] = [[46.2, 14.3], [46.24, 14.36], [46.3, 14.4]];
+  assert.deepEqual(eventsAlong([ev, far, r411], line, now).map((e) => e.id), ["e1"]);
 }
 
 readSheets("t.csv", Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n")).then((csv) => {

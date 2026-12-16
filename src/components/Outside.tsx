@@ -8,8 +8,11 @@ import type {
   TrafficOptions,
   TrafficPrefs,
   TrafficView,
+  Trip,
+  TripInfo,
 } from "@/lib/promet";
 import { browserOptions } from "@/lib/trafficBrowser";
+import { useHere } from "@/lib/useHere";
 import dynamic from "next/dynamic";
 
 const TrafficMap = dynamic(() => import("./TrafficMap"), {
@@ -541,15 +544,30 @@ async function cleanFrame(
 }
 
 const LAYERS = {
-  rain: { label: "Rain", note: "Precipitation radar, last 2 hours · ARSO" },
+  rain: {
+    label: "Rain radar",
+    note: "Precipitation radar, last 2 hours · ARSO",
+  },
   clouds: {
     label: "Clouds",
     note: "Cloud cover from satellite, with a 1-hour forecast · ARSO",
   },
 } as const;
+type Layer = keyof typeof LAYERS;
+const ZOOMS = [1, 1.6, 2.5, 4];
 
-function RadarView() {
-  const [layer, setLayer] = useState<keyof typeof LAYERS>("rain");
+/** ARSO radar or cloud pictures over a base map, zoomed in around the given point. */
+function RadarView({
+  layer,
+  onLayer,
+  center,
+  label,
+}: {
+  layer: Layer;
+  onLayer: (l: Layer) => void;
+  center: [number, number] | null;
+  label: string;
+}) {
   const [r, setR] = useState<Radar | null>(null);
   const [frames, setFrames] = useState<
     { src: string; rain: boolean; time: string }[] | null
@@ -557,6 +575,7 @@ function RadarView() {
   const [err, setErr] = useState("");
   const [i, setI] = useState(0);
   const [play, setPlay] = useState(true);
+  const [z, setZ] = useState(2);
   useEffect(() => {
     let urls: string[] = [];
     let live = true;
@@ -595,84 +614,100 @@ function RadarView() {
     const t = setInterval(() => setI((x) => (x + 1) % frames.length), 450);
     return () => clearInterval(t);
   }, [frames, play]);
-  const tabs = (
-    <div className="radar-layers" role="group" aria-label="Map layer">
-      {(Object.keys(LAYERS) as (keyof typeof LAYERS)[]).map((k) => (
-        <button
-          key={k}
-          className={`chip${layer === k ? " on" : ""}`}
-          aria-pressed={layer === k}
-          onClick={() => setLayer(k)}
-        >
-          {LAYERS[k].label}
-        </button>
-      ))}
-    </div>
-  );
-  if (err)
-    return (
-      <>
-        {tabs}
-        <p className="muted small">Map unavailable: {err}</p>
-      </>
-    );
-  if (!r || !frames)
-    return (
-      <>
-        {tabs}
-        <p className="muted small">Loading map…</p>
-      </>
-    );
+  if (err) return <p className="muted small">Map unavailable: {err}</p>;
+  if (!r || !frames) return <p className="muted small">Loading map…</p>;
   const f = frames[i];
-  const [hx, hy] = radarXY(r.home.lat, r.home.lon, r.bbox);
+  const at = center ?? [r.home.lat, r.home.lon];
+  const [hx, hy] = radarXY(at[0], at[1], r.bbox);
+  // Zoomed window around the point, kept inside the picture.
+  const zoom = ZOOMS[z];
+  const vw = 800 / zoom;
+  const vh = 600 / zoom;
+  const vx = Math.max(0, Math.min(800 - vw, hx - vw / 2));
+  const vy = Math.max(0, Math.min(600 - vh, hy - vh / 2));
+  const k = 1 / Math.sqrt(zoom); // labels grow a little less than the map
   const towns = RADAR_TOWNS.map((t) => ({
     ...t,
     xy: radarXY(t.lat, t.lon, r.bbox),
-  })).filter((t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 40);
+  })).filter((t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 30 / zoom);
   const anyRain = frames.some((x) => x.rain);
   const ahead = f && new Date(f.time).getTime() > Date.now() + 60e3;
   return (
     <figure className="radar">
-      {tabs}
       <div className="radar-box">
-        <svg viewBox="0 0 800 600" className="radar-map" aria-hidden="true">
+        <svg
+          viewBox={`${vx} ${vy} ${vw} ${vh}`}
+          className="radar-map"
+          role="img"
+          aria-label={`${LAYERS[layer].label} map around ${label}`}
+        >
           {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map(
-            (k) => (
+            (s) => (
               <path
-                key={k}
-                d={RADAR_SHAPES[k]}
-                className={k === "SI" ? "si" : "nb"}
+                key={s}
+                d={RADAR_SHAPES[s]}
+                className={s === "SI" ? "si" : "nb"}
+                style={{ strokeWidth: (s === "SI" ? 2.2 : 1.2) * k }}
               />
             ),
           )}
+          {/* All frames stay in the page so the loop doesn't flicker. */}
+          {frames.map((fr, n) => (
+            <image
+              key={fr.time}
+              href={fr.src}
+              x="0"
+              y="0"
+              width="800"
+              height="600"
+              preserveAspectRatio="none"
+              className="radar-img"
+              style={{ opacity: n === i ? 1 : 0 }}
+            />
+          ))}
           {towns.map((t) => (
             <g key={t.name} className="town">
-              <circle cx={t.xy[0]} cy={t.xy[1]} r="3.5" />
-              <text x={t.xy[0] + 7} y={t.xy[1] + 5}>
+              <circle cx={t.xy[0]} cy={t.xy[1]} r={3.5 * k} />
+              <text
+                x={t.xy[0] + 7 * k}
+                y={t.xy[1] + 5 * k}
+                style={{ fontSize: 17 * k, strokeWidth: 4 * k }}
+              >
                 {t.name}
               </text>
             </g>
           ))}
+          <g className="radar-pin">
+            <circle cx={hx} cy={hy} r={9 * k} style={{ strokeWidth: 3 * k }} />
+            <text
+              x={hx + 14 * k}
+              y={hy + 6 * k}
+              style={{ fontSize: 22 * k, strokeWidth: 5 * k }}
+            >
+              {label}
+            </text>
+          </g>
         </svg>
-        {/* All frames stay in the page so the loop doesn't flicker. */}
-        {frames.map((fr, k) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={fr.time}
-            src={fr.src}
-            alt=""
-            className="radar-img"
-            style={{ opacity: k === i ? 1 : 0 }}
-          />
-        ))}
-        <svg viewBox="0 0 800 600" className="radar-pin" aria-hidden="true">
-          <circle cx={hx} cy={hy} r="9" />
-          <text x={hx + 14} y={hy + 6}>
-            {r.home.place}
-          </text>
-        </svg>
+        <div className="radar-zoom">
+          <button
+            className="btn ghost"
+            aria-label="Zoom in"
+            disabled={z >= ZOOMS.length - 1}
+            onClick={() => setZ(z + 1)}
+          >
+            +
+          </button>
+          <button
+            className="btn ghost"
+            aria-label="Zoom out"
+            disabled={z <= 0}
+            onClick={() => setZ(z - 1)}
+          >
+            −
+          </button>
+        </div>
         {layer === "rain" && !anyRain && (
-          <button className="radar-dry" onClick={() => setLayer("clouds")}>
+          <button className="radar-dry" onClick={() => onLayer("clouds")}>
             No rain or snow in the last 2 hours · show clouds
           </button>
         )}
@@ -709,6 +744,53 @@ function RadarView() {
   );
 }
 
+/** One card for all weather maps: Windy (forecast) and ARSO (radar, clouds), around the user. */
+function WeatherMaps({
+  center,
+  label,
+}: {
+  center: [number, number] | null;
+  label: string;
+}) {
+  const [tab, setTab] = useState<"windy" | Layer>("windy");
+  const tabs: [typeof tab, string][] = [
+    ["windy", "Forecast (Windy)"],
+    ["rain", LAYERS.rain.label],
+    ["clouds", LAYERS.clouds.label],
+  ];
+  return (
+    <section className="card ord-3">
+      <h2>Weather maps</h2>
+      <div
+        className="radar-layers tabs-row"
+        role="tablist"
+        aria-label="Weather map"
+      >
+        {tabs.map(([k, l]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            className={`chip${tab === k ? " on" : ""}`}
+            onClick={() => setTab(k)}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {tab === "windy" ? (
+        center ? (
+          <WindyMap lat={center[0]} lon={center[1]} />
+        ) : (
+          <p className="muted small">Loading map…</p>
+        )
+      ) : (
+        <RadarView layer={tab} onLayer={setTab} center={center} label={label} />
+      )}
+    </section>
+  );
+}
+
 // ---- traffic settings ----------------------------------------------------------------
 
 function TrafficSettings({
@@ -724,6 +806,10 @@ function TrafficSettings({
   const [routes, setRoutes] = useState(prefs.routes);
   const [cams, setCams] = useState(prefs.cameras);
   const [camQ, setCamQ] = useState("");
+  const [trips, setTrips] = useState<Trip[]>(prefs.trips ?? []);
+  const [tripName, setTripName] = useState("");
+  const [tripTo, setTripTo] = useState("");
+  const [tripMsg, setTripMsg] = useState("");
   const [msg, setMsg] = useState("");
   useEffect(() => {
     getJson<Options>("/api/traffic/options")
@@ -762,13 +848,57 @@ function TrafficSettings({
           radiusKm: radius,
           routes,
           cameras: cams,
+          trips,
         }),
       });
       setRoads(p.roads.join(", "));
+      setTrips(p.trips ?? []);
       setMsg("Saved.");
       onSaved(p);
     } catch (e) {
       setMsg((e as Error).message);
+    }
+  }
+  /** Adds a trip from "lat, lon", a place name (Open-Meteo lookup) or the device's position. */
+  async function addTrip(useHereNow = false) {
+    const name = tripName.trim() || tripTo.trim() || "Trip";
+    const push = (lat: number, lon: number) => {
+      setTrips((l) =>
+        [...l, { name: name.slice(0, 40), lat, lon }].slice(0, 5),
+      );
+      setTripName("");
+      setTripTo("");
+      setTripMsg("Added. Remember to save.");
+    };
+    if (trips.length >= 5) return setTripMsg("Up to 5 trips.");
+    if (useHereNow) {
+      if (!("geolocation" in navigator))
+        return setTripMsg("This browser has no location.");
+      setTripMsg("Finding you…");
+      navigator.geolocation.getCurrentPosition(
+        (p) => push(p.coords.latitude, p.coords.longitude),
+        (e) => setTripMsg(e.message || "Location refused."),
+        { enableHighAccuracy: true, timeout: 15000 },
+      );
+      return;
+    }
+    const q = tripTo.trim();
+    if (!q) return setTripMsg('Type a place or "lat, lon".');
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) return push(Number(m[1]), Number(m[2]));
+    setTripMsg("Looking up…");
+    try {
+      const r = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=sl&format=json`,
+      );
+      const j = (await r.json()) as {
+        results?: { latitude: number; longitude: number; name: string }[];
+      };
+      const hit = j.results?.[0];
+      if (!hit) return setTripMsg(`No place called "${q}".`);
+      push(hit.latitude, hit.longitude);
+    } catch {
+      setTripMsg('Place lookup failed. Type "lat, lon" instead.');
     }
   }
   const camList = (opts?.cameras ?? []).filter(
@@ -781,12 +911,13 @@ function TrafficSettings({
       <label>
         Your roads{" "}
         <small className="muted">
-          e.g. A2, H3, A1 (motorways A, expressways H)
+          e.g. A2, H3, 411, 412 (motorways A, expressways H, other roads by
+          number)
         </small>
         <input
           value={roads}
           onChange={(e) => setRoads(e.target.value)}
-          placeholder="A2, H3"
+          placeholder="A2, H3, 411"
         />
       </label>
       {opts && opts.roads.length > 0 && (
@@ -833,6 +964,63 @@ function TrafficSettings({
           onChange={(e) => setRadius(Number(e.target.value))}
         />
       </label>
+      <fieldset>
+        <legend>Your trips ({trips.length}/5)</legend>
+        <small className="muted">
+          From home to a place, e.g. Home → Work. Shows distance, time and
+          events on the way.
+        </small>
+        {trips.length > 0 && (
+          <ul className="list tr-trips">
+            {trips.map((t, i) => (
+              <li key={`${t.name}-${i}`}>
+                <span className="what">{t.name}</span>
+                <small className="muted">
+                  {t.lat.toFixed(3)}, {t.lon.toFixed(3)}
+                </small>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  aria-label={`Remove ${t.name}`}
+                  onClick={() => setTrips((l) => l.filter((_, j) => j !== i))}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="tr-trip-add">
+          <input
+            aria-label="Trip name"
+            placeholder="Name, e.g. Work"
+            value={tripName}
+            onChange={(e) => setTripName(e.target.value)}
+          />
+          <input
+            aria-label="Destination"
+            placeholder="Place, e.g. Kranj, or 46.24, 14.36"
+            value={tripTo}
+            onChange={(e) => setTripTo(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addTrip()}
+          />
+          <button type="button" className="btn" onClick={() => addTrip()}>
+            Add trip
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => addTrip(true)}
+          >
+            Here
+          </button>
+        </div>
+        {tripMsg && (
+          <small className="muted" role="status">
+            {tripMsg}
+          </small>
+        )}
+      </fieldset>
       <fieldset>
         <legend>Travel times to follow ({routes.length}/8)</legend>
         {opts?.error && !opts.routes.length ? (
@@ -890,6 +1078,52 @@ function TrafficSettings({
   );
 }
 
+/** Trips from home: distance, free-flow time, extra delay and what is on the way. */
+function TripList({ trips }: { trips: TripInfo[] }) {
+  return (
+    <ul className="list tr-trips">
+      {trips.map((t, i) => (
+        <li
+          key={`${t.name}-${i}`}
+          className={
+            t.events.some((e) => e.severity === "closed")
+              ? "st-closed"
+              : t.delayMin > 0 || t.events.length
+                ? "st-slow"
+                : ""
+          }
+        >
+          <span className="what">
+            <b>{t.name}</b>
+            {t.error ? (
+              <small className="muted">{t.error}</small>
+            ) : (
+              <small className="muted">{t.km} km</small>
+            )}
+            {t.events.length > 0 && (
+              <small className="tr-trip-ev">
+                {t.events
+                  .slice(0, 3)
+                  .map((e) => e.title)
+                  .join(" · ")}
+                {t.events.length > 3 ? ` · +${t.events.length - 3} more` : ""}
+              </small>
+            )}
+          </span>
+          <span>
+            {t.minutes != null ? `≈${t.minutes} min` : "–"}
+            {t.delayMin > 0 ? <small> +{t.delayMin} min</small> : null}
+          </span>
+        </li>
+      ))}
+      <li className="small muted tr-note">
+        Times are typical driving times (OpenStreetMap routing) plus delays
+        reported by promet.si on the way.
+      </li>
+    </ul>
+  );
+}
+
 // ---- the Outside tab -------------------------------------------------------------------
 
 export default function Outside({
@@ -904,6 +1138,9 @@ export default function Outside({
   reloadTraffic: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const here = useHere();
+  const center: [number, number] | null =
+    here?.at ?? (w?.lat != null && w?.lon != null ? [w.lat, w.lon] : null);
   const [stamp, setStamp] = useState(() => Date.now());
   const needsSetup =
     traffic &&
@@ -922,7 +1159,7 @@ export default function Outside({
   return (
     <div className="grid outside">
       <div className="outside-col">
-        <section className="card">
+        <section className="card ord-1">
           <h2>Weather · {w?.place ?? "…"}</h2>
           {!w ? (
             <p className="muted">Loading weather…</p>
@@ -1008,21 +1245,14 @@ export default function Outside({
             </>
           )}
         </section>
-        {w?.lat != null && w?.lon != null && (
-          <section className="card">
-            <h2>Weather map</h2>
-            <WindyMap lat={w.lat} lon={w.lon} />
-          </section>
-        )}
+        <WeatherMaps
+          center={center}
+          label={here ? "You" : (w?.place ?? "Home")}
+        />
       </div>
 
       <div className="outside-col">
-        <section className="card">
-          <h2>Radar</h2>
-          <RadarView />
-        </section>
-
-        <section className="card">
+        <section className="card ord-2">
           <div className="head">
             <h2>Traffic</h2>
             <button
@@ -1061,6 +1291,12 @@ export default function Outside({
           ) : (
             <EventList events={traffic.events} />
           )}
+          {traffic?.trips && traffic.trips.length > 0 && (
+            <>
+              <h3>Your trips</h3>
+              <TripList trips={traffic.trips} />
+            </>
+          )}
           {traffic?.travel && traffic.travel.length > 0 && (
             <>
               <h3>Travel times</h3>
@@ -1079,25 +1315,12 @@ export default function Outside({
               </ul>
             </>
           )}
-          {traffic?.cameras && traffic.cameras.length > 0 && (
-            <>
-              <h3>Cameras</h3>
-              <div className="tr-cams">
-                {traffic.cameras.map((c) => (
-                  <figure key={c.id}>
-                    <CamImg
-                      src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
-                      title={c.title}
-                    />
-                    <figcaption className="small">{c.title}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </>
-          )}
-          <h3>Map</h3>
+        </section>
+
+        <section className="card ord-4">
+          <h2>Traffic map</h2>
           {traffic && traffic.events !== null ? (
-            <TrafficMap t={traffic} />
+            <TrafficMap t={traffic} here={here?.at ?? null} />
           ) : (
             <PrometMap />
           )}
@@ -1108,6 +1331,23 @@ export default function Outside({
             </a>
           </p>
         </section>
+
+        {traffic?.cameras && traffic.cameras.length > 0 && (
+          <section className="card ord-5">
+            <h2>Cameras</h2>
+            <div className="tr-cams">
+              {traffic.cameras.map((c) => (
+                <figure key={c.id}>
+                  <CamImg
+                    src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
+                    title={c.title}
+                  />
+                  <figcaption className="small">{c.title}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

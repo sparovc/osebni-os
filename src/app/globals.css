@@ -502,7 +502,7 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .promet-wrap { margin: 6px 0; overflow: hidden; border-radius: 10px; }
 .promet-map { display: block; border: 0; transform-origin: 0 0; }
 .windy-card .radar-layers { flex-wrap: wrap; }
-.windy { display: block; width: 100%; height: clamp(360px, 60vh, 560px); border: 1px solid var(--line); border-radius: 12px; background: #0f1a26; }
+.windy { display: block; width: 100%; height: clamp(280px, 52vh, 560px); border: 1px solid var(--line); border-radius: 12px; background: #0f1a26; }
 .tr-cam-off { aspect-ratio: 16 / 9; border-radius: 10px; background: color-mix(in oklab, var(--line) 50%, transparent); display: grid; place-items: center; text-align: center; padding: 8px; }
 @media (max-width: 520px) {
   .wx-days li { grid-template-columns: 76px 30px minmax(0, 1fr); }
@@ -520,3 +520,27 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .tmap-key li { display: flex; align-items: center; gap: 5px; }
 .tmap-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid #111; }
 .tmap-key i.cam { background: #111; border: 2px solid #fff; outline: 1px solid var(--line); }
+
+/* Outside: zoom buttons on the radar, tabs, trips */
+.tabs-row { flex-wrap: wrap; }
+.radar-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; z-index: 1; }
+.radar-zoom button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 90%, transparent); color: var(--ink); font: 700 18px Archivo, sans-serif; cursor: pointer; }
+.radar-zoom button:disabled { opacity: .4; cursor: default; }
+.tr-trips li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tr-trips .what { display: grid; gap: 2px; min-width: 0; }
+.tr-trip-ev { color: var(--mut); overflow-wrap: anywhere; }
+.tr-trips li.st-closed { border-left: 4px solid #e5243b; padding-left: 8px; }
+.tr-trips li.st-slow { border-left: 4px solid #ffbf00; padding-left: 8px; }
+.tr-trips .tr-note { display: block; border: 0; }
+.tr-trip-add { display: grid; grid-template-columns: 1fr 1.4fr auto auto; gap: 6px; }
+@media (max-width: 560px) { .tr-trip-add { grid-template-columns: 1fr 1fr; } }
+.tmap-view { margin-left: auto; }
+.tmap-view .chip { min-height: 28px; padding: 3px 10px; }
+/* Phone: one column in a useful order (weather now, traffic, maps, cameras). */
+@media (max-width: 819px) {
+  .outside .outside-col { display: contents; }
+  .outside .ord-1 { order: 1; } .outside .ord-2 { order: 2; } .outside .ord-3 { order: 3; } .outside .ord-4 { order: 4; } .outside .ord-5 { order: 5; }
+}
+/* Markets: watchlist and search side by side on wide screens */
+.mk-pair { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 820px) { .mk-pair { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }

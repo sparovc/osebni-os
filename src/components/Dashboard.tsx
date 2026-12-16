@@ -182,7 +182,7 @@ export default function Dashboard() {
       .then(completeTraffic)
       .then(setTraffic)
       .catch((e) =>
-        setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [] }, home: "", homeAt: [46.05, 14.5], events: null, travel: null, cameras: null, error: (e as Error).message }),
+        setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [], trips: [] }, home: "", homeAt: [46.05, 14.5], events: null, travel: null, cameras: null, error: (e as Error).message }),
       );
   }, []);
 
