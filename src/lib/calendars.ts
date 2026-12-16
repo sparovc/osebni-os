@@ -27,6 +27,8 @@ const EXERCISE_RE = /\b(vaj[ae]?|vajah|seminar(?:i|ja|ju|ji|u|s)?|laboratorij\w*
 export function detectKind(...texts: (string | undefined)[]): Kind | undefined {
   const t = texts.filter(Boolean).join(" ");
   // Online lectures: "ONLINE" in the title, or held in the e-classroom / Teams / Zoom.
+  // FOV timetable marks e-lectures with "(e-P-)".
+  if (/\be-P\b/i.test(t) && !EXERCISE_RE.test(t.replace(/\be-P\b/gi, ""))) return "electure";
   const online = /\b(online|on-line|e-?predavanj\w*|e-?lecture|e-?učilnic\w*|e-?ucilnic\w*|ms teams|teams|zoom|webex)\b/i.test(t);
   if (online && /\b(predavanj\w*|lecture)\b|^P\b|\(P\)|\bP\s*[-–:]|\be-?predavanj/i.test(t)) return "electure";
   // A timetable slot in the school's e-classroom that isn't marked as exercises is an e-lecture too.
