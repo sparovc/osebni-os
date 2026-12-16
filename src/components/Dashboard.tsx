@@ -5,20 +5,43 @@ import Link from "next/link";
 import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
-import Outside, { TrafficCard, WeatherCard, type Traffic, type Weather } from "./Outside";
-import { completeTraffic } from "@/lib/trafficBrowser";
+import Outside, {
+  TrafficCard,
+  WeatherCard,
+  type Traffic,
+  type Weather,
+} from "./Outside";
+import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import Markets from "./Markets";
 import FinancePlan from "./FinancePlan";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
-import { KINDS, KIND_META, kindOf, type Kind, type KindOrOther } from "@/lib/kinds";
+import {
+  KINDS,
+  KIND_META,
+  kindOf,
+  type Kind,
+  type KindOrOther,
+} from "@/lib/kinds";
 
 type Note = { id: string; text: string; created: number };
 type Me = { username: string; name: string; place: string };
-type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
+type CalData = {
+  calendars: { name: string; color: string }[];
+  events: CalEvent[];
+  errors: string[];
+};
 type Range = "today" | "tomorrow" | "week";
 type View = "today" | "calendar" | "tasks" | "notes" | "markets" | "outside";
-type Draft = { id?: string; title: string; day: string; startTime: string; endTime: string; place: string; kind: Kind };
+type Draft = {
+  id?: string;
+  title: string;
+  day: string;
+  startTime: string;
+  endTime: string;
+  place: string;
+  kind: Kind;
+};
 type Pending = { items: (InputItem & { on: boolean })[]; ai: boolean };
 
 const VIEWS: { id: View; label: string }[] = [
@@ -26,7 +49,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "calendar", label: "Calendar" },
   { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
-  { id: "markets", label: "Markets" },
+  { id: "markets", label: "Finance" },
   { id: "outside", label: "Outside" },
 ];
 
@@ -45,9 +68,20 @@ async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   return j as T;
 }
 
-const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
-const shortDayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const timeFmt = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const dayFmt = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+const shortDayFmt = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
 
 function eventDay(e: CalEvent) {
   return e.allDay ? e.start : ymd(new Date(e.start));
@@ -64,7 +98,8 @@ function dayLabel(day: string, today: string) {
   return shortDayFmt.format(new Date(y, m - 1, d));
 }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const sortEvents = (l: CalEvent[]) => l.sort((a, b) => a.start.localeCompare(b.start));
+const sortEvents = (l: CalEvent[]) =>
+  l.sort((a, b) => a.start.localeCompare(b.start));
 
 /** Tasks and notes kept in the browser by the first version are moved to the account once. */
 let importing: Promise<void> | null = null;
@@ -83,10 +118,12 @@ function importOldBrowserData() {
     }
     try {
       const tasks = t ? JSON.parse(t) : [];
-      if (Array.isArray(tasks) && tasks.length) await api("/api/tasks", "POST", { tasks });
+      if (Array.isArray(tasks) && tasks.length)
+        await api("/api/tasks", "POST", { tasks });
       t = null;
       const notes = n ? JSON.parse(n) : [];
-      if (Array.isArray(notes) && notes.length) await api("/api/notes", "POST", { notes: [...notes].reverse() });
+      if (Array.isArray(notes) && notes.length)
+        await api("/api/notes", "POST", { notes: [...notes].reverse() });
       n = null;
     } catch {
       try {
@@ -100,7 +137,14 @@ function importOldBrowserData() {
 
 function describe(it: InputItem, today: string) {
   if (it.type === "note") return { kind: "Note", text: it.text, when: "" };
-  if (it.type === "task") return { kind: "Task", text: it.title, when: it.date ? `due ${dayLabel(it.date, today).toLowerCase()}` : "no date" };
+  if (it.type === "task")
+    return {
+      kind: "Task",
+      text: it.title,
+      when: it.date
+        ? `due ${dayLabel(it.date, today).toLowerCase()}`
+        : "no date",
+    };
   return {
     kind: it.kind ? KIND_META[it.kind].label.split(" ")[0] : "Event",
     text: it.title + (it.place ? ` · ${it.place}` : ""),
@@ -129,12 +173,16 @@ export default function Dashboard() {
   const [peek, setPeek] = useState<CalEvent | null>(null);
   const [peekErr, setPeekErr] = useState("");
   const [draftErr, setDraftErr] = useState("");
-  const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(null);
+  const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(
+    null,
+  );
   const [briefBusy, setBriefBusy] = useState(false);
   const [newTask, setNewTask] = useState({ title: "", date: "" });
   const [newNote, setNewNote] = useState("");
   const backdropDown = useRef(false);
-  const [undoItem, setUndoItem] = useState<{ type: "task"; item: Task } | { type: "note"; item: Note } | null>(null);
+  const [undoItem, setUndoItem] = useState<
+    { type: "task"; item: Task } | { type: "note"; item: Note } | null
+  >(null);
 
   useEffect(() => {
     setNow(new Date());
@@ -161,7 +209,14 @@ export default function Dashboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) return;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        /INPUT|TEXTAREA|SELECT/.test(el.tagName) ||
+        el.isContentEditable
+      )
+        return;
       const v = VIEWS[Number(e.key) - 1];
       if (v) go(v.id);
     };
@@ -182,21 +237,41 @@ export default function Dashboard() {
       .then(completeTraffic)
       .then(setTraffic)
       .catch((e) =>
-        setTraffic({ prefs: { roads: [], radiusKm: 0, routes: [], cameras: [], trips: [] }, home: "", homeAt: [46.05, 14.5], events: null, travel: null, cameras: null, error: (e as Error).message }),
+        setTraffic({
+          prefs: { roads: [], radiusKm: 0, routes: [], cameras: [], trips: [] },
+          home: "",
+          homeAt: [46.05, 14.5],
+          events: null,
+          travel: null,
+          cameras: null,
+          error: (e as Error).message,
+        }),
       );
   }, []);
 
   useEffect(() => {
     (async () => {
-      api<Me>("/api/me").then(setMe).catch(() => {});
+      api<Me>("/api/me")
+        .then(setMe)
+        .catch(() => {});
       await importOldBrowserData();
-      api<Task[]>("/api/tasks").then(setTasks).catch(() => {});
-      api<Note[]>("/api/notes").then(setNotes).catch(() => {});
+      api<Task[]>("/api/tasks")
+        .then(setTasks)
+        .catch(() => {});
+      api<Note[]>("/api/notes")
+        .then(setNotes)
+        .catch(() => {});
     })();
     loadCal();
-    api<{ text: string; ai: boolean }>("/api/brief").then(setAiBrief).catch(() => {});
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-    api<Weather>("/api/weather").then(setWeather).catch(() => setWeather({ place: "", error: "offline" }));
+    // A rewrite with traffic (below) may answer first; the stored one must not overwrite it.
+    api<{ text: string; ai: boolean }>("/api/brief")
+      .then((b) => setAiBrief((cur) => cur ?? b))
+      .catch(() => {});
+    if ("serviceWorker" in navigator)
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    api<Weather>("/api/weather")
+      .then(setWeather)
+      .catch(() => setWeather({ place: "", error: "offline" }));
     loadTraffic();
     const t = setInterval(() => {
       loadCal();
@@ -232,7 +307,9 @@ export default function Dashboard() {
     });
   }
 
-  type Item = { kind: "event"; key: string; sort: string; e: CalEvent } | { kind: "task"; key: string; sort: string; t: Task };
+  type Item =
+    | { kind: "event"; key: string; sort: string; e: CalEvent }
+    | { kind: "task"; key: string; sort: string; t: Task };
 
   const agenda = useMemo(
     () =>
@@ -240,9 +317,17 @@ export default function Dashboard() {
         const items: Item[] = [];
         for (const e of cal?.events ?? []) {
           if (hiddenKinds.includes(kindOf(e))) continue;
-          if (eventCovers(e, day)) items.push({ kind: "event", key: e.id, sort: e.allDay ? "00:00" : timeFmt.format(new Date(e.start)), e });
+          if (eventCovers(e, day))
+            items.push({
+              kind: "event",
+              key: e.id,
+              sort: e.allDay ? "00:00" : timeFmt.format(new Date(e.start)),
+              e,
+            });
         }
-        for (const t of tasks) if (t.date === day) items.push({ kind: "task", key: t.id, sort: t.time ?? "23:59", t });
+        for (const t of tasks)
+          if (t.date === day)
+            items.push({ kind: "task", key: t.id, sort: t.time ?? "23:59", t });
         items.sort((a, b) => a.sort.localeCompare(b.sort));
         return { day, items };
       }),
@@ -254,10 +339,30 @@ export default function Dashboard() {
   const overdue = open.filter((t) => t.date && t.date < today);
   const columns = useMemo(
     () => [
-      { id: "now", title: "Today", hint: "due today or overdue", list: open.filter((t) => t.date && t.date <= today) },
-      { id: "week", title: "This week", hint: "until Sunday", list: open.filter((t) => t.date && t.date > today && t.date <= weekEnd) },
-      { id: "later", title: "Later", hint: "after this week", list: open.filter((t) => t.date && t.date > weekEnd) },
-      { id: "nodate", title: "No date", hint: "whenever", list: open.filter((t) => !t.date) },
+      {
+        id: "now",
+        title: "Today",
+        hint: "due today or overdue",
+        list: open.filter((t) => t.date && t.date <= today),
+      },
+      {
+        id: "week",
+        title: "This week",
+        hint: "until Sunday",
+        list: open.filter((t) => t.date && t.date > today && t.date <= weekEnd),
+      },
+      {
+        id: "later",
+        title: "Later",
+        hint: "after this week",
+        list: open.filter((t) => t.date && t.date > weekEnd),
+      },
+      {
+        id: "nodate",
+        title: "No date",
+        hint: "whenever",
+        list: open.filter((t) => !t.date),
+      },
     ],
     [open, today, weekEnd],
   );
@@ -265,31 +370,82 @@ export default function Dashboard() {
   const briefing = useMemo(() => {
     if (!now) return "";
     const todays = (cal?.events ?? []).filter((e) => eventCovers(e, today));
-    const upcoming = todays.filter((e) => !e.allDay && new Date(e.end ?? e.start) > now).sort((a, b) => a.start.localeCompare(b.start));
+    const upcoming = todays
+      .filter((e) => !e.allDay && new Date(e.end ?? e.start) > now)
+      .sort((a, b) => a.start.localeCompare(b.start));
     const parts: string[] = [];
-    if (me?.name) parts.push(`${now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Hi" : "Good evening"}, ${me.name}.`);
+    if (me?.name)
+      parts.push(
+        `${now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Hi" : "Good evening"}, ${me.name}.`,
+      );
     if (!todays.length) parts.push("Nothing in your calendar today.");
-    else if (upcoming.length) parts.push(`${plural(todays.length, "event")} today, next at ${timeFmt.format(new Date(upcoming[0].start))}: ${upcoming[0].title}.`);
+    else if (upcoming.length)
+      parts.push(
+        `${plural(todays.length, "event")} today, next at ${timeFmt.format(new Date(upcoming[0].start))}: ${upcoming[0].title}.`,
+      );
     else parts.push("Today's events are over.");
-    if (dueNow.length) parts.push(`Open tasks: ${dueNow.length}${overdue.length ? `, ${overdue.length} overdue` : ""}.`);
+    if (dueNow.length)
+      parts.push(
+        `Open tasks: ${dueNow.length}${overdue.length ? `, ${overdue.length} overdue` : ""}.`,
+      );
     if (weather?.now && weather.now.temp !== null) {
       const rain = weather.days?.[0]?.rain ?? 0;
-      parts.push(`Outside ${Math.round(weather.now.temp)} °C, ${weather.now.text.toLowerCase()}${rain >= 2 ? `, about ${Math.round(rain)} mm of rain today, take an umbrella` : ""}.`);
+      parts.push(
+        `Outside ${Math.round(weather.now.temp)} °C, ${weather.now.text.toLowerCase()}${rain >= 2 ? `, about ${Math.round(rain)} mm of rain today, take an umbrella` : ""}.`,
+      );
     }
-    if (weather?.warnings?.length) parts.push(`ARSO warning: ${weather.warnings[0].headline.replace(/\s*-\s*Slovenia.*$/, "")}.`);
+    if (weather?.warnings?.length)
+      parts.push(
+        `ARSO warning: ${weather.warnings[0].headline.replace(/\s*-\s*Slovenia.*$/, "")}.`,
+      );
     return parts.join(" ");
   }, [now, me, cal, today, dueNow.length, overdue.length, weather]);
 
   async function refreshBrief() {
     setBriefBusy(true);
     try {
-      setAiBrief(await api<{ text: string; ai: boolean }>("/api/brief", "POST"));
+      const tr = traffic ? briefTraffic(traffic) : null;
+      setAiBrief(
+        await api<{ text: string; ai: boolean }>(
+          "/api/brief",
+          "POST",
+          tr ? { traffic: tr } : {},
+        ),
+      );
     } catch {}
     setBriefBusy(false);
   }
 
+  // The server usually can't reach promet.si, so once a day (and when traffic changes a lot) the browser
+  // rewrites the briefing with the traffic it worked out.
+  useEffect(() => {
+    const tr = traffic ? briefTraffic(traffic) : null;
+    if (!tr || !today) return;
+    const sig = JSON.stringify([
+      tr.events.map((e) => e.title),
+      tr.trips.map((t) => Math.round(t.delayMin / 10)),
+    ]);
+    const key = `oos-brief-traffic-${today}`;
+    try {
+      if (localStorage.getItem(key) === sig) return;
+      localStorage.setItem(key, sig);
+    } catch {
+      return;
+    }
+    api<{ text: string; ai: boolean }>("/api/brief", "POST", { traffic: tr })
+      .then(setAiBrief)
+      .catch(() => {});
+  }, [traffic, today]);
+
   function addEventLocal(ev: CalEvent) {
-    setCal((c) => (c ? { ...c, events: sortEvents([...c.events.filter((x) => x.id !== ev.id), ev]) } : c));
+    setCal((c) =>
+      c
+        ? {
+            ...c,
+            events: sortEvents([...c.events.filter((x) => x.id !== ev.id), ev]),
+          }
+        : c,
+    );
     setCalKey((k) => k + 1);
   }
 
@@ -302,11 +458,21 @@ export default function Dashboard() {
         setNotes((l) => [n, ...l]);
         done.push("a note");
       } else if (it.type === "task") {
-        const t = await api<Task>("/api/tasks", "POST", { title: it.title, date: it.date });
+        const t = await api<Task>("/api/tasks", "POST", {
+          title: it.title,
+          date: it.date,
+        });
         setTasks((l) => [...l, t]);
         done.push(`task “${it.title}”`);
       } else {
-        const ev = await api<CalEvent>("/api/events", "POST", { title: it.title, day: it.date, startTime: it.start ?? "", endTime: it.end ?? "", place: it.place ?? "", kind: it.kind ?? "personal" });
+        const ev = await api<CalEvent>("/api/events", "POST", {
+          title: it.title,
+          day: it.date,
+          startTime: it.start ?? "",
+          endTime: it.end ?? "",
+          place: it.place ?? "",
+          kind: it.kind ?? "personal",
+        });
         addEventLocal(ev);
         done.push(`event “${it.title}”`);
       }
@@ -318,7 +484,9 @@ export default function Dashboard() {
     e.preventDefault();
     const text = cmd.trim();
     if (!text) {
-      setFlash("Try “tomorrow 3pm coffee with Maja and buy milk by Friday”, or “n: gift idea”.");
+      setFlash(
+        "Try “tomorrow 3pm coffee with Maja and buy milk by Friday”, or “n: gift idea”.",
+      );
       return;
     }
     setCmdBusy(true);
@@ -331,12 +499,21 @@ export default function Dashboard() {
         setCmd("");
         return;
       }
-      const r = await api<{ items: InputItem[]; ai: boolean }>("/api/ai/parse", "POST", { text });
+      const r = await api<{ items: InputItem[]; ai: boolean }>(
+        "/api/ai/parse",
+        "POST",
+        { text },
+      );
       if (!r.items.length) {
-        setFlash("Couldn't find anything to add. Try “tomorrow 10:00 exam” or “buy milk”.");
+        setFlash(
+          "Couldn't find anything to add. Try “tomorrow 10:00 exam” or “buy milk”.",
+        );
         return;
       }
-      setPending({ items: r.items.map((it) => ({ ...it, on: true })), ai: r.ai });
+      setPending({
+        items: r.items.map((it) => ({ ...it, on: true })),
+        ai: r.ai,
+      });
     } catch (err) {
       setFlash((err as Error).message);
     } finally {
@@ -346,11 +523,13 @@ export default function Dashboard() {
 
   async function confirmPending() {
     if (!pending) return;
-    const chosen = pending.items.filter((i) => i.on).map((i) => {
-      const it: Partial<typeof i> = { ...i };
-      delete it.on;
-      return it as InputItem;
-    });
+    const chosen = pending.items
+      .filter((i) => i.on)
+      .map((i) => {
+        const it: Partial<typeof i> = { ...i };
+        delete it.on;
+        return it as InputItem;
+      });
     setCmdBusy(true);
     try {
       setFlash(chosen.length ? await saveItems(chosen) : "Nothing added.");
@@ -364,9 +543,13 @@ export default function Dashboard() {
   }
 
   async function toggle(t: Task) {
-    setTasks((l) => l.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)));
+    setTasks((l) =>
+      l.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)),
+    );
     api(`/api/tasks/${t.id}`, "PATCH", { done: !t.done }).catch(() =>
-      setTasks((l) => l.map((x) => (x.id === t.id ? { ...x, done: t.done } : x))),
+      setTasks((l) =>
+        l.map((x) => (x.id === t.id ? { ...x, done: t.done } : x)),
+      ),
     );
   }
   async function removeTask(t: Task) {
@@ -377,13 +560,18 @@ export default function Dashboard() {
   async function clearDone() {
     const done = tasks.filter((t) => t.done);
     setTasks((l) => l.filter((t) => !t.done));
-    await Promise.all(done.map((t) => api(`/api/tasks/${t.id}`, "DELETE").catch(() => {})));
+    await Promise.all(
+      done.map((t) => api(`/api/tasks/${t.id}`, "DELETE").catch(() => {})),
+    );
   }
   async function addTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTask.title.trim()) return;
     try {
-      const t = await api<Task>("/api/tasks", "POST", { title: newTask.title, date: newTask.date || null });
+      const t = await api<Task>("/api/tasks", "POST", {
+        title: newTask.title,
+        date: newTask.date || null,
+      });
       setTasks((l) => [...l, t]);
       setNewTask({ title: "", date: "" });
     } catch (err) {
@@ -421,7 +609,15 @@ export default function Dashboard() {
 
   function newEvent(d: Partial<Draft> = {}) {
     setDraftErr("");
-    setDraft({ title: "", day: today, startTime: "", endTime: "", place: "", kind: "personal", ...d });
+    setDraft({
+      title: "",
+      day: today,
+      startTime: "",
+      endTime: "",
+      place: "",
+      kind: "personal",
+      ...d,
+    });
   }
   function editEvent(e: CalEvent) {
     if (!e.own) {
@@ -429,11 +625,33 @@ export default function Dashboard() {
       return setPeek(e);
     }
     setDraftErr("");
-    setDraft({ id: e.own.id, title: e.title, day: e.own.day, startTime: e.own.startTime ?? "", endTime: e.own.endTime ?? "", place: e.location ?? "", kind: e.kind ?? "personal" });
+    setDraft({
+      id: e.own.id,
+      title: e.title,
+      day: e.own.day,
+      startTime: e.own.startTime ?? "",
+      endTime: e.own.endTime ?? "",
+      place: e.location ?? "",
+      kind: e.kind ?? "personal",
+    });
   }
-  async function moveEvent(e: CalEvent, day: string, startTime: string, endTime: string) {
+  async function moveEvent(
+    e: CalEvent,
+    day: string,
+    startTime: string,
+    endTime: string,
+  ) {
     try {
-      addEventLocal(await api<CalEvent>(`/api/events/${e.own!.id}`, "PATCH", { title: e.title, day, startTime, endTime, place: e.location ?? "", kind: e.kind ?? "personal" }));
+      addEventLocal(
+        await api<CalEvent>(`/api/events/${e.own!.id}`, "PATCH", {
+          title: e.title,
+          day,
+          startTime,
+          endTime,
+          place: e.location ?? "",
+          kind: e.kind ?? "personal",
+        }),
+      );
     } catch (err) {
       setFlash((err as Error).message);
     }
@@ -442,7 +660,13 @@ export default function Dashboard() {
     ev.preventDefault();
     if (!draft) return;
     try {
-      addEventLocal(await api<CalEvent>(draft.id ? `/api/events/${draft.id}` : "/api/events", draft.id ? "PATCH" : "POST", draft));
+      addEventLocal(
+        await api<CalEvent>(
+          draft.id ? `/api/events/${draft.id}` : "/api/events",
+          draft.id ? "PATCH" : "POST",
+          draft,
+        ),
+      );
       setDraft(null);
     } catch (err) {
       setDraftErr((err as Error).message);
@@ -452,13 +676,38 @@ export default function Dashboard() {
   async function hideEvent(e: CalEvent, all: boolean) {
     setPeekErr("");
     try {
-      await api("/api/hidden", "POST", all
-        ? { type: "series", value: `${e.cal}\u0001${e.title}`, label: `${e.title} (${e.cal}, all)` }
-        : { type: "one", value: e.id, label: `${e.title} · ${e.allDay ? e.start : shortDayFmt.format(new Date(e.start))}` });
-      setCal((c) => (c ? { ...c, events: c.events.filter((x) => (all ? !(x.cal === e.cal && x.title === e.title) : x.id !== e.id)) } : c));
+      await api(
+        "/api/hidden",
+        "POST",
+        all
+          ? {
+              type: "series",
+              value: `${e.cal}\u0001${e.title}`,
+              label: `${e.title} (${e.cal}, all)`,
+            }
+          : {
+              type: "one",
+              value: e.id,
+              label: `${e.title} · ${e.allDay ? e.start : shortDayFmt.format(new Date(e.start))}`,
+            },
+      );
+      setCal((c) =>
+        c
+          ? {
+              ...c,
+              events: c.events.filter((x) =>
+                all ? !(x.cal === e.cal && x.title === e.title) : x.id !== e.id,
+              ),
+            }
+          : c,
+      );
       setCalKey((k) => k + 1);
       setPeek(null);
-      setFlash(all ? `Hidden: every “${e.title}”. Undo in Settings → Hidden events.` : "Hidden. Undo in Settings → Hidden events.");
+      setFlash(
+        all
+          ? `Hidden: every “${e.title}”. Undo in Settings → Hidden events.`
+          : "Hidden. Undo in Settings → Hidden events.",
+      );
     } catch (err) {
       setPeekErr((err as Error).message);
     }
@@ -467,7 +716,11 @@ export default function Dashboard() {
     if (!draft?.id) return;
     try {
       await api(`/api/events/${draft.id}`, "DELETE");
-      setCal((c) => (c ? { ...c, events: c.events.filter((x) => x.id !== `own:${draft.id}`) } : c));
+      setCal((c) =>
+        c
+          ? { ...c, events: c.events.filter((x) => x.id !== `own:${draft.id}`) }
+          : c,
+      );
       setCalKey((k) => k + 1);
       setDraft(null);
     } catch (err) {
@@ -478,9 +731,13 @@ export default function Dashboard() {
   const w = weather;
 
   const taskRow = (t: Task) => (
-    <li key={t.id} className={t.done ? "done" : t.date && t.date < today ? "late" : ""}>
+    <li
+      key={t.id}
+      className={t.done ? "done" : t.date && t.date < today ? "late" : ""}
+    >
       <label>
-        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} /> {t.title}
+        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />{" "}
+        {t.title}
       </label>
       {t.date && (
         <small>
@@ -489,9 +746,20 @@ export default function Dashboard() {
         </small>
       )}
       {t.synced ? (
-        <span className="synced" title="Deadline from a linked calendar. Tick it when done; it updates on its own.">⟳</span>
+        <span
+          className="synced"
+          title="Deadline from a linked calendar. Tick it when done; it updates on its own."
+        >
+          ⟳
+        </span>
       ) : (
-        <button className="x" aria-label={`Delete ${t.title}`} onClick={() => removeTask(t)}>×</button>
+        <button
+          className="x"
+          aria-label={`Delete ${t.title}`}
+          onClick={() => removeTask(t)}
+        >
+          ×
+        </button>
       )}
     </li>
   );
@@ -504,22 +772,34 @@ export default function Dashboard() {
           <div className="date">{now ? dayFmt.format(now) : ""}</div>
         </div>
         <div className="top-r">
-          <Link href="/settings" className="me" aria-label="Settings and profile">
+          <Link
+            href="/settings"
+            className="me"
+            aria-label="Settings and profile"
+          >
             {me?.name || me?.username || "Profile"} · Settings
           </Link>
           <div className="wx" aria-live="polite">
             {w?.now && w.now.temp !== null ? (
-              <button className="wx-btn as-link" onClick={() => go("outside")} aria-label={`Weather: ${Math.round(w.now.temp)} degrees, ${w.now.text}. Open weather and traffic`}>
+              <button
+                className="wx-btn as-link"
+                onClick={() => go("outside")}
+                aria-label={`Weather: ${Math.round(w.now.temp)} degrees, ${w.now.text}. Open weather and traffic`}
+              >
                 <div className="wx-t">{Math.round(w.now.temp)}°</div>
                 <div className="wx-d">
                   {w.place}
                   <br />
                   {w.now.text}
-                  {w.warnings?.length ? <span className="wx-alert"> · ⚠ warning</span> : null}
+                  {w.warnings?.length ? (
+                    <span className="wx-alert"> · ⚠ warning</span>
+                  ) : null}
                 </div>
               </button>
             ) : (
-              <div className="wx-d">{w?.error ? "Weather unavailable" : "Loading weather…"}</div>
+              <div className="wx-d">
+                {w?.error ? "Weather unavailable" : "Loading weather…"}
+              </div>
             )}
           </div>
         </div>
@@ -540,16 +820,29 @@ export default function Dashboard() {
           enterKeyHint="send"
           maxLength={500}
         />
-        <button type="submit" disabled={cmdBusy}>{cmdBusy ? "…" : "Add"}</button>
+        <button type="submit" disabled={cmdBusy}>
+          {cmdBusy ? "…" : "Add"}
+        </button>
       </form>
-      {flash && <p className="flash" role="status">{flash}</p>}
+      {flash && (
+        <p className="flash" role="status">
+          {flash}
+        </p>
+      )}
 
       {pending && (
         <section className="card confirm" aria-labelledby="cf-h">
           <div className="head">
             <h2 id="cf-h">
               Add these?
-              {pending.ai && <span className="ai" title="Read by AI (Groq). Check before adding.">AI</span>}
+              {pending.ai && (
+                <span
+                  className="ai"
+                  title="Read by AI (Groq). Check before adding."
+                >
+                  AI
+                </span>
+              )}
             </h2>
           </div>
           <ul className="list">
@@ -561,9 +854,27 @@ export default function Dashboard() {
                     <input
                       type="checkbox"
                       checked={it.on}
-                      onChange={() => setPending({ ...pending, items: pending.items.map((x, j) => (j === i ? { ...x, on: !x.on } : x)) })}
+                      onChange={() =>
+                        setPending({
+                          ...pending,
+                          items: pending.items.map((x, j) =>
+                            j === i ? { ...x, on: !x.on } : x,
+                          ),
+                        })
+                      }
                     />
-                    <span className={`kind k-${it.type}`} style={it.type === "event" ? { background: KIND_META[it.kind ?? "personal"].color, color: KIND_META[it.kind ?? "personal"].ink } : undefined}>
+                    <span
+                      className={`kind k-${it.type}`}
+                      style={
+                        it.type === "event"
+                          ? {
+                              background:
+                                KIND_META[it.kind ?? "personal"].color,
+                              color: KIND_META[it.kind ?? "personal"].ink,
+                            }
+                          : undefined
+                      }
+                    >
                       {d.kind}
                     </span>
                     <span className="txt">
@@ -576,8 +887,14 @@ export default function Dashboard() {
             })}
           </ul>
           <div className="actions">
-            <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
-            <button className="btn" onClick={confirmPending} disabled={cmdBusy || !pending.items.some((i) => i.on)}>
+            <button className="btn ghost" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn"
+              onClick={confirmPending}
+              disabled={cmdBusy || !pending.items.some((i) => i.on)}
+            >
               Add {pending.items.filter((i) => i.on).length}
             </button>
           </div>
@@ -586,10 +903,21 @@ export default function Dashboard() {
 
       <nav className="views" role="tablist" aria-label="Sections">
         {VIEWS.map((v) => (
-          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "on" : ""} onClick={() => go(v.id)} title={`Key ${VIEWS.indexOf(v) + 1}`}>
+          <button
+            key={v.id}
+            role="tab"
+            aria-selected={view === v.id}
+            className={view === v.id ? "on" : ""}
+            onClick={() => go(v.id)}
+            title={`Key ${VIEWS.indexOf(v) + 1}`}
+          >
             {v.label}
-            {v.id === "tasks" && dueNow.length > 0 && <span className="count">{dueNow.length}</span>}
-            {v.id === "notes" && notes.length > 0 && <span className="count">{notes.length}</span>}
+            {v.id === "tasks" && dueNow.length > 0 && (
+              <span className="count">{dueNow.length}</span>
+            )}
+            {v.id === "notes" && notes.length > 0 && (
+              <span className="count">{notes.length}</span>
+            )}
           </button>
         ))}
       </nav>
@@ -600,9 +928,21 @@ export default function Dashboard() {
             <div className="head">
               <h2>
                 Briefing
-                {aiBrief?.ai && <span className="ai" title="Written by AI (Groq) from your calendar, tasks and weather">AI</span>}
+                {aiBrief?.ai && (
+                  <span
+                    className="ai"
+                    title="Written by AI (Groq) from your calendar, tasks and weather"
+                  >
+                    AI
+                  </span>
+                )}
               </h2>
-              <button className="re" onClick={refreshBrief} disabled={briefBusy} aria-label="Write the briefing again">
+              <button
+                className="re"
+                onClick={refreshBrief}
+                disabled={briefBusy}
+                aria-label="Write the briefing again"
+              >
                 {briefBusy ? "Writing…" : "Refresh"}
               </button>
             </div>
@@ -615,8 +955,18 @@ export default function Dashboard() {
                 <h2>Schedule</h2>
                 <div className="tabs" role="tablist">
                   {(["today", "tomorrow", "week"] as Range[]).map((t) => (
-                    <button key={t} role="tab" aria-selected={range === t} className={range === t ? "on" : ""} onClick={() => setRange(t)}>
-                      {t === "today" ? "Today" : t === "tomorrow" ? "Tomorrow" : "7 days"}
+                    <button
+                      key={t}
+                      role="tab"
+                      aria-selected={range === t}
+                      className={range === t ? "on" : ""}
+                      onClick={() => setRange(t)}
+                    >
+                      {t === "today"
+                        ? "Today"
+                        : t === "tomorrow"
+                          ? "Tomorrow"
+                          : "7 days"}
                     </button>
                   ))}
                 </div>
@@ -624,45 +974,83 @@ export default function Dashboard() {
               {!cal && !calErr && <p className="muted">Loading calendars…</p>}
               {calErr && (
                 <p className="muted">
-                  Couldn&apos;t load calendars. <button className="link" onClick={loadCal}>Try again</button>
+                  Couldn&apos;t load calendars.{" "}
+                  <button className="link" onClick={loadCal}>
+                    Try again
+                  </button>
                 </p>
               )}
               {cal && cal.calendars.length === 0 && (
                 <p className="muted">
-                  No calendars linked. <Link href="/settings">Link Google, Apple or your school calendar</Link>.
+                  No calendars linked.{" "}
+                  <Link href="/settings">
+                    Link Google, Apple or your school calendar
+                  </Link>
+                  .
                 </p>
               )}
               {agenda.map(({ day, items }) => (
                 <div key={day} className="day">
                   {range === "week" && <h3>{dayLabel(day, today)}</h3>}
                   {items.length === 0 ? (
-                    <p className="muted small">{range === "week" ? "Free." : "Nothing scheduled."}</p>
+                    <p className="muted small">
+                      {range === "week" ? "Free." : "Nothing scheduled."}
+                    </p>
                   ) : (
                     <ul className="list">
                       {items.map((it) =>
                         it.kind === "event" ? (
                           <li key={it.key} className="ev">
-                            <span className="when">{it.e.allDay ? "all day" : timeFmt.format(new Date(it.e.start))}</span>
+                            <span className="when">
+                              {it.e.allDay
+                                ? "all day"
+                                : timeFmt.format(new Date(it.e.start))}
+                            </span>
                             {it.e.own ? (
-                              <button className="what as-link" onClick={() => editEvent(it.e)}>
+                              <button
+                                className="what as-link"
+                                onClick={() => editEvent(it.e)}
+                              >
                                 {it.e.title}
-                                {it.e.location && <small>{it.e.location}</small>}
+                                {it.e.location && (
+                                  <small>{it.e.location}</small>
+                                )}
                               </button>
                             ) : (
-                              <button className="what as-link" onClick={() => setPeek(it.e)}>
+                              <button
+                                className="what as-link"
+                                onClick={() => setPeek(it.e)}
+                              >
                                 {it.e.title}
-                                {it.e.location && <small>{it.e.location}</small>}
+                                {it.e.location && (
+                                  <small>{it.e.location}</small>
+                                )}
                               </button>
                             )}
-                            <span className="dot k" style={{ background: KIND_META[kindOf(it.e)].color, color: KIND_META[kindOf(it.e)].ink }} title={KIND_META[kindOf(it.e)].label}>
+                            <span
+                              className="dot k"
+                              style={{
+                                background: KIND_META[kindOf(it.e)].color,
+                                color: KIND_META[kindOf(it.e)].ink,
+                              }}
+                              title={KIND_META[kindOf(it.e)].label}
+                            >
                               {it.e.cal}
                             </span>
                           </li>
                         ) : (
-                          <li key={it.key} className={`ev task ${it.t.done ? "done" : ""}`}>
+                          <li
+                            key={it.key}
+                            className={`ev task ${it.t.done ? "done" : ""}`}
+                          >
                             <span className="when">—</span>
                             <label className="what">
-                              <input type="checkbox" checked={it.t.done} onChange={() => toggle(it.t)} /> {it.t.title}
+                              <input
+                                type="checkbox"
+                                checked={it.t.done}
+                                onChange={() => toggle(it.t)}
+                              />{" "}
+                              {it.t.title}
                             </label>
                             <span className="dot me">task</span>
                           </li>
@@ -673,20 +1061,51 @@ export default function Dashboard() {
                 </div>
               ))}
               <div className="row-btns">
-                <button className="btn add" onClick={() => newEvent({ day: range === "tomorrow" ? tomorrow : today })}>+ Event</button>
-                <button className="btn ghost add" onClick={() => go("calendar")}>Open calendar</button>
+                <button
+                  className="btn add"
+                  onClick={() =>
+                    newEvent({ day: range === "tomorrow" ? tomorrow : today })
+                  }
+                >
+                  + Event
+                </button>
+                <button
+                  className="btn ghost add"
+                  onClick={() => go("calendar")}
+                >
+                  Open calendar
+                </button>
               </div>
-              {cal && cal.errors.length > 0 && <p className="err small">Problem with: {cal.errors.join(", ")}</p>}
-              {cal && cal.events.length > 0 && <KindLegend hidden={hiddenKinds} onToggle={toggleKind} />}
+              {cal && cal.errors.length > 0 && (
+                <p className="err small">
+                  Problem with: {cal.errors.join(", ")}
+                </p>
+              )}
+              {cal && cal.events.length > 0 && (
+                <KindLegend hidden={hiddenKinds} onToggle={toggleKind} />
+              )}
             </section>
 
             <section className="card">
               <h2>Tasks · {dueNow.length} for now</h2>
-              {dueNow.length === 0 && <p className="muted">Nothing due. Add a task in the line above.</p>}
+              {dueNow.length === 0 && (
+                <p className="muted">
+                  Nothing due. Add a task in the line above.
+                </p>
+              )}
               <ul className="list tasks">
-                {[...dueNow].sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || a.created - b.created).slice(0, 8).map(taskRow)}
+                {[...dueNow]
+                  .sort(
+                    (a, b) =>
+                      (a.date ?? "9").localeCompare(b.date ?? "9") ||
+                      a.created - b.created,
+                  )
+                  .slice(0, 8)
+                  .map(taskRow)}
               </ul>
-              <button className="link" onClick={() => go("tasks")}>All tasks →</button>
+              <button className="link" onClick={() => go("tasks")}>
+                All tasks →
+              </button>
             </section>
 
             <WeatherCard w={w} today={today} onMore={() => go("outside")} />
@@ -714,8 +1133,21 @@ export default function Dashboard() {
       {view === "tasks" && (
         <div className="single">
           <form className="card addrow" onSubmit={addTask}>
-            <input value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} placeholder="New task" aria-label="New task" maxLength={200} />
-            <input type="date" value={newTask.date} onChange={(e) => setNewTask({ ...newTask, date: e.target.value })} aria-label="Due date (optional)" />
+            <input
+              value={newTask.title}
+              onChange={(e) =>
+                setNewTask({ ...newTask, title: e.target.value })
+              }
+              placeholder="New task"
+              aria-label="New task"
+              maxLength={200}
+            />
+            <input
+              type="date"
+              value={newTask.date}
+              onChange={(e) => setNewTask({ ...newTask, date: e.target.value })}
+              aria-label="Due date (optional)"
+            />
             <button className="btn">Add</button>
           </form>
           <div className="cols">
@@ -725,7 +1157,15 @@ export default function Dashboard() {
                   {c.title} · {c.list.length}
                 </h2>
                 <p className="small muted">{c.hint}</p>
-                <ul className="list tasks">{[...c.list].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.created - b.created).map(taskRow)}</ul>
+                <ul className="list tasks">
+                  {[...c.list]
+                    .sort(
+                      (a, b) =>
+                        (a.date ?? "").localeCompare(b.date ?? "") ||
+                        a.created - b.created,
+                    )
+                    .map(taskRow)}
+                </ul>
                 {c.list.length === 0 && <p className="muted small">Empty.</p>}
               </section>
             ))}
@@ -733,8 +1173,12 @@ export default function Dashboard() {
           {tasks.some((t) => t.done) && (
             <details className="card help">
               <summary>Done · {tasks.filter((t) => t.done).length}</summary>
-              <ul className="list tasks">{tasks.filter((t) => t.done).map(taskRow)}</ul>
-              <button className="link" onClick={clearDone}>Clear done tasks</button>
+              <ul className="list tasks">
+                {tasks.filter((t) => t.done).map(taskRow)}
+              </ul>
+              <button className="link" onClick={clearDone}>
+                Clear done tasks
+              </button>
             </details>
           )}
         </div>
@@ -749,22 +1193,48 @@ export default function Dashboard() {
         </>
       )}
 
-      {view === "outside" && <Outside w={w} today={today} traffic={traffic} reloadTraffic={loadTraffic} />}
+      {view === "outside" && (
+        <Outside
+          w={w}
+          today={today}
+          traffic={traffic}
+          reloadTraffic={loadTraffic}
+        />
+      )}
 
       {view === "notes" && (
         <div className="single">
           <form className="card addrow" onSubmit={addNote}>
-            <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Write a note…" aria-label="New note" rows={2} maxLength={1000} />
+            <textarea
+              value={newNote}
+              onChange={(e) => setNewNote(e.target.value)}
+              placeholder="Write a note…"
+              aria-label="New note"
+              rows={2}
+              maxLength={1000}
+            />
             <button className="btn">Save</button>
           </form>
-          {notes.length === 0 && <p className="muted">No notes yet. You can also type “n: …” in the line above.</p>}
+          {notes.length === 0 && (
+            <p className="muted">
+              No notes yet. You can also type “n: …” in the line above.
+            </p>
+          )}
           <div className="notes-grid">
             {notes.map((n) => (
               <article key={n.id} className="card note">
                 <p>{n.text}</p>
                 <footer>
-                  <small className="muted">{dayLabel(ymd(new Date(n.created)), today)}</small>
-                  <button className="x" aria-label="Delete note" onClick={() => removeNote(n)}>×</button>
+                  <small className="muted">
+                    {dayLabel(ymd(new Date(n.created)), today)}
+                  </small>
+                  <button
+                    className="x"
+                    aria-label="Delete note"
+                    onClick={() => removeNote(n)}
+                  >
+                    ×
+                  </button>
                 </footer>
               </article>
             ))}
@@ -779,62 +1249,176 @@ export default function Dashboard() {
           aria-modal="true"
           aria-labelledby="ev-h"
           // Closes only when the press also started on the backdrop: the click that follows a tap on the calendar must not close it.
-          onPointerDown={(e) => (backdropDown.current = e.target === e.currentTarget)}
-          onClick={(e) => e.target === e.currentTarget && backdropDown.current && setDraft(null)}
+          onPointerDown={(e) =>
+            (backdropDown.current = e.target === e.currentTarget)
+          }
+          onClick={(e) =>
+            e.target === e.currentTarget &&
+            backdropDown.current &&
+            setDraft(null)
+          }
         >
           <form className="card sheet" onSubmit={saveDraft}>
             <h2 id="ev-h">{draft.id ? "Edit event" : "New event"}</h2>
             <label htmlFor="ev-title">Title</label>
-            <input id="ev-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required maxLength={200} autoFocus />
+            <input
+              id="ev-title"
+              value={draft.title}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              required
+              maxLength={200}
+              autoFocus
+            />
             <label htmlFor="ev-day">Date</label>
-            <input id="ev-day" type="date" value={draft.day} onChange={(e) => setDraft({ ...draft, day: e.target.value })} required />
+            <input
+              id="ev-day"
+              type="date"
+              value={draft.day}
+              onChange={(e) => setDraft({ ...draft, day: e.target.value })}
+              required
+            />
             <div className="two">
               <div>
                 <label htmlFor="ev-start">Start</label>
-                <input id="ev-start" type="time" value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
+                <input
+                  id="ev-start"
+                  type="time"
+                  value={draft.startTime}
+                  onChange={(e) =>
+                    setDraft({ ...draft, startTime: e.target.value })
+                  }
+                />
               </div>
               <div>
                 <label htmlFor="ev-end">End</label>
-                <input id="ev-end" type="time" value={draft.endTime} onChange={(e) => setDraft({ ...draft, endTime: e.target.value })} disabled={!draft.startTime} />
+                <input
+                  id="ev-end"
+                  type="time"
+                  value={draft.endTime}
+                  onChange={(e) =>
+                    setDraft({ ...draft, endTime: e.target.value })
+                  }
+                  disabled={!draft.startTime}
+                />
               </div>
             </div>
-            <p className="small muted">Without a time the event lasts all day.</p>
-            <span className="lbl" id="ev-kind">Type</span>
+            <p className="small muted">
+              Without a time the event lasts all day.
+            </p>
+            <span className="lbl" id="ev-kind">
+              Type
+            </span>
             <div className="kpick" role="group" aria-labelledby="ev-kind">
               {KINDS.map((k) => (
-                <button key={k} type="button" aria-pressed={draft.kind === k} onClick={() => setDraft({ ...draft, kind: k })}>
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={draft.kind === k}
+                  onClick={() => setDraft({ ...draft, kind: k })}
+                >
                   <i style={{ background: KIND_META[k].color }} />
                   {KIND_META[k].label}
                 </button>
               ))}
             </div>
             <label htmlFor="ev-place">Place (optional)</label>
-            <input id="ev-place" value={draft.place} onChange={(e) => setDraft({ ...draft, place: e.target.value })} maxLength={200} />
-            {draftErr && <p className="err" role="alert">{draftErr}</p>}
+            <input
+              id="ev-place"
+              value={draft.place}
+              onChange={(e) => setDraft({ ...draft, place: e.target.value })}
+              maxLength={200}
+            />
+            {draftErr && (
+              <p className="err" role="alert">
+                {draftErr}
+              </p>
+            )}
             <div className="actions">
-              {draft.id && <button type="button" className="btn ghost danger" onClick={deleteDraft}>Delete</button>}
-              <button type="button" className="btn ghost" onClick={() => setDraft(null)}>Cancel</button>
-              <button type="submit" className="btn">Save</button>
+              {draft.id && (
+                <button
+                  type="button"
+                  className="btn ghost danger"
+                  onClick={deleteDraft}
+                >
+                  Delete
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => setDraft(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn">
+                Save
+              </button>
             </div>
           </form>
         </div>
       )}
 
       {peek && (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="pk-h" onPointerDown={(e) => (backdropDown.current = e.target === e.currentTarget)} onClick={(e) => e.target === e.currentTarget && backdropDown.current && setPeek(null)}>
+        <div
+          className="modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pk-h"
+          onPointerDown={(e) =>
+            (backdropDown.current = e.target === e.currentTarget)
+          }
+          onClick={(e) =>
+            e.target === e.currentTarget &&
+            backdropDown.current &&
+            setPeek(null)
+          }
+        >
           <div className="card sheet">
             <h2 id="pk-h">{peek.title}</h2>
             <p className="pk-meta">
-              <span className="dot k" style={{ background: KIND_META[kindOf(peek)].color, color: KIND_META[kindOf(peek)].ink }}>{KIND_META[kindOf(peek)].label}</span>
-              {peek.allDay ? `${dayLabel(peek.start, today)}, all day` : `${dayLabel(eventDay(peek), today)}, ${timeFmt.format(new Date(peek.start))}${peek.end ? `–${timeFmt.format(new Date(peek.end))}` : ""}`}
+              <span
+                className="dot k"
+                style={{
+                  background: KIND_META[kindOf(peek)].color,
+                  color: KIND_META[kindOf(peek)].ink,
+                }}
+              >
+                {KIND_META[kindOf(peek)].label}
+              </span>
+              {peek.allDay
+                ? `${dayLabel(peek.start, today)}, all day`
+                : `${dayLabel(eventDay(peek), today)}, ${timeFmt.format(new Date(peek.start))}${peek.end ? `–${timeFmt.format(new Date(peek.end))}` : ""}`}
             </p>
             {peek.location && <p>{peek.location}</p>}
-            <p className="small muted">From your calendar “{peek.cal}”. Change it there; here you can hide it, e.g. another group’s classes.</p>
-            {peekErr && <p className="err" role="alert">{peekErr}</p>}
+            <p className="small muted">
+              From your calendar “{peek.cal}”. Change it there; here you can
+              hide it, e.g. another group’s classes.
+            </p>
+            {peekErr && (
+              <p className="err" role="alert">
+                {peekErr}
+              </p>
+            )}
             <div className="actions wrap">
-              <button className="btn ghost" onClick={() => hideEvent(peek, false)}>Hide this one</button>
-              <button className="btn ghost" onClick={() => hideEvent(peek, true)}>Hide all “{peek.title.length > 28 ? peek.title.slice(0, 27) + "…" : peek.title}”</button>
-              <button className="btn" onClick={() => setPeek(null)}>Close</button>
+              <button
+                className="btn ghost"
+                onClick={() => hideEvent(peek, false)}
+              >
+                Hide this one
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => hideEvent(peek, true)}
+              >
+                Hide all “
+                {peek.title.length > 28
+                  ? peek.title.slice(0, 27) + "…"
+                  : peek.title}
+                ”
+              </button>
+              <button className="btn" onClick={() => setPeek(null)}>
+                Close
+              </button>
             </div>
           </div>
         </div>
@@ -843,7 +1427,13 @@ export default function Dashboard() {
       {undoItem && (
         <div className="toast" role="status">
           Deleted. <button onClick={undo}>Undo</button>
-          <button className="x" aria-label="Close" onClick={() => setUndoItem(null)}>×</button>
+          <button
+            className="x"
+            aria-label="Close"
+            onClick={() => setUndoItem(null)}
+          >
+            ×
+          </button>
         </div>
       )}
     </div>

@@ -3,6 +3,7 @@
  * and allows cross-origin reads of its public feeds. So when the server comes back empty-handed,
  * the page fetches the feeds itself and filters them with the same code the server uses.
  */
+import type { BriefTraffic } from "./brief";
 import {
   eventsAlong,
   parseCameras,
@@ -186,4 +187,33 @@ export async function browserOptions(): Promise<TrafficOptions> {
     settle(feed("agg.kamere.v2", 30 * 60e3).then(parseCameras)),
   ]);
   return trafficOptions(ev.v, tt.v, cams.v, ev.e ?? tt.e ?? cams.e);
+}
+
+/** What the briefing needs from traffic the browser worked out. */
+export function briefTraffic(v: TrafficView): BriefTraffic | null {
+  if (v.events === null) return null;
+  const serious = (e: TrafficEvent) =>
+    e.severity !== "other" && e.severity !== "roadworks";
+  return {
+    checked: true,
+    events: v.events
+      .filter(serious)
+      .slice(0, 3)
+      .map((e) => ({
+        road: e.road,
+        what: e.severity,
+        title: e.title,
+        delayMin: e.delayMin || null,
+      })),
+    trips: (v.trips ?? []).map((t) => ({
+      name: t.name,
+      km: t.km,
+      typicalMin: t.minutes,
+      delayMin: t.delayMin,
+      onTheWay: t.events
+        .filter(serious)
+        .slice(0, 3)
+        .map((e) => e.title),
+    })),
+  };
 }

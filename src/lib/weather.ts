@@ -1,4 +1,4 @@
-import { arsoWeather, type ArsoWeather } from "./arso";
+import { arsoWeather, type ArsoWeather, type WeatherDay } from "./arso";
 
 /** WMO weather codes (Open-Meteo) in English. */
 export function weatherText(code: number): string {
@@ -39,36 +39,80 @@ export function wmoIcon(code: number, day = true): string {
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
-export type Weather = ArsoWeather & { source: "ARSO" | "Open-Meteo"; distanceKm?: number };
+export type Weather = ArsoWeather & {
+  source: "ARSO" | "Open-Meteo";
+  distanceKm?: number;
+};
 
 export function distKm(a: [number, number], b: [number, number]) {
   const R = 6371;
   const dLat = ((b[0] - a[0]) * Math.PI) / 180;
   const dLon = ((b[1] - a[1]) * Math.PI) / 180;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos((a[0] * Math.PI) / 180) * Math.cos((b[0] * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a[0] * Math.PI) / 180) *
+      Math.cos((b[0] * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 type OM = {
-  current?: { time: number; temperature_2m: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number; wind_gusts_10m: number; wind_direction_10m: number; is_day: number };
-  hourly?: { time: number[]; temperature_2m: number[]; weather_code: number[]; precipitation: number[]; wind_speed_10m: number[]; wind_direction_10m: number[]; is_day: number[] };
-  daily?: { time: number[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] };
+  current?: {
+    time: number;
+    temperature_2m: number;
+    relative_humidity_2m: number;
+    weather_code: number;
+    wind_speed_10m: number;
+    wind_gusts_10m: number;
+    wind_direction_10m: number;
+    is_day: number;
+  };
+  hourly?: {
+    time: number[];
+    temperature_2m: number[];
+    weather_code: number[];
+    precipitation: number[];
+    wind_speed_10m: number[];
+    wind_direction_10m: number[];
+    is_day: number[];
+  };
+  daily?: {
+    time: number[];
+    weather_code: number[];
+    temperature_2m_max: number[];
+    temperature_2m_min: number[];
+    precipitation_sum: number[];
+    precipitation_probability_max?: (number | null)[];
+    wind_speed_10m_max?: (number | null)[];
+    wind_gusts_10m_max?: (number | null)[];
+  };
 };
 
 /** Open-Meteo, in the same shape as ARSO: used outside Slovenia or when ARSO is down. */
-export async function openMeteo(lat: number, lon: number, place: string): Promise<Weather> {
+export async function openMeteo(
+  lat: number,
+  lon: number,
+  place: string,
+): Promise<Weather> {
   const url =
     `${process.env.OPEN_METEO_URL || "https://api.open-meteo.com"}/v1/forecast?latitude=${lat}&longitude=${lon}` +
     "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day" +
     "&hourly=temperature_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,is_day" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max" +
     "&timezone=Europe%2FLjubljana&timeformat=unixtime&forecast_days=10";
-  const r = await fetch(url, { signal: AbortSignal.timeout(8000), next: { revalidate: 900 } });
+  const r = await fetch(url, {
+    signal: AbortSignal.timeout(8000),
+    next: { revalidate: 900 },
+  });
   if (!r.ok) throw new Error(`Open-Meteo answered HTTP ${r.status}`);
   const j = (await r.json()) as OM;
-  const dir = (deg: number) => DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+  const dir = (deg: number) =>
+    DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
   const iso = (t: number) => new Date(t * 1000).toISOString();
-  const ymd = (t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(new Date(t * 1000 + 6 * 3600e3));
+  const ymd = (t: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(
+      new Date(t * 1000 + 6 * 3600e3),
+    );
   const now = Date.now();
   const c = j.current;
   const h = j.hourly;
@@ -111,18 +155,49 @@ export async function openMeteo(lat: number, lon: number, place: string): Promis
       text: cap(weatherText(d!.weather_code[i])),
       icon: wmoIcon(d!.weather_code[i]),
       rain: d!.precipitation_sum[i],
+      rainChance: numOrNull(d!.precipitation_probability_max?.[i]),
+      wind: numOrNull(d!.wind_speed_10m_max?.[i]),
+      gusts: numOrNull(d!.wind_gusts_10m_max?.[i]),
     })),
   };
 }
 
-/** ARSO when the place is in or near Slovenia (nearest ARSO place within 40 km), otherwise Open-Meteo. */
-export async function userWeather(lat: number, lon: number, place: string): Promise<Weather> {
+const numOrNull = (n: number | null | undefined) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.round(n) : null;
+
+/**
+ * ARSO when the place is in or near Slovenia (nearest ARSO place within 40 km), otherwise Open-Meteo.
+ * ARSO gives no chance of rain or daily wind, so those come from Open-Meteo for the same days.
+ */
+export async function userWeather(
+  lat: number,
+  lon: number,
+  place: string,
+): Promise<Weather> {
+  const om = openMeteo(lat, lon, place);
+  om.catch(() => {});
   try {
     const w = await arsoWeather(lat, lon);
     const d = Number.isFinite(w.lat) ? distKm([lat, lon], [w.lat, w.lon]) : 0;
-    if (d <= 40) return { ...w, source: "ARSO", distanceKm: Math.round(d) };
+    if (d <= 40) {
+      const extra = await om
+        .then((o) => new Map(o.days.map((x) => [x.date, x])))
+        .catch(() => new Map<string, WeatherDay>());
+      const days = w.days.map((x) => {
+        const o = extra.get(x.date);
+        return o
+          ? {
+              ...x,
+              rainChance: o.rainChance ?? null,
+              wind: o.wind ?? null,
+              gusts: o.gusts ?? null,
+            }
+          : x;
+      });
+      return { ...w, days, source: "ARSO", distanceKm: Math.round(d) };
+    }
   } catch {
     // fall through to Open-Meteo
   }
-  return openMeteo(lat, lon, place);
+  return om;
 }

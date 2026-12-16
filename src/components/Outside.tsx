@@ -48,6 +48,9 @@ export type WxDay = {
   text: string;
   icon: string;
   rain: number | null;
+  rainChance?: number | null;
+  wind?: number | null;
+  gusts?: number | null;
 };
 export type WxWarning = {
   level: number;
@@ -157,6 +160,19 @@ const dayName = (date: string, today: string) => {
   return dayShort.format(new Date(`${date}T12:00:00`));
 };
 
+/** Chance of rain and wind for a forecast day (from Open-Meteo, when known). */
+function DayExtras({ d }: { d: WxDay }) {
+  const bits = [
+    d.rainChance != null ? `${d.rainChance} % rain` : "",
+    d.wind != null
+      ? `wind ${d.wind}${d.gusts && d.gusts >= d.wind + 15 ? `–${d.gusts}` : ""} km/h`
+      : "",
+  ].filter(Boolean);
+  return bits.length ? (
+    <small className="muted wx-extra">{bits.join(" · ")}</small>
+  ) : null;
+}
+
 const LEVEL = ["", "Minor", "Yellow", "Orange", "Red"];
 function WarningList({
   warnings,
@@ -245,7 +261,10 @@ export function WeatherCard({
         {(w.days ?? []).slice(0, 3).map((d) => (
           <li key={d.date}>
             <span className="when">{dayName(d.date, today)}</span>
-            <span className="what">{d.text}</span>
+            <span className="what">
+              {d.text}
+              <DayExtras d={d} />
+            </span>
             <span>
               {deg(d.min)} / <b>{deg(d.max)}</b>
               {d.rain ? <small> {d.rain} mm</small> : null}
@@ -311,7 +330,11 @@ export function TrafficCard({
   t: Traffic | null;
   onMore: () => void;
 }) {
-  const set = t && (t.prefs.roads.length > 0 || t.prefs.radiusKm > 0);
+  const set =
+    t &&
+    (t.prefs.roads.length > 0 ||
+      t.prefs.radiusKm > 0 ||
+      (t.prefs.trips ?? []).length > 0);
   return (
     <section className="card">
       <h2>
@@ -333,6 +356,7 @@ export function TrafficCard({
       ) : (
         <EventList events={t.events} limit={4} />
       )}
+      {t?.trips && t.trips.length > 0 && <TripList trips={t.trips} compact />}
       {t?.travel && t.travel.length > 0 && (
         <ul className="list tr-times">
           {t.travel.slice(0, 3).map((r) => (
@@ -1078,48 +1102,71 @@ function TrafficSettings({
   );
 }
 
-/** Trips from home: distance, free-flow time, extra delay and what is on the way. */
-function TripList({ trips }: { trips: TripInfo[] }) {
+const clockFmt = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Trips from home: distance, typical time, extra delay, what is on the way and when you'd arrive. */
+function TripList({
+  trips,
+  compact,
+}: {
+  trips: TripInfo[];
+  compact?: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   return (
     <ul className="list tr-trips">
-      {trips.map((t, i) => (
-        <li
-          key={`${t.name}-${i}`}
-          className={
-            t.events.some((e) => e.severity === "closed")
-              ? "st-closed"
-              : t.delayMin > 0 || t.events.length
-                ? "st-slow"
-                : ""
-          }
-        >
-          <span className="what">
-            <b>{t.name}</b>
-            {t.error ? (
-              <small className="muted">{t.error}</small>
-            ) : (
-              <small className="muted">{t.km} km</small>
-            )}
-            {t.events.length > 0 && (
-              <small className="tr-trip-ev">
-                {t.events
-                  .slice(0, 3)
-                  .map((e) => e.title)
-                  .join(" · ")}
-                {t.events.length > 3 ? ` · +${t.events.length - 3} more` : ""}
+      {trips.map((t, i) => {
+        const total = t.minutes != null ? t.minutes + t.delayMin : null;
+        const closed = t.events.some((e) => e.severity === "closed");
+        return (
+          <li
+            key={`${t.name}-${i}`}
+            className={
+              closed
+                ? "st-closed"
+                : t.delayMin > 0 || t.events.length
+                  ? "st-slow"
+                  : ""
+            }
+          >
+            <span className="what">
+              <b>{t.name}</b>
+              <small className="muted">
+                {t.error ??
+                  `${t.km} km · ${t.delayMin > 0 ? `${t.minutes} min + ${t.delayMin} min delay` : "no delays"}`}
               </small>
+              {!compact && t.events.length > 0 && (
+                <small className="tr-trip-ev">
+                  {t.events
+                    .slice(0, 3)
+                    .map((e) => e.title)
+                    .join(" · ")}
+                  {t.events.length > 3 ? ` · +${t.events.length - 3} more` : ""}
+                </small>
+              )}
+            </span>
+            {total != null && (
+              <span className="tr-eta" title="Arrival if you leave now">
+                <b>{clockFmt.format(new Date(now + total * 60e3))}</b>
+                <small>{total} min</small>
+              </span>
             )}
-          </span>
-          <span>
-            {t.minutes != null ? `≈${t.minutes} min` : "–"}
-            {t.delayMin > 0 ? <small> +{t.delayMin} min</small> : null}
-          </span>
+          </li>
+        );
+      })}
+      {!compact && (
+        <li className="small muted tr-note">
+          Arrival if you leave now: typical driving time (OpenStreetMap routing)
+          plus delays promet.si reports on the way.
         </li>
-      ))}
-      <li className="small muted tr-note">
-        Times are typical driving times (OpenStreetMap routing) plus delays
-        reported by promet.si on the way.
-      </li>
+      )}
     </ul>
   );
 }
@@ -1217,6 +1264,7 @@ export default function Outside({
                     <span className="what small">
                       {d.text}
                       {d.rain ? ` · ${d.rain} mm` : ""}
+                      <DayExtras d={d} />
                     </span>
                     <span
                       className="wx-range"
@@ -1293,7 +1341,7 @@ export default function Outside({
           )}
           {traffic?.trips && traffic.trips.length > 0 && (
             <>
-              <h3>Your trips</h3>
+              <h3>Your trips · arrival if you leave now</h3>
               <TripList trips={traffic.trips} />
             </>
           )}
