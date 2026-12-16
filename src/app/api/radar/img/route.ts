@@ -1,17 +1,15 @@
 import { requireUser } from "@/lib/auth";
 import { bad } from "@/lib/http";
-import { radarImageUrl } from "@/lib/arso";
+import { RADAR_NAME, radarImageUrl } from "@/lib/arso";
 
 export const dynamic = "force-dynamic";
-
-const NAME = /^inca_si0zm_\d{8}-\d{4}\+0000\.png$/;
 
 /** One ARSO radar picture, passed through so the page can clean it up on a canvas. */
 export async function GET(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
   const name = new URL(req.url).searchParams.get("f") ?? "";
-  if (!NAME.test(name)) return bad("Unknown radar picture.", 400);
+  if (!RADAR_NAME.test(name)) return bad("Unknown radar picture.", 400);
   try {
     const r = await fetch(radarImageUrl(name), { redirect: "error", signal: AbortSignal.timeout(8000), cache: "no-store" });
     if (!r.ok || r.headers.get("content-type") !== "image/png") return bad("Radar picture unavailable.", 502);

@@ -466,7 +466,10 @@ textarea { font: inherit; color: inherit; }
 .radar-map path.si { fill: light-dark(#fffbe8, #2a2c24); stroke: light-dark(#5b6170, #9aa0ae); stroke-width: 2.2; }
 .radar-map .town circle { fill: light-dark(#5b6170, #9aa0ae); }
 .radar-map .town text { font: 600 17px Archivo, sans-serif; fill: light-dark(#4a5060, #a7adba); paint-order: stroke; stroke: light-dark(#f4f4f1, #1e2025); stroke-width: 4px; }
-.radar-dry { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--mut); }
+.radar-dry { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 4px 10px; border-radius: 999px; border: 0; font: inherit; font-size: 12px; background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--mut); }
+button.radar-dry { cursor: pointer; text-decoration: underline; }
+.radar-layers { display: flex; gap: 6px; margin-bottom: 8px; }
+.radar-layers .chip.on { background: var(--ink); color: var(--bg); border: 1px solid var(--ink); }
 .radar-img { object-fit: fill; transition: opacity .15s linear; }
 .radar-pin circle { fill: var(--pink); stroke: #fff; stroke-width: 3; }
 .radar-pin text { font: 700 22px Archivo, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 5px; }
@@ -496,6 +499,11 @@ textarea { font: inherit; color: inherit; }
 .tr-camlist { max-height: 220px; overflow: auto; }
 .tr-camlist label { display: flex; gap: 6px; align-items: center; }
 .outside-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.windy-card { grid-column: 1 / -1; }
+.promet-wrap { margin: 6px 0; overflow: hidden; border-radius: 10px; }
+.promet-map { display: block; border: 0; transform-origin: 0 0; }
+.windy-card .radar-layers { flex-wrap: wrap; }
+.windy { display: block; width: 100%; height: clamp(360px, 60vh, 560px); border: 1px solid var(--line); border-radius: 12px; background: #0f1a26; }
 .tr-cam-off { aspect-ratio: 16 / 9; border-radius: 10px; background: color-mix(in oklab, var(--line) 50%, transparent); display: grid; place-items: center; text-align: center; padding: 8px; }
 @media (max-width: 520px) {
   .wx-days li { grid-template-columns: 76px 30px minmax(0, 1fr); }

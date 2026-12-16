@@ -294,14 +294,17 @@ const regionName = (r: string) => (REGION_NAMES[r] ? `Slovenia / ${REGION_NAMES[
 export type RadarFrame = { url: string; time: string };
 export type Radar = { bbox: [number, number, number, number]; width: number; height: number; frames: RadarFrame[] };
 
-/** One INCA radar picture, as ARSO names it, e.g. inca_si0zm_20261216-1010+0000.png. */
-export const RADAR_FILE = /^\/uploads\/probase\/www\/nowcast\/inca\/(inca_si0zm_\d{8}-\d{4}\+0000\.png)$/;
+/** INCA map layers: si0zm = precipitation radar, sp = cloud cover (satellite analysis + short forecast). */
+export type RadarLayer = "si0zm" | "sp";
+/** One INCA picture, as ARSO names it, e.g. inca_si0zm_20261216-1010+0000.png or inca_sp_20261216-1200+0030.png. */
+export const RADAR_NAME = /^inca_(si0zm|sp)_\d{8}-\d{4}\+\d{4}\.png$/;
+const RADAR_FILE = /^\/uploads\/probase\/www\/nowcast\/inca\/(inca_[a-z0-9]+_\d{8}-\d{4}\+\d{4}\.png)$/;
 export const radarImageUrl = (name: string) => `${METEO()}/uploads/probase/www/nowcast/inca/${name}`;
 
-/** The last two hours of precipitation radar (INCA analysis), oldest first. bbox = [south, west, north, east]. */
-export async function arsoRadar(): Promise<Radar> {
-  return cached("radar", 4 * 60e3, async () => {
-    const list = (await (await get(`${METEO()}/uploads/probase/www/nowcast/inca/inca_si0zm_data.json`)).json()) as {
+/** The latest INCA pictures of one layer (radar: last two hours), oldest first. bbox = [south, west, north, east]. */
+export async function arsoRadar(layer: RadarLayer = "si0zm"): Promise<Radar> {
+  return cached(`radar-${layer}`, 4 * 60e3, async () => {
+    const list = (await (await get(`${METEO()}/uploads/probase/www/nowcast/inca/inca_${layer}_data.json`)).json()) as {
       path: string;
       valid: string;
       bbox: string;
@@ -317,7 +320,7 @@ export async function arsoRadar(): Promise<Radar> {
       height: Number(last.height) || 600,
       frames: list
         .map((f) => ({ name: RADAR_FILE.exec(f.path)?.[1], time: f.valid }))
-        .filter((f): f is { name: string; time: string } => !!f.name)
+        .filter((f): f is { name: string; time: string } => !!f.name && RADAR_NAME.test(f.name))
         .slice(-24)
         // Served through our own route so the page may read the pixels (ARSO sends no CORS header).
         .map((f) => ({ url: `/api/radar/img?f=${encodeURIComponent(f.name)}`, time: f.time })),

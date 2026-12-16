@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RADAR_SHAPES, RADAR_TOWNS, radarXY } from "@/lib/radarShapes";
 
 // ---- shared types (match the API routes) -------------------------------------------
@@ -46,6 +46,8 @@ export type WxWarning = {
 export type Weather = {
   place: string;
   home?: string;
+  lat?: number;
+  lon?: number;
   source?: "ARSO" | "Open-Meteo";
   distanceKm?: number;
   updated?: string | null;
@@ -341,7 +343,7 @@ export function TrafficCard({
       {!t ? (
         <p className="muted">Loading traffic…</p>
       ) : t.events === null ? (
-        <p className="muted small">{t.error || "Traffic unavailable."}</p>
+        <PrometMap />
       ) : !set ? (
         <p className="muted small">
           Choose your roads to see closures and jams here.
@@ -385,13 +387,115 @@ function CamImg({ src, title }: { src: string; title: string }) {
   return <img src={src} alt={`Traffic camera ${title}`} loading="lazy" onError={() => setFailed(true)} />;
 }
 
+// ---- promet.si map widget ---------------------------------------------------------------
+
+/**
+ * promet.si's official "stanje na cestah" map widget (from promet.si/sl/vkljucki-razvijalci).
+ * It loads in the visitor's browser, so it works although promet.si blocks our servers.
+ * Its script runs in a sandboxed frame without our origin, so it cannot touch the app.
+ */
+const PROMET_WIDGET_ID = "5771a219-a270-4e04-8581-07841ea6661d";
+const PROMET_WIDGET_EQ =
+  "08132E6B663A5C7DB9829F3E2B2C783308783B7AA78421F1318E8488B054C01EC067635C25514812811DCEF4F2AC8D2D09636481";
+const PROMET_WIDGET = `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden}
+</style></head><body>
+<div id="__rPrometSiReservedGlobalContainerDivId_${PROMET_WIDGET_ID}"></div>
+<script>var __rPrometSiReservedGlobalTaskObj={v:1,id:"${PROMET_WIDGET_ID}",w:720,h:450,lng:"sl_SI",eq:"${PROMET_WIDGET_EQ}"};</script>
+<script src="https://www.promet.si/dc/public.map.code"></script>
+</body></html>`;
+
+/** The widget has a fixed size (720 × 498 px); scale the whole frame to the card's width. */
+const PW = 720;
+const PH = 498;
+
+export function PrometMap() {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setScale(Math.min(1, e.contentRect.width / PW)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="promet-wrap" style={{ height: PH * scale }}>
+      <iframe
+        className="promet-map"
+        title="Traffic map of Slovenia from promet.si"
+        srcDoc={PROMET_WIDGET}
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        loading="lazy"
+        width={PW}
+        height={PH}
+        style={{ transform: `scale(${scale})` }}
+      />
+    </div>
+  );
+}
+
+const PROMET_CALENDAR = "https://www.promet.si/sl/prometni-koledar";
+
+// ---- Windy map --------------------------------------------------------------------------
+
+const WINDY = {
+  wind: "Wind",
+  temp: "Temperature",
+  rain: "Rain",
+  clouds: "Clouds",
+  radar: "Radar",
+} as const;
+
+/** Windy's free interactive map (ECMWF forecast), centred on the user's home. */
+function WindyMap({ lat, lon }: { lat: number; lon: number }) {
+  const [overlay, setOverlay] = useState<keyof typeof WINDY>("wind");
+  const q = new URLSearchParams({
+    type: "map",
+    location: "coordinates",
+    metricRain: "mm",
+    metricTemp: "°C",
+    metricWind: "km/h",
+    zoom: "7",
+    overlay,
+    product: overlay === "radar" ? "radar" : "ecmwf",
+    level: "surface",
+    lat: lat.toFixed(3),
+    lon: lon.toFixed(3),
+    detailLat: lat.toFixed(3),
+    detailLon: lon.toFixed(3),
+    marker: "true",
+    message: "true",
+  });
+  return (
+    <>
+      <div className="radar-layers" role="group" aria-label="Windy layer">
+        {(Object.keys(WINDY) as (keyof typeof WINDY)[]).map((k) => (
+          <button key={k} className={`chip${overlay === k ? " on" : ""}`} aria-pressed={overlay === k} onClick={() => setOverlay(k)}>
+            {WINDY[k]}
+          </button>
+        ))}
+      </div>
+      <iframe
+        key={overlay}
+        className="windy"
+        title={`Windy weather map: ${WINDY[overlay]}`}
+        src={`https://embed.windy.com/embed.html?${q}`}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+      />
+      <p className="small muted">Interactive forecast map · Windy.com (ECMWF)</p>
+    </>
+  );
+}
+
 // ---- radar ------------------------------------------------------------------------------
 
 /**
  * ARSO draws the edge of its radar area as a red line and sends transparent pictures.
  * Remove that line (red pixels near the picture's edge) and note whether any rain is left.
  */
-async function cleanFrame(url: string): Promise<{ src: string; rain: boolean }> {
+async function cleanFrame(url: string, clouds: boolean): Promise<{ src: string; rain: boolean }> {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -404,14 +508,20 @@ async function cleanFrame(url: string): Promise<{ src: string; rain: boolean }> 
   const d = g.getImageData(0, 0, c.width, c.height);
   const px = d.data;
   const edge = 32;
+  // Clouds come as white; on a light map draw them slate grey so they show.
+  const tint = clouds && !matchMedia("(prefers-color-scheme: dark)").matches ? [96, 108, 130] : null;
   let wet = 0;
   for (let y = 0; y < c.height; y++) {
     for (let x = 0; x < c.width; x++) {
       const k = (y * c.width + x) * 4;
       if (px[k + 3] === 0) continue;
       const nearEdge = x < edge || y < edge || x >= c.width - edge || y >= c.height - edge;
-      if (nearEdge && px[k] > 90 && px[k + 1] < 60 && px[k + 2] < 60) px[k + 3] = 0;
-      else if (px[k + 3] > 40) wet++;
+      // Red, or red blended into white cloud.
+      if (nearEdge && px[k] > 90 && px[k] - px[k + 1] > 50 && px[k] - px[k + 2] > 50) px[k + 3] = 0;
+      else {
+        if (px[k + 3] > 40) wet++;
+        if (tint) [px[k], px[k + 1], px[k + 2]] = tint;
+      }
     }
   }
   g.putImageData(d, 0, 0);
@@ -420,7 +530,13 @@ async function cleanFrame(url: string): Promise<{ src: string; rain: boolean }> 
   return { src: blob ? URL.createObjectURL(blob) : url, rain: wet > 25 };
 }
 
+const LAYERS = {
+  rain: { label: "Rain", note: "Precipitation radar, last 2 hours · ARSO" },
+  clouds: { label: "Clouds", note: "Cloud cover from satellite, with a 1-hour forecast · ARSO" },
+} as const;
+
 function RadarView() {
+  const [layer, setLayer] = useState<keyof typeof LAYERS>("rain");
   const [r, setR] = useState<Radar | null>(null);
   const [frames, setFrames] = useState<{ src: string; rain: boolean; time: string }[] | null>(null);
   const [err, setErr] = useState("");
@@ -429,13 +545,15 @@ function RadarView() {
   useEffect(() => {
     let urls: string[] = [];
     let live = true;
-    getJson<Radar>("/api/radar")
+    setFrames(null);
+    setErr("");
+    getJson<Radar>(`/api/radar?layer=${layer}`)
       .then(async (x) => {
         setR(x);
         const done = await Promise.all(
           x.frames.map(async (f) => {
             try {
-              return { ...(await cleanFrame(f.url)), time: f.time };
+              return { ...(await cleanFrame(f.url, layer === "clouds")), time: f.time };
             } catch {
               return { src: f.url, rain: true, time: f.time };
             }
@@ -451,7 +569,7 @@ function RadarView() {
       live = false;
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, []);
+  }, [layer]);
   useEffect(() => {
     if (!frames || !play || frames.length < 2) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -459,16 +577,39 @@ function RadarView() {
     const t = setInterval(() => setI((x) => (x + 1) % frames.length), 450);
     return () => clearInterval(t);
   }, [frames, play]);
-  if (err) return <p className="muted small">Radar unavailable: {err}</p>;
-  if (!r || !frames) return <p className="muted small">Loading radar…</p>;
+  const tabs = (
+    <div className="radar-layers" role="group" aria-label="Map layer">
+      {(Object.keys(LAYERS) as (keyof typeof LAYERS)[]).map((k) => (
+        <button key={k} className={`chip${layer === k ? " on" : ""}`} aria-pressed={layer === k} onClick={() => setLayer(k)}>
+          {LAYERS[k].label}
+        </button>
+      ))}
+    </div>
+  );
+  if (err)
+    return (
+      <>
+        {tabs}
+        <p className="muted small">Map unavailable: {err}</p>
+      </>
+    );
+  if (!r || !frames)
+    return (
+      <>
+        {tabs}
+        <p className="muted small">Loading map…</p>
+      </>
+    );
   const f = frames[i];
   const [hx, hy] = radarXY(r.home.lat, r.home.lon, r.bbox);
   const towns = RADAR_TOWNS.map((t) => ({ ...t, xy: radarXY(t.lat, t.lon, r.bbox) })).filter(
     (t) => Math.hypot(t.xy[0] - hx, t.xy[1] - hy) > 40,
   );
   const anyRain = frames.some((x) => x.rain);
+  const ahead = f && new Date(f.time).getTime() > Date.now() + 60e3;
   return (
     <figure className="radar">
+      {tabs}
       <div className="radar-box">
         <svg viewBox="0 0 800 600" className="radar-map" aria-hidden="true">
           {(Object.keys(RADAR_SHAPES) as (keyof typeof RADAR_SHAPES)[]).map((k) => (
@@ -494,7 +635,12 @@ function RadarView() {
             {r.home.place}
           </text>
         </svg>
-        {!anyRain && <p className="radar-dry">No rain or snow on the radar in the last 2 hours.</p>}
+        {layer === "rain" && !anyRain && (
+          <button className="radar-dry" onClick={() => setLayer("clouds")}>
+            No rain or snow in the last 2 hours · show clouds
+          </button>
+        )}
+        {layer === "clouds" && !anyRain && <p className="radar-dry">Clear skies over the whole area.</p>}
       </div>
       <figcaption className="radar-bar">
         <button className="btn ghost" onClick={() => setPlay((p) => !p)} aria-pressed={play}>
@@ -511,9 +657,12 @@ function RadarView() {
           }}
           aria-label="Radar time"
         />
-        <span className="small">{f ? hourFmt.format(new Date(f.time)) : ""}</span>
+        <span className="small">
+          {f ? hourFmt.format(new Date(f.time)) : ""}
+          {ahead ? " (forecast)" : ""}
+        </span>
       </figcaption>
-      <p className="small muted">Precipitation radar, last 2 hours · ARSO</p>
+      <p className="small muted">{LAYERS[layer].note}</p>
     </figure>
   );
 }
@@ -728,6 +877,12 @@ export default function Outside({
   const hi = Math.max(...days.map((d) => d.max ?? -99));
   return (
     <div className="grid outside">
+      {w?.lat != null && w?.lon != null && (
+        <section className="card windy-card">
+          <h2>Weather map</h2>
+          <WindyMap lat={w.lat} lon={w.lon} />
+        </section>
+      )}
       <section className="card">
         <h2>Weather · {w?.place ?? "…"}</h2>
         {!w ? (
@@ -844,8 +999,8 @@ export default function Outside({
           {!traffic ? (
             <p className="muted">Loading traffic…</p>
           ) : traffic.events === null ? (
-            <p className="err small">
-              {traffic.error || "Traffic unavailable."}
+            <p className="muted small">
+              Details for your roads are unavailable: promet.si doesn&apos;t answer our server right now.
             </p>
           ) : needsSetup ? null : traffic.events.length === 0 ? (
             <p className="muted small">
@@ -890,7 +1045,14 @@ export default function Outside({
               </div>
             </>
           )}
-          <p className="small muted">Source: promet.si (DARS, DRSI)</p>
+          <h3>Live map</h3>
+          <PrometMap />
+          <p className="small muted">
+            Source: promet.si (DARS, DRSI) ·{" "}
+            <a href={PROMET_CALENDAR} target="_blank" rel="noreferrer">
+              Traffic calendar (busy days) →
+            </a>
+          </p>
         </section>
       </div>
     </div>
