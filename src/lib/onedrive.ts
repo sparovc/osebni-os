@@ -9,7 +9,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { cleanSheets, parseCsv, type Cell, type Sheet } from "./plan";
-import { formulaCells } from "./xlsx";
+import { formulaCells, validationLists, type ListSource } from "./xlsx";
 
 const LOGIN = () => (process.env.MS_LOGIN_URL || "https://login.microsoftonline.com").replace(/\/$/, "");
 const GRAPH = () => (process.env.GRAPH_URL || "https://graph.microsoft.com/v1.0").replace(/\/$/, "");
@@ -205,11 +205,35 @@ export async function readSheets(name: string, buf: Buffer): Promise<Sheet[] | n
   } catch {
     // still readable, only formulas aren't marked
   }
+  let rules: ListSource[][] = [];
+  try {
+    rules = validationLists(buf);
+  } catch {
+    // no dropdowns then
+  }
+  const cellText = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v === null || v === undefined ? "" : String(v)).trim();
+  const listsFor = (idx: number) => {
+    const out: Record<number, string[]> = {};
+    for (const rule of rules[idx] ?? []) {
+      let values = rule.values ?? [];
+      if (rule.ref) {
+        const src = rule.ref.sheet ? sheets.find((s) => s.sheet.toLowerCase() === rule.ref!.sheet!.toLowerCase()) : sheets[idx];
+        values = [];
+        for (let r = rule.ref.r1; r <= Math.min(rule.ref.r2, rule.ref.r1 + 500); r++)
+          for (let c = rule.ref.c1; c <= Math.min(rule.ref.c2, rule.ref.c1 + 20); c++) values.push(cellText(src?.data[r]?.[c]));
+      }
+      values = [...new Set(values.filter(Boolean).map((v) => v.slice(0, 100)))].slice(0, 200);
+      if (!values.length) continue;
+      for (let c = rule.c1; c <= Math.min(rule.c2, 39); c++) out[c] = values;
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
   return cleanSheets(
     sheets.map((s, idx) => ({
       name: s.sheet,
       idx,
       formulas: formulas[idx],
+      lists: listsFor(idx),
       rows: s.data.map((r) => r.map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : (v as Cell)))),
     })),
   );

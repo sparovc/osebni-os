@@ -418,3 +418,9 @@ textarea { font: inherit; color: inherit; }
 .hm-foot { font: 600 10px "Archivo Narrow", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin: 12px 0 0; }
 .cal-local { color: var(--mut); display: flex; align-items: center; gap: 4px; margin-top: 2px; cursor: pointer; }
 .fp-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.fp-select, .fp-add-grid select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; }
+.fp-table td .fp-select { padding: 4px 6px; font-size: 13px; min-width: 110px; border-color: transparent; background: transparent; }
+.fp-table td .fp-select:hover, .fp-table td .fp-select:focus { border-color: var(--line); background: var(--bg); }
+.fp-choice { display: flex; gap: 4px; align-items: center; }
+.fp-choice input { flex: 1; min-width: 0; }
+.fp-choice-back { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 6px 10px; cursor: pointer; }

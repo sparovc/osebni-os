@@ -207,3 +207,66 @@ export function patchXlsx(buf: Uint8Array, sheet: number, ops: CellOp[]): Uint8A
 
   return zipSync(files, { level: 6 });
 }
+
+// ---- dropdown lists (Excel data validation) --------------------------------
+
+/** Where a dropdown's choices come from: written in the rule, or a cell range (maybe on another sheet). */
+export type ListSource = { c1: number; c2: number; values?: string[]; ref?: { sheet?: string; r1: number; c1: number; r2: number; c2: number } };
+
+const unq = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+function parseRange(f: string, names: Map<string, string>): ListSource["ref"] | undefined {
+  let t = unq(f).trim().replace(/^=/, "");
+  if (names.has(t.toLowerCase())) t = names.get(t.toLowerCase())!;
+  const m = /^(?:'?((?:[^'!]|'')+)'?!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(t);
+  if (!m) return undefined;
+  const [r1, c1] = parseRef(`${m[2]}${m[3]}`);
+  const [r2, c2] = m[4] ? parseRef(`${m[4]}${m[5]}`) : [r1, c1];
+  return { sheet: m[1]?.replace(/''/g, "'"), r1, c1, r2, c2 };
+}
+
+/** Dropdown rules per sheet, by column range. */
+export function validationLists(buf: Uint8Array): ListSource[][] {
+  const files = unzipSync(buf);
+  const wb = strFromU8(files["xl/workbook.xml"] ?? new Uint8Array());
+  const names = new Map(
+    [...wb.matchAll(/<definedName\b([^>]*)>([^<]*)<\/definedName>/g)].map((m) => [String(attr(m[1], "name")).toLowerCase(), unq(m[2])]),
+  );
+  return sheetParts(files).map((p) => {
+    const f = files[p];
+    if (!f) return [];
+    const xml = strFromU8(f);
+    const out: ListSource[] = [];
+    const add = (sqref: string, formula: string) => {
+      const t = unq(formula).trim();
+      const inline = /^"([\s\S]*)"$/.exec(t);
+      for (const part of sqref.trim().split(/\s+/)) {
+        const [a, b] = part.split(":");
+        try {
+          const c1 = parseRef(a.replace(/\$/g, ""))[1];
+          const c2 = b ? parseRef(b.replace(/\$/g, ""))[1] : c1;
+          if (inline) out.push({ c1, c2, values: inline[1].split(",").map((s) => s.trim()).filter(Boolean) });
+          else {
+            const ref = parseRange(t, names);
+            if (ref) out.push({ c1, c2, ref });
+          }
+        } catch {
+          // a reference we don't understand: no dropdown for it
+        }
+      }
+    };
+    for (const m of xml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)) {
+      if (attr(m[1], "type") !== "list") continue;
+      const f1 = /<formula1>([\s\S]*?)<\/formula1>/.exec(m[2])?.[1];
+      if (f1) add(attr(m[1], "sqref") ?? "", f1);
+    }
+    // Newer Excel writes lists that point to another sheet in an extension block.
+    for (const m of xml.matchAll(/<x14:dataValidation\b([^>]*)>([\s\S]*?)<\/x14:dataValidation>/g)) {
+      if (attr(m[1], "type") !== "list") continue;
+      const f1 = /<x14:formula1>\s*<xm:f>([\s\S]*?)<\/xm:f>/.exec(m[2])?.[1];
+      const sq = /<xm:sqref>([\s\S]*?)<\/xm:sqref>/.exec(m[2])?.[1];
+      if (f1 && sq) add(sq, f1);
+    }
+    return out;
+  });
+}
