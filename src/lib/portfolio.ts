@@ -117,10 +117,13 @@ export type Position = Holding & {
 };
 
 /** Yahoo quotes some London prices in pence ("GBp"). */
+/** Pence and US cents (Yahoo's GBp/GBX and USX, e.g. grains and coffee futures) to whole units. */
 export function normalizeCurrency(price: number, currency: string) {
   return currency === "GBp" || currency === "GBX"
     ? { price: price / 100, currency: "GBP" }
-    : { price, currency: currency || "EUR" };
+    : currency === "USX" || currency === "USc"
+      ? { price: price / 100, currency: "USD" }
+      : { price, currency: currency || "EUR" };
 }
 
 /**

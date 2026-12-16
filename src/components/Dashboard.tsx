@@ -16,6 +16,7 @@ import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
 import Portfolio from "./Portfolio";
+import TickerTape from "./TickerTape";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -828,6 +829,10 @@ export default function Dashboard() {
                   {w.place}
                   <br />
                   {w.now.text}
+                  {w.now.feels != null &&
+                  w.now.feels !== Math.round(w.now.temp) ? (
+                    <span className="wx-fl"> · feels {w.now.feels}°</span>
+                  ) : null}
                   {w.warnings?.length ? (
                     <span className="wx-alert"> · ⚠ warning</span>
                   ) : null}
@@ -841,6 +846,8 @@ export default function Dashboard() {
           </div>
         </div>
       </header>
+
+      <TickerTape onOpen={() => go("markets")} />
 
       <form className="cmd" onSubmit={submit}>
         <span aria-hidden>&gt;</span>

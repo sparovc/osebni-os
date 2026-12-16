@@ -13,7 +13,13 @@ import {
   zonedToUtc,
 } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
-import { cleanBriefTraffic, nextDay, ruleBrief } from "../src/lib/brief";
+import {
+  cleanBriefTraffic,
+  nextDay,
+  ruleBrief,
+  trafficNote,
+} from "../src/lib/brief";
+import { feelsLike } from "../src/lib/arso";
 import { cleanTitle, initials, shortTitle } from "../src/lib/titles";
 import { findHoldings, valuate } from "../src/lib/portfolio";
 import {
@@ -218,6 +224,9 @@ const rb = ruleBrief({
     windKmh: 25,
     gustsKmh: 50,
     now: 3,
+    feelsLow: -3,
+    feelsHigh: 4,
+    feelsNow: -1,
     source: "ARSO",
   },
   weatherWarnings: [
@@ -227,7 +236,7 @@ const rb = ruleBrief({
       until: "Thu 21:59",
     },
   ],
-  traffic: {
+  traffic: trafficNote({
     checked: true,
     events: [
       {
@@ -246,7 +255,7 @@ const rb = ruleBrief({
         onTheWay: ["Zastoj med Kranjem in Ljubljano"],
       },
     ],
-  },
+  }),
   events: [
     {
       time: "10:00–11:30",
@@ -263,13 +272,15 @@ for (const part of [
   "Open tasks: 1, 1 overdue",
   "take an umbrella",
   "ARSO warning: Moderate Wind Warning (Degree 2/4) from Thu 03:00",
-  "A2 Zastoj med Kranjem in Ljubljano (+15 min)",
-  "high 6 °C, low 2 °C",
+  "Traffic: Work +15 min delay (Zastoj med Kranjem in Ljubljano).",
+  "high 6 °C, low 2 °C, feels like -3 to 4 °C",
   "80 % chance of rain",
   "wind up to 25 km/h (gusts 50)",
-  "Work: about 45 min (15 min delay: Zastoj med Kranjem in Ljubljano)",
 ])
-  assert.ok(rb.includes(part), part);
+  assert.ok(rb.includes(part), `${part} | ${rb}`);
+// Only the delay, never the driving time; the same jam is not named twice.
+assert.ok(!/\d+ min\b(?! delay)/.test(rb.replace("+15 min delay", "")), rb);
+assert.equal(rb.split("Zastoj").length, 2, rb);
 const clear = ruleBrief({
   for: "today",
   name: "A",
@@ -279,17 +290,16 @@ const clear = ruleBrief({
   weatherWarnings: [],
   events: [],
   tasks: [],
-  traffic: {
+  traffic: trafficNote({
     checked: true,
     events: [],
     trips: [
       { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
     ],
-  },
+  }),
 });
 assert.ok(
-  clear.includes("Work: about 30 min, no delays.") &&
-    clear.includes("Roads look clear."),
+  clear.includes("Traffic: all OK.") && !clear.includes("30 min"),
   clear,
 );
 const unknown = ruleBrief({
@@ -301,18 +311,39 @@ const unknown = ruleBrief({
   weatherWarnings: [],
   events: [],
   tasks: [],
-  traffic: {
+  traffic: trafficNote({
     checked: false,
     events: [],
     trips: [
       { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
     ],
-  },
+  }),
 });
+// promet.si not checked: say nothing about traffic rather than guess.
 assert.ok(
-  unknown.includes("Work: about 30 min.") && !unknown.includes("clear"),
+  !unknown.includes("Traffic") && !unknown.includes("30 min"),
   unknown,
 );
+// A closure on a watched road that is not on a trip counts too.
+assert.deepEqual(
+  trafficNote({
+    checked: true,
+    events: [
+      { road: "R2-411", what: "closed", title: "Zapora ceste", delayMin: null },
+      { road: "A2", what: "roadworks", title: "Dela", delayMin: null },
+    ],
+    trips: [{ name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] }],
+  }),
+  {
+    allOk: false,
+    delays: [{ where: "R2-411", delayMin: 0, cause: "Zapora ceste" }],
+  },
+);
+// Feels like: wind chill when cold, heat index when hot and humid.
+assert.equal(feelsLike(-2, 20, 80), -8);
+assert.equal(feelsLike(5, 3, 80), 5);
+assert.equal(feelsLike(32, 5, 60), 37);
+assert.equal(feelsLike(null, 10, 50), null);
 assert.deepEqual(
   cleanBriefTraffic({
     checked: true,
@@ -348,6 +379,9 @@ const eve = ruleBrief({
     windKmh: 20,
     gustsKmh: null,
     now: null,
+    feelsLow: null,
+    feelsHigh: null,
+    feelsNow: null,
     source: "ARSO",
   },
   weatherWarnings: [],
@@ -363,13 +397,13 @@ const eve = ruleBrief({
     { title: "Oddaj poročilo", overdue: false, due: true },
     { title: "Staro", overdue: true, due: false },
   ],
-  traffic: {
+  traffic: trafficNote({
     checked: false,
     events: [],
     trips: [
       { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
     ],
-  },
+  }),
 });
 for (const part of [
   "Good evening, A.",
@@ -378,11 +412,10 @@ for (const part of [
   "1 overdue task",
   "Tomorrow in Kranj: light rain, high 5 °C, low 1 °C, 70 % chance of rain",
   "take an umbrella",
-  "Work: usually 30 min.",
   "Wear: Puffer jacket, Hoodie and umbrella.",
 ])
   assert.ok(eve.includes(part), `${part} | ${eve}`);
-assert.ok(!eve.includes("clear"), eve);
+assert.ok(!eve.includes("Traffic") && !eve.includes("30 min"), eve);
 
 // AI vnos: preveri in uredi, kar vrne model
 const items = normalizeItems(

@@ -160,6 +160,8 @@ type LocationJson = {
 export type WeatherNow = {
   time: string;
   temp: number | null;
+  /** What it feels like: wind chill when cold and windy, heat index when hot and humid. */
+  feels: number | null;
   text: string;
   icon: string;
   wind: number | null;
@@ -188,7 +190,43 @@ export type WeatherDay = {
   /** Strongest mean wind and gusts that day, km/h, from Open-Meteo. */
   wind?: number | null;
   gusts?: number | null;
+  /** Lowest and highest "feels like" temperature that day, from Open-Meteo. */
+  feelsMin?: number | null;
+  feelsMax?: number | null;
 };
+
+/**
+ * "Feels like" in °C from temperature (°C), wind (km/h) and humidity (%): the wind chill formula used by
+ * Environment Canada and the US weather service at 10 °C or below with wind, the heat index from 27 °C
+ * with humidity, otherwise the temperature itself.
+ */
+export function feelsLike(
+  t: number | null,
+  windKmh: number | null,
+  humidity: number | null,
+): number | null {
+  if (t == null || !Number.isFinite(t)) return null;
+  if (t <= 10 && windKmh != null && windKmh > 4.8) {
+    const v = windKmh ** 0.16;
+    return Math.round(13.12 + 0.6215 * t - 11.37 * v + 0.3965 * t * v);
+  }
+  if (t >= 27 && humidity != null && humidity >= 40) {
+    const f = (t * 9) / 5 + 32;
+    const r = humidity;
+    const hi =
+      -42.379 +
+      2.04901523 * f +
+      10.14333127 * r -
+      0.22475541 * f * r -
+      0.00683783 * f * f -
+      0.05481717 * r * r +
+      0.00122874 * f * f * r +
+      0.00085282 * f * r * r -
+      0.00000199 * f * f * r * r;
+    return Math.round(Math.max(t, ((hi - 32) * 5) / 9));
+  }
+  return Math.round(t);
+}
 export type ArsoWeather = {
   place: string;
   lat: number;
@@ -267,6 +305,7 @@ export function parseLocation(
       ? {
           time: obs.valid,
           temp: num(obs.t),
+          feels: feelsLike(num(obs.t), num(obs.ff_val), num(obs.rh)),
           text: conditionText(icon(obs)),
           icon: icon(obs),
           wind: num(obs.ff_val),

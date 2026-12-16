@@ -25,6 +25,7 @@ const TrafficMap = dynamic(() => import("./TrafficMap"), {
 export type WxNow = {
   time: string;
   temp: number | null;
+  feels?: number | null;
   text: string;
   icon: string;
   wind: number | null;
@@ -51,7 +52,20 @@ export type WxDay = {
   rainChance?: number | null;
   wind?: number | null;
   gusts?: number | null;
+  feelsMin?: number | null;
+  feelsMax?: number | null;
 };
+
+/** "Feels like −5°" under the temperature, or nothing when it is the same. */
+export function FeelsLike({ now }: { now: WxNow }) {
+  if (
+    now.feels == null ||
+    now.temp == null ||
+    now.feels === Math.round(now.temp)
+  )
+    return null;
+  return <div className="wx-feels">Feels like {now.feels}°</div>;
+}
 export type WxWarning = {
   level: number;
   color: string;
@@ -163,6 +177,9 @@ const dayName = (date: string, today: string) => {
 /** Chance of rain and wind for a forecast day (from Open-Meteo, when known). */
 function DayExtras({ d }: { d: WxDay }) {
   const bits = [
+    d.feelsMin != null && d.feelsMax != null
+      ? `feels ${d.feelsMin}°/${d.feelsMax}°`
+      : "",
     d.rainChance != null ? `${d.rainChance} % rain` : "",
     d.wind != null
       ? `wind ${d.wind}${d.gusts && d.gusts >= d.wind + 15 ? `–${d.gusts}` : ""} km/h`
@@ -237,7 +254,10 @@ export function WeatherCard({
       <h2>Weather · {w.place}</h2>
       <div className="wx-now">
         <WxIcon icon={w.now.icon} text={w.now.text} size={52} />
-        <div className="wx-big">{deg(w.now.temp)}</div>
+        <div>
+          <div className="wx-big">{deg(w.now.temp)}</div>
+          <FeelsLike now={w.now} />
+        </div>
         <div className="small">
           <b>{w.now.text}</b>
           <br />
@@ -1225,7 +1245,10 @@ export default function Outside({
             <>
               <div className="wx-now">
                 <WxIcon icon={w.now.icon} text={w.now.text} size={64} />
-                <div className="wx-big">{deg(w.now.temp)}</div>
+                <div>
+                  <div className="wx-big">{deg(w.now.temp)}</div>
+                  <FeelsLike now={w.now} />
+                </div>
                 <div className="small">
                   <b>{w.now.text}</b>
                   <br />
