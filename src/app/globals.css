@@ -80,9 +80,16 @@ label.what { flex-direction: row; align-items: center; gap: 8px; }
 .dot.me { background: var(--ink); color: var(--bg); }
 .done { opacity: .5; }
 .done label, .done .what { text-decoration: line-through; }
-.late small { color: #e5484d; font-weight: 700; }
+.late small, .tasks .late small { color: #e5484d; font-weight: 700; }
 .tasks li label, .notes li span { flex: 1; display: flex; gap: 8px; align-items: center; }
 .tasks small { color: var(--mut); font-size: 13px; }
+/* Date under the name, so long names never run into it in narrow columns. */
+.tasks li { align-items: flex-start; }
+.tasks li label { align-items: flex-start; min-width: 0; }
+.tasks li label input { margin-top: 4px; flex: none; }
+.tasks .tk { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.tasks .tk-t { overflow-wrap: anywhere; }
+.tasks .synced { margin-top: 2px; }
 input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); flex: none; }
 .x { border: 0; background: transparent; font-size: 22px; line-height: 1; color: var(--mut); width: 36px; height: 36px; border-radius: 8px; flex: none; }
 .x:hover { background: var(--bg); }

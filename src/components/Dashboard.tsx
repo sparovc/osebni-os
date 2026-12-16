@@ -771,15 +771,17 @@ export default function Dashboard() {
       className={t.done ? "done" : t.date && t.date < today ? "late" : ""}
     >
       <label>
-        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />{" "}
-        {t.title}
+        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
+        <span className="tk">
+          <span className="tk-t">{t.title}</span>
+          {t.date && (
+            <small>
+              {dayLabel(t.date, today)}
+              {t.time ? ` ${t.time}` : ""}
+            </small>
+          )}
+        </span>
       </label>
-      {t.date && (
-        <small>
-          {dayLabel(t.date, today)}
-          {t.time ? ` ${t.time}` : ""}
-        </small>
-      )}
       {t.synced ? (
         <span
           className="synced"
