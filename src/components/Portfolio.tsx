@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Portfolio as P, Position } from "@/lib/portfolio";
+import { COMMODITIES, TROY_OUNCE_G, commodity } from "@/lib/commodities";
 
 async function call<T>(
   url: string,
@@ -18,14 +19,27 @@ async function call<T>(
   return j as T;
 }
 
-const eur = (v: number, d = 0) =>
+// Cents everywhere (the user asked for exact values, not rounded euros).
+const eur = (v: number, d = 2) =>
   `${v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d })} €`;
-const signed = (v: number, d = 0) =>
+const signed = (v: number, d = 2) =>
   `${v >= 0 ? "+" : "−"}${eur(Math.abs(v), d)}`;
 const pc = (v: number) =>
   `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)} %`;
 const tone = (v: number | null) =>
   v == null || Math.abs(v) < 0.0005 ? "" : v > 0 ? "up" : "down";
+/** Bold name of a holding: its ticker, but the name for a commodity ("Gold", not "GC=F"). */
+const title = (r: { symbol: string | null; name: string }) =>
+  r.symbol && !r.symbol.endsWith("=F") ? r.symbol : r.name.split(" · ")[0];
+
+/** Prices with cents, and 4 decimals below 10 (e.g. a coin or a currency). */
+const price = (v: number) => {
+  const d = Math.abs(v) < 10 ? 4 : 2;
+  return v.toLocaleString("en-GB", {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+  });
+};
 const qty = (v: number) =>
   v.toLocaleString("en-GB", { maximumFractionDigits: 4 });
 
@@ -53,7 +67,7 @@ function Allocation({ rows }: { rows: Position[] }) {
   const parts = [
     ...top.map((r, i) => ({
       key: r.id,
-      label: r.symbol ?? r.name,
+      label: title(r),
       w: r.weight,
       v: r.valueEur ?? 0,
       c: color(i),
@@ -97,7 +111,9 @@ function Allocation({ rows }: { rows: Position[] }) {
 type Found = { symbol: string; name: string; exchange: string; type: string };
 
 function AddHolding({ onDone }: { onDone: (p: P) => void }) {
-  const [mode, setMode] = useState<"symbol" | "value">("symbol");
+  const [mode, setMode] = useState<"symbol" | "commodity" | "value">("symbol");
+  const [com, setCom] = useState("GC=F");
+  const [grams, setGrams] = useState(true);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found[]>([]);
   const [pick, setPick] = useState<Found | null>(null);
@@ -120,18 +136,29 @@ function AddHolding({ onDone }: { onDone: (p: P) => void }) {
     return () => clearTimeout(t);
   }, [q, mode, pick]);
 
+  const c = commodity(com);
   async function save() {
     try {
+      const n = numOf(quantity);
+      const inGrams = c?.metal && grams;
       const data =
-        mode === "symbol"
+        mode === "commodity"
           ? {
-              symbol: pick?.symbol ?? q.trim(),
-              name: pick?.name,
-              quantity: numOf(quantity),
-              cost: numOf(cost),
+              symbol: com,
+              // Metals are priced per troy ounce; grams are converted, the name keeps what was entered.
+              name: inGrams && n ? `${c?.name} · ${n} g` : c?.name,
+              quantity: inGrams && n ? n / TROY_OUNCE_G : n,
               invested: numOf(invested),
             }
-          : { name, value: numOf(value), invested: numOf(invested) };
+          : mode === "symbol"
+            ? {
+                symbol: pick?.symbol ?? q.trim(),
+                name: pick?.name,
+                quantity: numOf(quantity),
+                cost: numOf(cost),
+                invested: numOf(invested),
+              }
+            : { name, value: numOf(value), invested: numOf(invested) };
       onDone(await call<P>("/api/portfolio", "POST", data));
       setQ("");
       setPick(null);
@@ -156,6 +183,14 @@ function AddHolding({ onDone }: { onDone: (p: P) => void }) {
           onClick={() => setMode("symbol")}
         >
           Stock, ETF or coin
+        </button>
+        <button
+          role="tab"
+          aria-selected={mode === "commodity"}
+          className={mode === "commodity" ? "on" : ""}
+          onClick={() => setMode("commodity")}
+        >
+          Commodity
         </button>
         <button
           role="tab"
@@ -214,6 +249,54 @@ function AddHolding({ onDone }: { onDone: (p: P) => void }) {
               />
             </label>
           </div>
+        </>
+      ) : mode === "commodity" ? (
+        <>
+          <div className="chips" role="group" aria-label="Commodity">
+            {COMMODITIES.map((x) => (
+              <button
+                key={x.symbol}
+                className={`chip ${com === x.symbol ? "on" : ""}`}
+                aria-pressed={com === x.symbol}
+                onClick={() => setCom(x.symbol)}
+              >
+                {x.name}
+              </button>
+            ))}
+          </div>
+          <div className="pf-nums">
+            <label>
+              Amount{" "}
+              <small className="muted">
+                {c?.metal
+                  ? grams
+                    ? "grams"
+                    : "troy ounces"
+                  : `in ${c?.unit}s`}
+              </small>
+              <input
+                inputMode="decimal"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder={c?.metal ? (grams ? "e.g. 50" : "e.g. 1.5") : ""}
+              />
+            </label>
+            {c?.metal && (
+              <label className="pf-unit">
+                <input
+                  type="checkbox"
+                  checked={grams}
+                  onChange={(e) => setGrams(e.target.checked)}
+                />{" "}
+                Enter in grams
+              </label>
+            )}
+          </div>
+          <p className="small muted">
+            Valued at the {c?.name.toLowerCase()} futures price per {c?.unit} (
+            {com}), converted to EUR. Physical coins and bars sell a little
+            above or below it.
+          </p>
         </>
       ) : (
         <div className="pf-nums">
@@ -341,13 +424,17 @@ export default function Portfolio() {
                 {p.positions.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <b>{r.symbol ?? r.name}</b>
+                      <b>{title(r)}</b>
                       <small className="muted">
-                        {r.symbol
-                          ? r.name
-                          : r.source === "plan"
-                            ? "value from plan"
-                            : "value entered"}
+                        {r.symbol?.endsWith("=F")
+                          ? [r.name.split(" · ")[1], `${r.symbol} futures`]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : r.symbol
+                            ? r.name
+                            : r.source === "plan"
+                              ? "value from plan"
+                              : "value entered"}
                       </small>
                     </td>
                     <td className="num">
@@ -355,7 +442,7 @@ export default function Portfolio() {
                     </td>
                     <td className="num">
                       {r.price != null
-                        ? `${r.price.toLocaleString("en-GB", { maximumFractionDigits: 2 })} ${r.currency}`
+                        ? `${price(r.price)} ${r.currency}`
                         : "–"}
                     </td>
                     <td className="num">

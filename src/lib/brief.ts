@@ -82,11 +82,14 @@ async function weatherFor(u: BriefUser, day: string) {
       text: d.text.toLowerCase(),
       low: d.min,
       high: d.max,
+      feelsLow: d.feelsMin ?? null,
+      feelsHigh: d.feelsMax ?? null,
       rainChancePct: d.rainChance ?? null,
       rainMm: d.rain ?? 0,
       windKmh: d.wind ?? maxWind(w.hours, d.date),
       gustsKmh: d.gusts ?? null,
       now: w.now?.temp ?? null,
+      feelsNow: w.now?.feels ?? null,
       source: w.source,
     };
   } catch {
@@ -180,10 +183,10 @@ async function osrm(from: [number, number], to: [number, number]) {
 }
 
 /** Server side: promet.si usually refuses our server, so this often has trips with typical times only. */
-async function trafficFor(u: BriefUser, live = true): Promise<BriefTraffic> {
+async function trafficFor(u: BriefUser): Promise<BriefTraffic> {
   const prefs = await loadPrefs(u.id).catch(() => null);
   if (!prefs) return { checked: false, events: [], trips: [] };
-  const all = live ? await trafficEvents().catch(() => null) : null;
+  const all = await trafficEvents().catch(() => null);
   const home: [number, number] = [u.lat, u.lon];
   const events =
     all && (prefs.roads.length || prefs.radiusKm)
@@ -214,6 +217,33 @@ async function trafficFor(u: BriefUser, live = true): Promise<BriefTraffic> {
   );
   return { checked: Boolean(all), events, trips };
 }
+
+/**
+ * What the briefing says about traffic: only the delays on the user's trips (or a closure or delay on a
+ * watched road), or that all is OK. Never driving times. null when promet.si wasn't checked (the server is
+ * usually refused), so nothing about traffic is said rather than a guess.
+ */
+export function trafficNote(t: BriefTraffic | null | undefined) {
+  if (!t?.checked) return null;
+  const delays: { where: string; delayMin: number; cause: string | null }[] =
+    t.trips
+      .filter((x) => x.delayMin > 0)
+      .map((x) => ({
+        where: x.name,
+        delayMin: x.delayMin,
+        cause: x.onTheWay[0] ?? null,
+      }));
+  const onTrips = new Set(t.trips.flatMap((x) => x.onTheWay));
+  for (const e of t.events)
+    if (!onTrips.has(e.title) && (e.delayMin || e.what === "closed"))
+      delays.push({
+        where: e.road || "Nearby",
+        delayMin: e.delayMin ?? 0,
+        cause: e.title,
+      });
+  return { allOk: delays.length === 0, delays: delays.slice(0, 3) };
+}
+export type TrafficNote = ReturnType<typeof trafficNote>;
 
 const str = (v: unknown, n: number) =>
   typeof v === "string" ? v.slice(0, n) : "";
@@ -267,8 +297,7 @@ export function nextDay(day: string) {
 
 /**
  * Facts the briefing is written from: the day's events, open tasks, weather, ARSO warnings and traffic.
- * "tomorrow" is the evening briefing: tomorrow's events, tasks due by then, tomorrow's weather and
- * typical trip times (traffic now says little about tomorrow morning).
+ * "tomorrow" is the evening briefing: tomorrow's events, tasks due by then and tomorrow's weather.
  */
 export async function briefFacts(
   u: BriefUser,
@@ -303,21 +332,14 @@ export async function briefFacts(
     select title, to_char(day, 'YYYY-MM-DD') as date from tasks
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
   const dayStart = zonedToUtc(day, "00:00").getTime();
-  const tripsOnly = async (): Promise<BriefTraffic> => {
-    const t = await trafficFor(u, false);
-    return {
-      checked: false,
-      events: [],
-      trips: t.trips.map((x) => ({ ...x, delayMin: 0, onTheWay: [] })),
-    };
-  };
   const [weather, warnings, traffic] = await Promise.all([
     weatherFor(u, day),
     forDay === "tomorrow"
       ? warningsFor(u, dayStart, dayStart + 24 * 3600e3)
       : warningsFor(u),
+    // Live traffic says nothing about tomorrow morning, so the evening briefing leaves it out.
     forDay === "tomorrow"
-      ? tripsOnly()
+      ? null
       : clientTraffic?.checked
         ? clientTraffic
         : trafficFor(u),
@@ -334,7 +356,7 @@ export async function briefFacts(
     place: u.place,
     weather,
     weatherWarnings: warnings,
-    traffic,
+    traffic: trafficNote(traffic),
     events: list,
     tasks: tasks.map((t) => ({
       title: t.title,
@@ -382,6 +404,10 @@ export function ruleBrief(f: Facts) {
   if (f.weather) {
     const w = f.weather;
     const bits = [`${w.text}`, `high ${w.high} °C, low ${w.low} °C`];
+    if (w.feelsLow != null)
+      bits.push(
+        `feels like ${w.feelsLow}${w.feelsHigh != null && w.feelsHigh !== w.feelsLow ? ` to ${w.feelsHigh}` : ""} °C`,
+      );
     if (w.rainChancePct != null)
       bits.push(`${w.rainChancePct} % chance of rain`);
     if (w.windKmh != null)
@@ -398,19 +424,16 @@ export function ruleBrief(f: Facts) {
       `ARSO warning: ${f.weatherWarnings[0].warning}${f.weatherWarnings[0].from ? ` from ${f.weatherWarnings[0].from}` : ""}.`,
     );
   const tr = f.traffic;
-  for (const t of tr.trips)
-    if (t.typicalMin != null)
-      parts.push(
-        tmr
-          ? `${t.name}: usually ${t.typicalMin} min.`
-          : `${t.name}: about ${t.typicalMin + t.delayMin} min${t.delayMin ? ` (${t.delayMin} min delay${t.onTheWay[0] ? `: ${t.onTheWay[0]}` : ""})` : tr.checked ? ", no delays" : ""}.`,
-      );
-  if (tr.events.length)
+  if (tr?.allOk) parts.push("Traffic: all OK.");
+  else if (tr)
     parts.push(
-      `Traffic: ${tr.events.map((t) => `${t.road ? `${t.road} ` : ""}${t.title}${t.delayMin ? ` (+${t.delayMin} min)` : ""}`).join("; ")}.`,
+      `Traffic: ${tr.delays
+        .map(
+          (d) =>
+            `${d.where} ${d.delayMin ? `+${d.delayMin} min delay` : "closed"}${d.cause ? ` (${d.cause})` : ""}`,
+        )
+        .join("; ")}.`,
     );
-  else if (tr.checked && !tr.trips.some((t) => t.delayMin))
-    parts.push("Roads look clear.");
   return parts.join(" ");
 }
 
@@ -420,9 +443,9 @@ Rules:
 - Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them and do not switch language around them.
 - Short class titles like "e-P TO", "P MIS" or "V2 OV" are the user's own shorthand (e-P = e-lecture, P = lecture, V = tutorial, then the course initials): write them exactly like that, do not expand them.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
-- Weather: always give today's high and low, the chance of rain (weather.rainChancePct, if not null) and the wind speed (weather.windKmh, and gusts if strong). One sentence.
+- Weather: always give today's high and low, what it feels like (weather.feelsLow to weather.feelsHigh, if not null), the chance of rain (weather.rainChancePct, if not null) and the wind speed (weather.windKmh, and gusts if strong). One sentence.
 - If there is a weather warning (weatherWarnings), mention it in one sentence.
-- Traffic: for each trip (traffic.trips) give the expected driving time = typicalMin + delayMin, and the delay and its cause (onTheWay) if delayMin > 0. Mention closures, accidents or jams in traffic.events. If traffic.checked is true and there are no events and no delays, say briefly that the roads look clear. If traffic.checked is false, do NOT say the roads are clear; give trip times as typical times only. Road and place names stay as written.
+- Traffic, at most one short sentence: if traffic is null, say nothing about traffic. If traffic.allOk is true, just say traffic is all OK. Otherwise give only the delay for each entry in traffic.delays, like "Work: +15 min delay (accident on A2)" (delayMin 0 means the road is closed). Never give driving times. Road and place names stay as written.
 - Most important first: the first event of the day and any overdue tasks or deadlines.
 - If weather.wear is given, end with a short tip on what to wear built from it (it names the user's own clothes); otherwise suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
@@ -434,11 +457,14 @@ Rules:
 - Short class titles like "e-P TO", "P MIS" or "V2 OV" are the user's own shorthand (e-P = e-lecture, P = lecture, V = tutorial, then the course initials): write them exactly like that, do not expand them.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
 - Most important first: tomorrow's first event (time and place) and anything due tomorrow (tasks with due=true) or overdue, so the user can prepare tonight.
-- Weather tomorrow: high and low, chance of rain (weather.rainChancePct, if not null) and wind (weather.windKmh, gusts if strong). If weather.wear is given, suggest laying out those clothes (the user's own) tonight; otherwise suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
+- Weather tomorrow: high and low, what it feels like (weather.feelsLow to weather.feelsHigh, if not null), chance of rain (weather.rainChancePct, if not null) and wind (weather.windKmh, gusts if strong). If weather.wear is given, suggest laying out those clothes (the user's own) tonight; otherwise suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
 - Mention ARSO warnings (weatherWarnings) for tomorrow in one sentence.
-- Trips (traffic.trips): give the usual driving time (typicalMin) as a usual time; there is no live traffic for tomorrow, so never say the roads will be clear.
+- Do not mention traffic or driving times: there is no traffic data for tomorrow.
 - If tomorrow is empty, say so briefly.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
+
+/** When the briefing rules last changed; older stored briefings are written again once. */
+const BRIEF_RULES = new Date("2026-12-16T15:30:00Z");
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {
@@ -470,6 +496,8 @@ export async function getBrief(
   const { day: today } = localNow();
   const day = forDay === "tomorrow" ? nextDay(today) : today;
   type Row = { text: string; ai: boolean; created_at: Date };
+  // Briefings stored before the current rules (traffic only as delay or "all OK", feels like) are written again.
+  const since = BRIEF_RULES;
   // Refresh at most every 5 minutes (1 with fresh traffic from the browser), to stay inside the free AI quota.
   const gap = opts.traffic?.checked ? "1 minute" : "5 minutes";
   const [row] =
@@ -477,17 +505,17 @@ export async function getBrief(
       ? opts.refresh
         ? await sql<
             Row[]
-          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date and created_at > now() - ${gap}::interval`
+          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date and created_at > now() - ${gap}::interval and created_at > ${since}`
         : await sql<
             Row[]
-          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date`
+          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date and created_at > ${since}`
       : opts.refresh
         ? await sql<
             Row[]
-          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > now() - ${gap}::interval`
+          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > now() - ${gap}::interval and created_at > ${since}`
         : await sql<
             Row[]
-          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en'`;
+          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > ${since}`;
   if (row)
     return { text: row.text, ai: row.ai, at: row.created_at, for: forDay };
   const facts = await briefFacts(u, opts.traffic, forDay);

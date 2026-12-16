@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Heatmap from "./Heatmap";
+import { COMMODITIES } from "@/lib/commodities";
 
 type Quote = {
   symbol: string;
@@ -463,7 +464,7 @@ export default function Markets() {
             className="mk-search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search a company, ETF, index or coin (e.g. Porsche, VWCE, Solana)"
+            placeholder="Search a company, ETF, index, coin or commodity (e.g. Porsche, VWCE, Solana, gold)"
             aria-label="Search symbols"
           />
           {found.length > 0 && (
@@ -500,6 +501,20 @@ export default function Markets() {
                 onClick={() => add(s, n)}
               >
                 + {n}
+              </button>
+            ))}
+          </div>
+          <p className="small muted mk-sub">Commodities</p>
+          <div className="chips">
+            {COMMODITIES.filter((c) => !have.has(c.symbol)).map((c) => (
+              <button
+                key={c.symbol}
+                className="chip"
+                disabled={busy === c.symbol}
+                onClick={() => add(c.symbol, c.name)}
+                title={`${c.symbol} · price per ${c.unit}`}
+              >
+                + {c.name}
               </button>
             ))}
           </div>

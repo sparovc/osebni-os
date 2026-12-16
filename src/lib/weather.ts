@@ -1,4 +1,9 @@
-import { arsoWeather, type ArsoWeather, type WeatherDay } from "./arso";
+import {
+  arsoWeather,
+  feelsLike,
+  type ArsoWeather,
+  type WeatherDay,
+} from "./arso";
 
 /** WMO weather codes (Open-Meteo) in English. */
 export function weatherText(code: number): string {
@@ -60,6 +65,7 @@ type OM = {
   current?: {
     time: number;
     temperature_2m: number;
+    apparent_temperature?: number;
     relative_humidity_2m: number;
     weather_code: number;
     wind_speed_10m: number;
@@ -85,6 +91,8 @@ type OM = {
     precipitation_probability_max?: (number | null)[];
     wind_speed_10m_max?: (number | null)[];
     wind_gusts_10m_max?: (number | null)[];
+    apparent_temperature_max?: (number | null)[];
+    apparent_temperature_min?: (number | null)[];
   };
 };
 
@@ -96,9 +104,9 @@ export async function openMeteo(
 ): Promise<Weather> {
   const url =
     `${process.env.OPEN_METEO_URL || "https://api.open-meteo.com"}/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day" +
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day" +
     "&hourly=temperature_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,is_day" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,apparent_temperature_max,apparent_temperature_min" +
     "&timezone=Europe%2FLjubljana&timeformat=unixtime&forecast_days=10";
   const r = await fetch(url, {
     signal: AbortSignal.timeout(8000),
@@ -139,6 +147,14 @@ export async function openMeteo(
       ? {
           time: iso(c.time),
           temp: Math.round(c.temperature_2m),
+          feels:
+            typeof c.apparent_temperature === "number"
+              ? Math.round(c.apparent_temperature)
+              : feelsLike(
+                  c.temperature_2m,
+                  c.wind_speed_10m,
+                  c.relative_humidity_2m,
+                ),
           text: cap(weatherText(c.weather_code)),
           icon: wmoIcon(c.weather_code, c.is_day === 1),
           wind: Math.round(c.wind_speed_10m),
@@ -158,6 +174,8 @@ export async function openMeteo(
       rainChance: numOrNull(d!.precipitation_probability_max?.[i]),
       wind: numOrNull(d!.wind_speed_10m_max?.[i]),
       gusts: numOrNull(d!.wind_gusts_10m_max?.[i]),
+      feelsMin: numOrNull(d!.apparent_temperature_min?.[i]),
+      feelsMax: numOrNull(d!.apparent_temperature_max?.[i]),
     })),
   };
 }
@@ -191,6 +209,8 @@ export async function userWeather(
               rainChance: o.rainChance ?? null,
               wind: o.wind ?? null,
               gusts: o.gusts ?? null,
+              feelsMin: o.feelsMin ?? null,
+              feelsMax: o.feelsMax ?? null,
             }
           : x;
       });

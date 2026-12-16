@@ -604,3 +604,25 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .pf-top b.down { color: var(--down); }
 .pf-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 560px) { .pf-nums { grid-template-columns: 1fr; } .pf-table th:nth-child(2), .pf-table td:nth-child(2), .pf-table th:nth-child(3), .pf-table td:nth-child(3) { display: none; } }
+
+/* Feels like */
+.wx-feels { font: 600 13px "Archivo Narrow", sans-serif; color: var(--mut); margin-top: -2px; white-space: nowrap; }
+.pf-nums .pf-unit { display: flex; flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 12px; }
+.pf-nums .pf-unit input { width: auto; margin: 0; }
+.mk-sub { margin: 10px 0 4px; }
+
+/* Watchlist tape under the header: moves right to left, stops on hover, still for reduced motion. */
+.tape { display: block; width: 100%; margin: 12px 0 0; padding: 9px 0; overflow: hidden; text-align: left; cursor: pointer; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.tape-track { display: flex; width: max-content; animation: tape 60s linear infinite; }
+.tape:hover .tape-track, .tape:focus-visible .tape-track { animation-play-state: paused; }
+.tape-row { display: flex; gap: 28px; padding-right: 28px; }
+.tape-i { white-space: nowrap; font: 500 14px "Archivo Narrow", sans-serif; font-variant-numeric: tabular-nums; }
+.tape-i b { font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+@keyframes tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .tape { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .tape-track { animation: none; }
+  .tape-row[aria-hidden] { display: none; }
+}

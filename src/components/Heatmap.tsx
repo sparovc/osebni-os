@@ -22,6 +22,7 @@ const strong = (c: number | null, range: Range) => c != null && Math.abs(c) / (r
 
 /** Ticker without the exchange suffix; Asian number codes (0700.HK) read better as the company name. */
 const label = (t: Tile) => {
+  if (t.symbol.endsWith("=F")) return t.name; // futures: "Gold", not "GC=F"
   const base = t.symbol.replace(/\.(HK|SS|SZ|DE|PA|AS|MI|MC|SW|L|BR|CO)$/, "");
   return /^\d/.test(base) ? t.name : base;
 };
@@ -118,7 +119,7 @@ export default function Heatmap({ range, onAdd, have }: { range: Range; onAdd: (
         <>
           <h2 className="hm-title">{data.title}</h2>
           <p className="small muted">
-            {data.about} · tile size = {data.kind === "etf" ? "share of the fund" : "company size"}, colour = move over {RANGE_WORD[range]}
+            {data.about} · tile size = {data.kind === "etf" ? "share of the fund" : data.equal ? "the same for all" : "company size"}, colour = move over {RANGE_WORD[range]}
             {data.fund && data.fund.change != null && (
               <>
                 {" "}· fund itself <b className={tone(data.fund.change)}>{pctTxt(data.fund.change)}</b>
@@ -141,6 +142,9 @@ export default function Heatmap({ range, onAdd, have }: { range: Range; onAdd: (
             {tiles.map(({ t, x, y, w: tw, h: th }) => {
               const size = Math.min(tw, th);
               const big = Math.max(9, Math.min(34, size / 3.2));
+              // Long names ("US natural gas") shrink to fit the tile's width.
+              const name = label(t);
+              const fit = Math.max(9, Math.min(big, (tw - 12) / (name.length * 0.56)));
               return (
                 <button
                   key={t.symbol}
@@ -151,7 +155,7 @@ export default function Heatmap({ range, onAdd, have }: { range: Range; onAdd: (
                 >
                   {size > 22 && (
                     <>
-                      <b style={{ fontSize: big }}>{label(t)}</b>
+                      <b style={{ fontSize: fit }}>{name}</b>
                       {size > 34 && <span style={{ fontSize: Math.max(9, big * 0.55) }}>{pctTxt(t.change)}</span>}
                       {size > 70 && <small style={{ fontSize: Math.max(9, big * 0.36) }}>{data?.kind === "etf" ? `${t.name} · ${t.weight.toFixed(1)}%` : t.name}</small>}
                     </>
@@ -231,9 +235,11 @@ export default function Heatmap({ range, onAdd, have }: { range: Range; onAdd: (
           ? data.liveHoldings
             ? "holdings from Yahoo fund data"
             : "holdings and shares are approximate (late 2025), Yahoo fund data unavailable"
-          : data?.liveSizes
-            ? "sizes are market caps from Yahoo"
-            : "tile sizes are approximate"}{" "}
+          : data?.equal
+            ? "front-month futures, in their own units"
+            : data?.liveSizes
+              ? "sizes are market caps from Yahoo"
+              : "tile sizes are approximate"}{" "}
         · not investment advice
       </p>
     </section>

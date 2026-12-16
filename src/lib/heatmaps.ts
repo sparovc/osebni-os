@@ -4,9 +4,11 @@
  * sizes below (USD bn, late 2025); ETF holdings come from Yahoo's fund data, otherwise the rough weights below.
  */
 import { getQuote, yahooJson, type Range } from "./markets";
+import { COMMODITIES } from "./commodities";
 
 type Stock = [symbol: string, name: string, capBn: number];
-type Region = { id: string; kind: "region"; label: string; title: string; about: string; sectors: Record<string, Stock[]> };
+/** equal: every tile the same size (commodities have no market cap). */
+type Region = { id: string; kind: "region"; label: string; title: string; about: string; sectors: Record<string, Stock[]>; equal?: boolean };
 type Etf = { id: string; kind: "etf"; symbol: string; label: string; title: string; about: string; holdings: [symbol: string, name: string, pct: number][] };
 export type MapDef = Region | Etf;
 
@@ -59,6 +61,18 @@ export const MAPS: MapDef[] = [
       "Energy & telecom": [["0941.HK", "China Mobile", 230], ["0857.HK", "PetroChina", 200], ["0883.HK", "CNOOC", 120]],
       Staples: [["600519.SS", "Kweichow Moutai", 250]],
     },
+  },
+  {
+    id: "commodities",
+    kind: "region",
+    label: "Commodities",
+    title: "Commodities · futures",
+    about: "Energy, metals and farm goods (front-month futures)",
+    equal: true,
+    sectors: COMMODITIES.reduce<Record<string, Stock[]>>((acc, c) => {
+      (acc[c.group] ??= []).push([c.symbol, c.name, 10]);
+      return acc;
+    }, {}),
   },
   {
     id: "vwce",
@@ -159,6 +173,7 @@ export type Heatmap = {
   sectors?: { name: string; pct: number }[];
   liveSizes: boolean;
   liveHoldings?: boolean;
+  equal?: boolean;
   at: number;
 };
 
@@ -309,13 +324,13 @@ export async function buildHeatmap(id: string, range: Range): Promise<Heatmap | 
       const tiles = stocks
         .map(([symbol, nm, capBn]) => {
           const l = live.get(symbol);
-          return { symbol, name: nm, weight: caps && l?.cap ? l.cap / 1e9 : capBn, change: l?.change ?? null, price: l?.price ?? null, currency: l?.currency ?? "" };
+          return { symbol, name: nm, weight: !def.equal && caps && l?.cap ? l.cap / 1e9 : capBn, change: l?.change ?? null, price: l?.price ?? null, currency: l?.currency ?? "" };
         })
         .sort((a, b) => b.weight - a.weight);
       return { name, weight: tiles.reduce((a, t) => a + t.weight, 0), change: weightedChange(tiles), tiles };
     });
     groups.sort((a, b) => b.weight - a.weight);
-    value = { id, kind: "region", title: def.title, about: def.about, groups, ...bestWorst(groups.flatMap((g) => g.tiles)), liveSizes: caps, at: Date.now() };
+    value = { id, kind: "region", title: def.title, about: def.about, groups, ...bestWorst(groups.flatMap((g) => g.tiles)), liveSizes: caps && !def.equal, equal: def.equal, at: Date.now() };
   } else {
     const fd = await fundData(def.symbol);
     const holdings = fd?.holdings ?? def.holdings;
