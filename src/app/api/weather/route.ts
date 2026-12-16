@@ -11,5 +11,5 @@ export async function GET() {
   const [w, warn] = await Promise.allSettled([userWeather(u.lat, u.lon, u.place), arsoWarnings(u.lat, u.lon)]);
   if (w.status === "rejected") return Response.json({ place: u.place, error: (w.reason as Error).message }, { status: 502 });
   const warnings = w.value.source === "ARSO" && warn.status === "fulfilled" ? warn.value : { region: null, warnings: [] };
-  return Response.json({ ...w.value, home: u.place, region: warnings.region, warnings: warnings.warnings }, { headers: { "Cache-Control": "private, max-age=300" } });
+  return Response.json({ ...w.value, home: u.place, lat: u.lat, lon: u.lon, region: warnings.region, warnings: warnings.warnings }, { headers: { "Cache-Control": "private, max-age=300" } });
 }
