@@ -1139,8 +1139,7 @@ function TripList({
             <span className="what">
               <b>{t.name}</b>
               <small className="muted">
-                {t.error ??
-                  `${t.km} km · ${t.delayMin > 0 ? `${t.minutes} min + ${t.delayMin} min delay` : "no delays"}`}
+                {t.error ?? `${t.km} km · usually ${t.minutes} min`}
               </small>
               {!compact && t.events.length > 0 && (
                 <small className="tr-trip-ev">
@@ -1153,9 +1152,19 @@ function TripList({
               )}
             </span>
             {total != null && (
-              <span className="tr-eta" title="Arrival if you leave now">
-                <b>{clockFmt.format(new Date(now + total * 60e3))}</b>
-                <small>{total} min</small>
+              <span className="tr-eta">
+                <span
+                  className="tr-eta-time"
+                  aria-label={`Travel time ${total} minutes`}
+                >
+                  {total} min
+                </span>
+                <span className={`tr-delay ${t.delayMin > 0 ? "late" : "ok"}`}>
+                  {t.delayMin > 0 ? `+${t.delayMin} min delay` : "no delay"}
+                </span>
+                <small className="muted" title="If you leave now">
+                  arrive {clockFmt.format(new Date(now + total * 60e3))}
+                </small>
               </span>
             )}
           </li>
@@ -1163,8 +1172,8 @@ function TripList({
       })}
       {!compact && (
         <li className="small muted tr-note">
-          Arrival if you leave now: typical driving time (OpenStreetMap routing)
-          plus delays promet.si reports on the way.
+          Travel time = usual driving time (OpenStreetMap routing) + delays
+          promet.si reports on the way. Arrival assumes you leave now.
         </li>
       )}
     </ul>
@@ -1341,7 +1350,7 @@ export default function Outside({
           )}
           {traffic?.trips && traffic.trips.length > 0 && (
             <>
-              <h3>Your trips · arrival if you leave now</h3>
+              <h3>Your trips</h3>
               <TripList trips={traffic.trips} />
             </>
           )}

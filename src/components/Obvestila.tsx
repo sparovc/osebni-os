@@ -8,11 +8,17 @@ type State = {
   devices: number;
   morningPush: boolean;
   briefHour: number;
+  eveningPush: boolean;
+  eveningHour: number;
   remindMinutes: number | null;
 };
 
 async function post(data: unknown): Promise<State> {
-  const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const r = await fetch("/api/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j;
@@ -26,16 +32,27 @@ function keyBytes(base64: string) {
 
 export default function Obvestila() {
   const [st, setSt] = useState<State | null>(null);
-  const [here, setHere] = useState<"checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on">("checking");
+  const [here, setHere] = useState<
+    "checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on"
+  >("checking");
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch("/api/push").then((r) => r.json()).then(setSt).catch(() => {});
+    fetch("/api/push")
+      .then((r) => r.json())
+      .then(setSt)
+      .catch(() => {});
     (async () => {
       const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      const standalone =
+        matchMedia("(display-mode: standalone)").matches ||
+        (navigator as { standalone?: boolean }).standalone === true;
+      if (
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)
+      ) {
         setHere(ios && !standalone ? "ios-install" : "unsupported");
         return;
       }
@@ -60,7 +77,8 @@ export default function Obvestila() {
 
   const enable = () =>
     act(async () => {
-      if (!st?.publicKey) throw new Error("Notifications aren't set up on the server yet.");
+      if (!st?.publicKey)
+        throw new Error("Notifications aren't set up on the server yet.");
       const perm = await Notification.requestPermission();
       if (perm !== "granted") {
         setHere(perm === "denied" ? "blocked" : "off");
@@ -68,7 +86,10 @@ export default function Obvestila() {
       }
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(st.publicKey) });
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyBytes(st.publicKey),
+      });
       setSt(await post({ action: "subscribe", subscription: sub.toJSON() }));
       setHere("on");
       setMsg({ text: "Notifications are on for this device." });
@@ -89,44 +110,116 @@ export default function Obvestila() {
     act(async () => {
       if (!st) return;
       const next = { ...st, ...patch };
-      setSt(await post({ action: "settings", morningPush: next.morningPush, briefHour: next.briefHour, remindMinutes: next.remindMinutes }));
-      setMsg({ text: "Shranjeno." });
+      setSt(
+        await post({
+          action: "settings",
+          morningPush: next.morningPush,
+          briefHour: next.briefHour,
+          eveningPush: next.eveningPush,
+          eveningHour: next.eveningHour,
+          remindMinutes: next.remindMinutes,
+        }),
+      );
+      setMsg({ text: "Saved." });
     });
 
   if (!st) return <p className="muted">Loading…</p>;
   if (!st.configured)
-    return <p className="muted">Notifications aren’t set up on the server yet (VAPID keys missing, see README).</p>;
+    return (
+      <p className="muted">
+        Notifications aren’t set up on the server yet (VAPID keys missing, see
+        README).
+      </p>
+    );
 
   return (
     <div className="stackform">
       {here === "ios-install" && (
-        <p className="small">On iPhone, first add the site to your Home Screen (Safari → Share → Add to Home Screen), open it from there and come back here.</p>
+        <p className="small">
+          On iPhone, first add the site to your Home Screen (Safari → Share →
+          Add to Home Screen), open it from there and come back here.
+        </p>
       )}
-      {here === "unsupported" && <p className="small muted">This browser doesn’t support notifications.</p>}
-      {here === "blocked" && <p className="small err">Notifications are blocked for this site. Allow them in your browser or phone settings and reload.</p>}
+      {here === "unsupported" && (
+        <p className="small muted">
+          This browser doesn’t support notifications.
+        </p>
+      )}
+      {here === "blocked" && (
+        <p className="small err">
+          Notifications are blocked for this site. Allow them in your browser or
+          phone settings and reload.
+        </p>
+      )}
       {(here === "off" || here === "on") && (
         <div className="row-btns">
           {here === "off" ? (
-            <button className="btn" onClick={enable} disabled={busy}>Turn on notifications on this device</button>
+            <button className="btn" onClick={enable} disabled={busy}>
+              Turn on notifications on this device
+            </button>
           ) : (
             <>
-              <button className="btn" onClick={() => act(async () => { await post({ action: "test" }); setMsg({ text: "Test notification sent." }); })} disabled={busy}>
+              <button
+                className="btn"
+                onClick={() =>
+                  act(async () => {
+                    await post({ action: "test" });
+                    setMsg({ text: "Test notification sent." });
+                  })
+                }
+                disabled={busy}
+              >
                 Send a test notification
               </button>
-              <button className="btn ghost" onClick={disable} disabled={busy}>Turn off on this device</button>
+              <button className="btn ghost" onClick={disable} disabled={busy}>
+                Turn off on this device
+              </button>
             </>
           )}
         </div>
       )}
-      <p className="small muted">Devices with notifications on: {st.devices}. Turn them on separately on each phone or computer.</p>
+      <p className="small muted">
+        Devices with notifications on: {st.devices}. Turn them on separately on
+        each phone or computer.
+      </p>
 
       <label className="check">
-        <input type="checkbox" checked={st.morningPush} onChange={(e) => save({ morningPush: e.target.checked })} disabled={busy} />
+        <input
+          type="checkbox"
+          checked={st.morningPush}
+          onChange={(e) => save({ morningPush: e.target.checked })}
+          disabled={busy}
+        />
         Morning briefing as a notification
       </label>
       <label htmlFor="brief-hour">Briefing time</label>
-      <select id="brief-hour" value={st.briefHour} onChange={(e) => save({ briefHour: Number(e.target.value) })} disabled={busy}>
+      <select
+        id="brief-hour"
+        value={st.briefHour}
+        onChange={(e) => save({ briefHour: Number(e.target.value) })}
+        disabled={busy}
+      >
         {[5, 6, 7, 8, 9, 10].map((h) => (
+          <option key={h} value={h}>{`${h}:00`}</option>
+        ))}
+      </select>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={st.eveningPush}
+          onChange={(e) => save({ eveningPush: e.target.checked })}
+          disabled={busy}
+        />
+        Evening briefing about tomorrow as a notification
+      </label>
+      <label htmlFor="evening-hour">Evening briefing time</label>
+      <select
+        id="evening-hour"
+        value={st.eveningHour}
+        onChange={(e) => save({ eveningHour: Number(e.target.value) })}
+        disabled={busy}
+      >
+        {[17, 18, 19, 20, 21, 22, 23].map((h) => (
           <option key={h} value={h}>{`${h}:00`}</option>
         ))}
       </select>
@@ -134,7 +227,12 @@ export default function Obvestila() {
       <select
         id="remind"
         value={st.remindMinutes ?? ""}
-        onChange={(e) => save({ remindMinutes: e.target.value === "" ? null : Number(e.target.value) })}
+        onChange={(e) =>
+          save({
+            remindMinutes:
+              e.target.value === "" ? null : Number(e.target.value),
+          })
+        }
         disabled={busy}
       >
         <option value="">Off</option>
@@ -143,9 +241,15 @@ export default function Obvestila() {
         ))}
       </select>
       <p className="small muted">
-        On free Vercel the server checks once a day, so without an outside timer the briefing arrives early, between 6 and 9. For the exact hour and event reminders, an outside timer must be set up (see README).
+        On free Vercel the server checks once a day, so without an outside timer
+        the briefing arrives early, between 6 and 9. The exact hour, the evening
+        briefing and event reminders need the outside timer (see README).
       </p>
-      {msg && <p className={msg.err ? "err" : "ok"} role="status">{msg.text}</p>}
+      {msg && (
+        <p className={msg.err ? "err" : "ok"} role="status">
+          {msg.text}
+        </p>
+      )}
     </div>
   );
 }

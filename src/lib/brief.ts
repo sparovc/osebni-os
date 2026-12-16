@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { loadUserEvents, TZ, type CalEvent } from "./calendars";
+import { loadUserEvents, TZ, zonedToUtc, type CalEvent } from "./calendars";
 import { userWeather } from "./weather";
 import { arsoWarnings } from "./arso";
 import {
@@ -96,12 +96,20 @@ const whenFmt = (iso: string) =>
     minute: "2-digit",
   }).format(new Date(iso));
 
-async function warningsFor(u: BriefUser) {
+/** ARSO warnings that touch the time window (default: from now for 36 hours). */
+async function warningsFor(
+  u: BriefUser,
+  from = Date.now(),
+  until = Date.now() + 36 * 3600e3,
+) {
   try {
     const { warnings } = await arsoWarnings(u.lat, u.lon);
-    const soon = Date.now() + 36 * 3600e3;
     return warnings
-      .filter((w) => !w.onset || Date.parse(w.onset) < soon)
+      .filter(
+        (w) =>
+          (!w.onset || Date.parse(w.onset) < until) &&
+          (!w.expires || Date.parse(w.expires) > from),
+      )
       .slice(0, 3)
       .map((w) => ({
         warning: w.headline.replace(/\s*-\s*Slovenia.*$/, ""),
@@ -166,10 +174,10 @@ async function osrm(from: [number, number], to: [number, number]) {
 }
 
 /** Server side: promet.si usually refuses our server, so this often has trips with typical times only. */
-async function trafficFor(u: BriefUser): Promise<BriefTraffic> {
+async function trafficFor(u: BriefUser, live = true): Promise<BriefTraffic> {
   const prefs = await loadPrefs(u.id).catch(() => null);
   if (!prefs) return { checked: false, events: [], trips: [] };
-  const all = await trafficEvents().catch(() => null);
+  const all = live ? await trafficEvents().catch(() => null) : null;
   const home: [number, number] = [u.lat, u.lon];
   const events =
     all && (prefs.roads.length || prefs.radiusKm)
@@ -242,15 +250,30 @@ export function cleanBriefTraffic(v: unknown): BriefTraffic | null {
   };
 }
 
-/** Facts the briefing is written from: today's events, open tasks, weather, ARSO warnings and traffic on the user's roads. */
+export type BriefFor = "today" | "tomorrow";
+
+/** The calendar day after `day` (YYYY-MM-DD). */
+export function nextDay(day: string) {
+  return new Date(Date.parse(`${day}T12:00:00Z`) + 24 * 3600e3)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Facts the briefing is written from: the day's events, open tasks, weather, ARSO warnings and traffic.
+ * "tomorrow" is the evening briefing: tomorrow's events, tasks due by then, tomorrow's weather and
+ * typical trip times (traffic now says little about tomorrow morning).
+ */
 export async function briefFacts(
   u: BriefUser,
   clientTraffic?: BriefTraffic | null,
+  forDay: BriefFor = "today",
 ) {
   const sql = await db();
-  const { day } = localNow();
-  const { events } = await loadUserEvents(u.id, 2);
-  const today = events
+  const { day: today } = localNow();
+  const day = forDay === "tomorrow" ? nextDay(today) : today;
+  const { events } = await loadUserEvents(u.id, forDay === "tomorrow" ? 3 : 2);
+  const list = events
     .filter((e) =>
       e.allDay
         ? (e.start <= day && day < (e.end ?? e.start)) || e.start === day
@@ -264,31 +287,52 @@ export async function briefFacts(
       place: e.location ?? null,
       calendar: e.cal,
     }));
-  const tasks = await sql<{ title: string; date: string | null }[]>`
+  const tasks =
+    forDay === "tomorrow"
+      ? await sql<{ title: string; date: string | null }[]>`
+    select title, to_char(day, 'YYYY-MM-DD') as date from tasks
+    where user_id = ${u.id} and not done and day is not null and day <= ${day}::date order by day, created_at limit 15`
+      : await sql<{ title: string; date: string | null }[]>`
     select title, to_char(day, 'YYYY-MM-DD') as date from tasks
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
+  const dayStart = zonedToUtc(day, "00:00").getTime();
+  const tripsOnly = async (): Promise<BriefTraffic> => {
+    const t = await trafficFor(u, false);
+    return {
+      checked: false,
+      events: [],
+      trips: t.trips.map((x) => ({ ...x, delayMin: 0, onTheWay: [] })),
+    };
+  };
   const [weather, warnings, traffic] = await Promise.all([
     weatherFor(u, day),
-    warningsFor(u),
-    clientTraffic?.checked ? clientTraffic : trafficFor(u),
+    forDay === "tomorrow"
+      ? warningsFor(u, dayStart, dayStart + 24 * 3600e3)
+      : warningsFor(u),
+    forDay === "tomorrow"
+      ? tripsOnly()
+      : clientTraffic?.checked
+        ? clientTraffic
+        : trafficFor(u),
   ]);
   return {
+    for: forDay,
     name: u.name,
     date: new Intl.DateTimeFormat("en-GB", {
       timeZone: TZ,
       weekday: "long",
       day: "numeric",
       month: "long",
-    }).format(new Date()),
+    }).format(new Date(`${day}T12:00:00Z`)),
     place: u.place,
     weather,
     weatherWarnings: warnings,
     traffic,
-    events: today,
+    events: list,
     tasks: tasks.map((t) => ({
       title: t.title,
-      overdue: Boolean(t.date && t.date < day),
-      dueToday: t.date === day,
+      overdue: Boolean(t.date && t.date < today),
+      due: t.date === day,
     })),
   };
 }
@@ -298,19 +342,33 @@ type Facts = Awaited<ReturnType<typeof briefFacts>>;
 /** Used when no AI key is set or the AI is busy. */
 export function ruleBrief(f: Facts) {
   const h = localNow().hour;
+  const tmr = f.for === "tomorrow";
   const parts = [
-    `${h < 12 ? "Good morning" : h < 18 ? "Hi" : "Good evening"}, ${f.name}.`,
+    `${tmr || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Hi"}, ${f.name}.`,
   ];
-  if (!f.events.length) parts.push("Nothing in your calendar today.");
+  const when = tmr ? "Tomorrow" : "Today";
+  if (!f.events.length)
+    parts.push(`Nothing in your calendar ${when.toLowerCase()}.`);
   else
     parts.push(
-      `Today: ${f.events
+      `${when}: ${f.events
         .slice(0, 4)
         .map((e) => `${e.time} ${e.title}`)
         .join(", ")}${f.events.length > 4 ? " and more" : ""}.`,
     );
   const overdue = f.tasks.filter((t) => t.overdue).length;
-  if (f.tasks.length)
+  const due = f.tasks.filter((t) => t.due);
+  if (tmr) {
+    if (due.length)
+      parts.push(
+        `Due tomorrow: ${due
+          .slice(0, 3)
+          .map((t) => t.title)
+          .join(", ")}${due.length > 3 ? " and more" : ""}.`,
+      );
+    if (overdue)
+      parts.push(`${overdue} overdue task${overdue > 1 ? "s" : ""}.`);
+  } else if (f.tasks.length)
     parts.push(
       `Open tasks: ${f.tasks.length}${overdue ? `, ${overdue} overdue` : ""}.`,
     );
@@ -324,7 +382,7 @@ export function ruleBrief(f: Facts) {
         `wind up to ${w.windKmh} km/h${w.gustsKmh ? ` (gusts ${w.gustsKmh})` : ""}`,
       );
     parts.push(
-      `${f.place}: ${bits.join(", ")}${w.rainMm >= 2 ? `, take an umbrella` : ""}.`,
+      `${tmr ? "Tomorrow in " : ""}${f.place}: ${bits.join(", ")}${w.rainMm >= 2 ? `, take an umbrella` : ""}.`,
     );
   }
   if (f.weatherWarnings.length)
@@ -335,7 +393,9 @@ export function ruleBrief(f: Facts) {
   for (const t of tr.trips)
     if (t.typicalMin != null)
       parts.push(
-        `${t.name}: about ${t.typicalMin + t.delayMin} min${t.delayMin ? ` (${t.delayMin} min delay${t.onTheWay[0] ? `: ${t.onTheWay[0]}` : ""})` : tr.checked ? ", no delays" : ""}.`,
+        tmr
+          ? `${t.name}: usually ${t.typicalMin} min.`
+          : `${t.name}: about ${t.typicalMin + t.delayMin} min${t.delayMin ? ` (${t.delayMin} min delay${t.onTheWay[0] ? `: ${t.onTheWay[0]}` : ""})` : tr.checked ? ", no delays" : ""}.`,
       );
   if (tr.events.length)
     parts.push(
@@ -358,39 +418,80 @@ Rules:
 - If 2 mm of rain or more is expected (weather.rainMm), suggest an umbrella; if it is cold, a warm layer.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
+const EVENING = `You are a personal assistant writing a short evening briefing in English about TOMORROW.
+Rules:
+- 4 to 6 short sentences, relaxed friendly tone, address the user by name. Start with "Good evening".
+- Write ONLY in English, even when event titles, places or task names are in Slovenian or another language. Quote such titles exactly as written; do not translate them.
+- Use ONLY the data in the JSON. Never invent events, times, places, weather or traffic.
+- Most important first: tomorrow's first event (time and place) and anything due tomorrow (tasks with due=true) or overdue, so the user can prepare tonight.
+- Weather tomorrow: high and low, chance of rain (weather.rainChancePct, if not null) and wind (weather.windKmh, gusts if strong). Suggest an umbrella for 2 mm of rain or more (weather.rainMm) or a warm layer when cold.
+- Mention ARSO warnings (weatherWarnings) for tomorrow in one sentence.
+- Trips (traffic.trips): give the usual driving time (typicalMin) as a usual time; there is no live traffic for tomorrow, so never say the roads will be clear.
+- If tomorrow is empty, say so briefly.
+- No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
+
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {
+  const tmr = f.for === "tomorrow";
   const text = await groqChat([
-    { role: "system", content: SYSTEM },
-    { role: "user", content: `Today's data:\n${JSON.stringify(f)}` },
+    { role: "system", content: tmr ? EVENING : SYSTEM },
+    {
+      role: "user",
+      content: `${tmr ? "Tomorrow's" : "Today's"} data:\n${JSON.stringify(f)}`,
+    },
   ]);
   return text ? text.slice(0, 1200) : null;
 }
 
-/** Today's briefing for a user: stored one, or a new one (AI if possible). */
+/**
+ * A user's briefing for today (morning) or tomorrow (evening): the stored one, or a new one (AI if possible).
+ * Tomorrow's are kept apart (evening_briefs), so they never stand in for the next morning's briefing.
+ */
 export async function getBrief(
   u: BriefUser,
-  opts: { refresh?: boolean; traffic?: BriefTraffic | null } = {},
+  opts: {
+    refresh?: boolean;
+    traffic?: BriefTraffic | null;
+    for?: BriefFor;
+  } = {},
 ) {
   const sql = await db();
-  const { day } = localNow();
-  if (!opts.refresh) {
-    const [row] = await sql<{ text: string; ai: boolean; created_at: Date }[]>`
-      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en'`;
-    if (row) return { text: row.text, ai: row.ai, at: row.created_at };
-  } else {
-    // Refresh at most every 5 minutes (1 with fresh traffic from the browser), to stay inside the free AI quota.
-    const gap = opts.traffic?.checked ? "1 minute" : "5 minutes";
-    const [row] = await sql<{ text: string; ai: boolean; created_at: Date }[]>`
-      select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > now() - ${gap}::interval`;
-    if (row) return { text: row.text, ai: row.ai, at: row.created_at };
-  }
-  const facts = await briefFacts(u, opts.traffic);
+  const forDay: BriefFor = opts.for === "tomorrow" ? "tomorrow" : "today";
+  const { day: today } = localNow();
+  const day = forDay === "tomorrow" ? nextDay(today) : today;
+  type Row = { text: string; ai: boolean; created_at: Date };
+  // Refresh at most every 5 minutes (1 with fresh traffic from the browser), to stay inside the free AI quota.
+  const gap = opts.traffic?.checked ? "1 minute" : "5 minutes";
+  const [row] =
+    forDay === "tomorrow"
+      ? opts.refresh
+        ? await sql<
+            Row[]
+          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date and created_at > now() - ${gap}::interval`
+        : await sql<
+            Row[]
+          >`select text, ai, created_at from evening_briefs where user_id = ${u.id} and day = ${day}::date`
+      : opts.refresh
+        ? await sql<
+            Row[]
+          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en' and created_at > now() - ${gap}::interval`
+        : await sql<
+            Row[]
+          >`select text, ai, created_at from briefs where user_id = ${u.id} and day = ${day}::date and lang = 'en'`;
+  if (row)
+    return { text: row.text, ai: row.ai, at: row.created_at, for: forDay };
+  const facts = await briefFacts(u, opts.traffic, forDay);
   const ai = await aiBrief(facts);
   const text = ai ?? ruleBrief(facts);
-  const [row] = await sql<{ created_at: Date }[]>`
+  const [saved] =
+    forDay === "tomorrow"
+      ? await sql<{ created_at: Date }[]>`
+    insert into evening_briefs (user_id, day, text, ai) values (${u.id}, ${day}::date, ${text}, ${Boolean(ai)})
+    on conflict (user_id, day) do update set text = excluded.text, ai = excluded.ai, created_at = now()
+    returning created_at`
+      : await sql<{ created_at: Date }[]>`
     insert into briefs (user_id, day, text, ai, lang) values (${u.id}, ${day}::date, ${text}, ${Boolean(ai)}, 'en')
     on conflict (user_id, day) do update set text = excluded.text, ai = excluded.ai, lang = 'en', created_at = now()
     returning created_at`;
-  return { text, ai: Boolean(ai), at: row.created_at };
+  return { text, ai: Boolean(ai), at: saved.created_at, for: forDay };
 }

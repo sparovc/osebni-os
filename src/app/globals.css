@@ -544,7 +544,13 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 /* Markets: watchlist and search side by side on wide screens */
 .mk-pair { display: grid; gap: 14px; align-items: start; }
 @media (min-width: 820px) { .mk-pair { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
-.tr-eta { display: grid; justify-items: end; line-height: 1.1; white-space: nowrap; }
-.tr-eta b { font: 800 20px Archivo, sans-serif; }
-.tr-eta small { color: var(--mut); }
+.tr-eta { display: grid; justify-items: end; gap: 3px; line-height: 1.1; white-space: nowrap; }
+.tr-eta-time { font: 800 20px Archivo, sans-serif; }
+.tr-delay { font: 700 12px "Archivo Narrow", sans-serif; border-radius: 999px; padding: 2px 8px; }
+.tr-delay.late { background: #ffbf00; color: #111; }
+.tr-delay.ok { background: light-dark(#dff5e3, #17331d); color: light-dark(#1b5e20, #9be3a5); }
 .wx-extra { display: block; font-size: 12px; }
+.brief-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.brief .tabs { background: rgba(0, 0, 0, .08); }
+.brief .tabs button { color: #111; min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.brief .tabs button.on { background: #111; color: var(--lime); }

@@ -13,7 +13,7 @@ import {
   zonedToUtc,
 } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
-import { cleanBriefTraffic, ruleBrief } from "../src/lib/brief";
+import { cleanBriefTraffic, nextDay, ruleBrief } from "../src/lib/brief";
 import {
   conditionText,
   inPolygon,
@@ -194,6 +194,7 @@ for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"])
 
 // Briefing brez AI
 const rb = ruleBrief({
+  for: "today",
   name: "Aljaž",
   date: "sreda, 16. december",
   place: "Kranj",
@@ -243,7 +244,7 @@ const rb = ruleBrief({
       calendar: "FOV",
     },
   ],
-  tasks: [{ title: "Oddaj seminarsko", overdue: true, dueToday: false }],
+  tasks: [{ title: "Oddaj seminarsko", overdue: true, due: false }],
 });
 for (const part of [
   "Aljaž",
@@ -259,6 +260,7 @@ for (const part of [
 ])
   assert.ok(rb.includes(part), part);
 const clear = ruleBrief({
+  for: "today",
   name: "A",
   date: "d",
   place: "Kranj",
@@ -280,6 +282,7 @@ assert.ok(
   clear,
 );
 const unknown = ruleBrief({
+  for: "today",
   name: "A",
   date: "d",
   place: "Kranj",
@@ -316,6 +319,57 @@ assert.deepEqual(
   },
 );
 assert.equal(cleanBriefTraffic("x"), null);
+// Večerni briefing za jutri
+assert.equal(nextDay("2026-12-31"), "2027-01-01");
+assert.equal(nextDay("2027-03-28"), "2027-03-29");
+const eve = ruleBrief({
+  for: "tomorrow",
+  name: "A",
+  date: "Thursday 17 December",
+  place: "Kranj",
+  weather: {
+    text: "light rain",
+    low: 1,
+    high: 5,
+    rainChancePct: 70,
+    rainMm: 3,
+    windKmh: 20,
+    gustsKmh: null,
+    now: null,
+    source: "ARSO",
+  },
+  weatherWarnings: [],
+  events: [
+    {
+      time: "08:00–09:30",
+      title: "Predavanje MIS",
+      place: "FOV",
+      calendar: "FOV",
+    },
+  ],
+  tasks: [
+    { title: "Oddaj poročilo", overdue: false, due: true },
+    { title: "Staro", overdue: true, due: false },
+  ],
+  traffic: {
+    checked: false,
+    events: [],
+    trips: [
+      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
+    ],
+  },
+});
+for (const part of [
+  "Good evening, A.",
+  "Tomorrow: 08:00–09:30 Predavanje MIS",
+  "Due tomorrow: Oddaj poročilo",
+  "1 overdue task",
+  "Tomorrow in Kranj: light rain, high 5 °C, low 1 °C, 70 % chance of rain",
+  "take an umbrella",
+  "Work: usually 30 min.",
+])
+  assert.ok(eve.includes(part), `${part} | ${eve}`);
+assert.ok(!eve.includes("clear"), eve);
 
 // AI vnos: preveri in uredi, kar vrne model
 const items = normalizeItems(

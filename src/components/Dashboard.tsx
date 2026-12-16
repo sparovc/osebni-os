@@ -177,6 +177,26 @@ export default function Dashboard() {
     null,
   );
   const [briefBusy, setBriefBusy] = useState(false);
+  // In the evening the briefing card shows tomorrow's briefing first.
+  const [briefFor, setBriefFor] = useState<"today" | "tomorrow">("today");
+  const [tmrBrief, setTmrBrief] = useState<{
+    text: string;
+    ai: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (new Date().getHours() >= 18) setBriefFor("tomorrow");
+  }, []);
+  useEffect(() => {
+    if (briefFor !== "tomorrow" || tmrBrief) return;
+    api<{ text: string; ai: boolean }>("/api/brief?for=tomorrow")
+      .then(setTmrBrief)
+      .catch(() =>
+        setTmrBrief({
+          text: "Tomorrow's briefing isn't available right now.",
+          ai: false,
+        }),
+      );
+  }, [briefFor, tmrBrief]);
   const [newTask, setNewTask] = useState({ title: "", date: "" });
   const [newNote, setNewNote] = useState("");
   const backdropDown = useRef(false);
@@ -403,6 +423,19 @@ export default function Dashboard() {
 
   async function refreshBrief() {
     setBriefBusy(true);
+    if (briefFor === "tomorrow") {
+      try {
+        setTmrBrief(
+          await api<{ text: string; ai: boolean }>(
+            "/api/brief?for=tomorrow",
+            "POST",
+            {},
+          ),
+        );
+      } catch {}
+      setBriefBusy(false);
+      return;
+    }
     try {
       const tr = traffic ? briefTraffic(traffic) : null;
       setAiBrief(
@@ -928,7 +961,7 @@ export default function Dashboard() {
             <div className="head">
               <h2>
                 Briefing
-                {aiBrief?.ai && (
+                {(briefFor === "today" ? aiBrief : tmrBrief)?.ai && (
                   <span
                     className="ai"
                     title="Written by AI (Groq) from your calendar, tasks and weather"
@@ -937,16 +970,35 @@ export default function Dashboard() {
                   </span>
                 )}
               </h2>
-              <button
-                className="re"
-                onClick={refreshBrief}
-                disabled={briefBusy}
-                aria-label="Write the briefing again"
-              >
-                {briefBusy ? "Writing…" : "Refresh"}
-              </button>
+              <div className="brief-tools">
+                <div className="tabs" role="tablist" aria-label="Briefing for">
+                  {(["today", "tomorrow"] as const).map((k) => (
+                    <button
+                      key={k}
+                      role="tab"
+                      aria-selected={briefFor === k}
+                      className={briefFor === k ? "on" : ""}
+                      onClick={() => setBriefFor(k)}
+                    >
+                      {k === "today" ? "Today" : "Tomorrow"}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="re"
+                  onClick={refreshBrief}
+                  disabled={briefBusy}
+                  aria-label="Write the briefing again"
+                >
+                  {briefBusy ? "Writing…" : "Refresh"}
+                </button>
+              </div>
             </div>
-            <p>{aiBrief?.text || briefing || "…"}</p>
+            <p>
+              {briefFor === "today"
+                ? aiBrief?.text || briefing || "…"
+                : tmrBrief?.text || "Writing tomorrow's briefing…"}
+            </p>
           </section>
 
           <div className="grid">
