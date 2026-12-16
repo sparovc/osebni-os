@@ -6,6 +6,8 @@ import Obvestila from "@/components/Obvestila";
 
 type Me = { username: string; name: string; place: string };
 type Cal = { id: string; name: string; color: string; host: string; kind?: string };
+type Rule = { id: string; type: "one" | "series" | "match"; value: string; label: string };
+const RULE_TEXT = { one: "One event", series: "Series", match: "Title contains" } as const;
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -26,11 +28,13 @@ export default function Settings() {
   const [busy, setBusy] = useState("");
   const [isNew, setIsNew] = useState(false);
   const [deadlines, setDeadlines] = useState(false);
+  const [rules, setRules] = useState<Rule[]>([]);
 
   useEffect(() => {
     setIsNew(new URLSearchParams(location.search).has("new"));
     api<Me>("/api/me").then(setMe).catch(() => {});
     api<Cal[]>("/api/calendars").then(setCals).catch(() => {});
+    api<Rule[]>("/api/hidden").then(setRules).catch(() => {});
   }, []);
 
   const say = (k: string, text: string, err = false) => setMsg({ k, text, err });
@@ -95,8 +99,16 @@ export default function Settings() {
             e.preventDefault();
             const form = e.currentTarget;
             const fd = new FormData(form);
-            const f = { name: fd.get("name"), url: fd.get("url"), kind: fd.get("deadlines") ? "tasks" : "events" };
+            const file = fd.get("file");
             run("cal", async () => {
+              const f: Record<string, unknown> = { name: fd.get("name"), kind: fd.get("deadlines") ? "tasks" : "events" };
+              if (file instanceof File && file.size) {
+                if (file.size > 2 * 1024 * 1024) throw new Error("The file is too large (max 2 MB).");
+                f.ics = await file.text();
+                f.fileName = file.name;
+                if (!fd.get("deadlines") && /^PRODID:.*moodle/im.test(String(f.ics).slice(0, 2000))) delete f.kind;
+              } else if (String(fd.get("url") ?? "").trim()) f.url = fd.get("url");
+              else throw new Error("Paste a link or choose an .ics file.");
               const c = await api<Cal & { upcoming: number }>("/api/calendars", "POST", f);
               setCals((l) => [...l, c]);
               form.reset();
@@ -117,16 +129,18 @@ export default function Settings() {
             id="cal-url"
             name="url"
             placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
-            required
             inputMode="url"
             autoCapitalize="none"
             onChange={(e) => /\/calendar\/export_execute\.php/i.test(e.target.value) && setDeadlines(true)}
           />
+          <label htmlFor="cal-file">…or upload an .ics file</label>
+          <input id="cal-file" name="file" type="file" accept=".ics,text/calendar" />
+          <p className="small muted">A file is a snapshot: it doesn’t update, so upload a new one (and remove the old) when the calendar changes. A link updates by itself.</p>
           <label className="check">
             <input type="checkbox" name="deadlines" checked={deadlines} onChange={(e) => setDeadlines(e.target.checked)} />
             Deadlines: add its items to Tasks (Moodle, Arnes učilnice)
           </label>
-          <button className="btn" disabled={busy === "cal"}>{busy === "cal" ? "Checking link…" : "Link calendar"}</button>
+          <button className="btn" disabled={busy === "cal"}>{busy === "cal" ? "Checking…" : "Add calendar"}</button>
           {note("cal")}
         </form>
         <details className="help">
@@ -134,9 +148,56 @@ export default function Settings() {
           <p><b>Google:</b> calendar.google.com → Settings → pick the calendar → Integrate calendar → <b>Secret address in iCal format</b>.</p>
           <p><b>Apple (iCloud):</b> on iPhone Calendar → Calendars → (i) next to the calendar → turn on <b>Public Calendar</b> → Share Link. It starts with webcal://.</p>
           <p><b>School:</b> paste the .ics link from the timetable website.</p>
-          <p><b>Arnes učilnice / Moodle deadlines:</b> Koledar → <b>Izvozi koledar</b> (Export calendar) → Events to export: <b>All courses</b> (Vsi predmeti) → Time period: <b>Recent and next 60 days</b> → <b>Get calendar URL</b>, and copy the link. It is detected automatically and its deadlines land in Tasks, where you tick them off.</p>
+          <p><b>Outlook / Microsoft 365:</b> outlook.com → Settings → Calendar → <b>Shared calendars</b> → Publish a calendar → Can view all details → Publish, then copy the <b>ICS</b> link.</p>
+          <p><b>Arnes učilnice / Moodle deadlines:</b> Koledar → <b>Izvozi koledar</b> (Export calendar) → Events to export: <b>All courses</b> (Vsi predmeti) → Time period: <b>Recent and next 60 days</b> → <b>Get calendar URL</b>, and copy the link. It is detected automatically and its deadlines land in Tasks, where you tick them off. If the link is refused (HTTP 403), use <b>Export</b> instead to download the .ics file and upload it above.</p>
           <p className="small muted">The link works like a password: anyone who has it can see the calendar. Here it is stored only under your account and never shown to others. Events refresh every 10 minutes.</p>
         </details>
+      </section>
+
+      <section className="card">
+        <h2>Hidden events</h2>
+        <p className="small muted">Hide one event or a whole series by clicking it in the calendar. Here you can also hide every event whose title contains a word, e.g. “2. skupina” or “Konzultacije”.</p>
+        {rules.length === 0 && <p className="muted">Nothing hidden.</p>}
+        <ul className="list">
+          {rules.map((r) => (
+            <li key={r.id}>
+              <span className="what">
+                {r.label}
+                <small>{RULE_TEXT[r.type]}</small>
+              </span>
+              <button
+                className="btn ghost"
+                disabled={busy === r.id}
+                onClick={() =>
+                  run(r.id, async () => {
+                    await api(`/api/hidden?id=${r.id}`, "DELETE");
+                    setRules((l) => l.filter((x) => x.id !== r.id));
+                  })
+                }
+              >
+                Show again
+              </button>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="addrow"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const value = String(new FormData(form).get("match") ?? "").trim();
+            run("hide", async () => {
+              const r = await api<Rule>("/api/hidden", "POST", { type: "match", value, label: `“${value}”` });
+              setRules((l) => [...l.filter((x) => x.id !== r.id), r]);
+              form.reset();
+              say("hide", `Hidden: events with “${value}” in the title.`);
+            });
+          }}
+        >
+          <input name="match" placeholder="Hide titles containing…" aria-label="Hide titles containing" minLength={2} maxLength={100} required />
+          <button className="btn" disabled={busy === "hide"}>Hide</button>
+        </form>
+        {note("hide")}
       </section>
 
       <section className="card">

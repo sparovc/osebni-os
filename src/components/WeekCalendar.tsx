@@ -365,7 +365,7 @@ export default function WeekCalendar(props: {
                     className={`mo-ev ${e.own ? "own" : ""}`}
                     style={{ borderLeftColor: KIND_META[kindOf(e)].color }}
                     title={`${e.title} · ${e.cal}`}
-                    onClick={() => (e.own ? onEdit(e) : openDay(d))}
+                    onClick={() => onEdit(e)}
                   >
                     {!e.allDay && <b>{hmFmt.format(new Date(e.start))}</b>} {e.title}
                   </button>
@@ -393,7 +393,7 @@ export default function WeekCalendar(props: {
           {days.map((d) => (
             <div key={d} className="wk-all" onClick={(ev) => ev.target === ev.currentTarget && onNew({ day: d, startTime: "", endTime: "" })}>
               {events.filter((e) => e.allDay && covers(e, d)).map((e) => (
-                <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={kindStyle(e)} title={`${e.title} · ${KIND_META[kindOf(e)].label} · ${e.cal}`} onClick={() => e.own && onEdit(e)}>
+                <button key={e.id} className={`wk-chip ${e.own ? "own" : ""}`} style={kindStyle(e)} title={`${e.title} · ${KIND_META[kindOf(e)].label} · ${e.cal}`} onClick={() => onEdit(e)}>
                   {e.title}
                 </button>
               ))}
