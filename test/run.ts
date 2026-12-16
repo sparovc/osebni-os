@@ -15,6 +15,7 @@ import {
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { cleanBriefTraffic, nextDay, ruleBrief } from "../src/lib/brief";
 import { cleanTitle, initials, shortTitle } from "../src/lib/titles";
+import { findHoldings, valuate } from "../src/lib/portfolio";
 import {
   cleanAiOutfit,
   conditions,
@@ -1234,3 +1235,135 @@ console.log("Kaj obleči: OK");
   );
 }
 console.log("Naslovi: OK");
+
+// Portfelj
+{
+  const sheets = [
+    {
+      name: "Proračun",
+      rows: [
+        ["Mesec", "Prihodki", "Odhodki"],
+        ["2026-12", 800, 650],
+      ],
+    },
+    {
+      name: "Naložbe",
+      rows: [
+        ["Moj portfelj", null, null, null, null],
+        ["Ticker", "Naziv", "Količina", "Povprečna cena", "Vloženo"],
+        ["VWCE.DE", "FTSE All-World", 10, 100, null],
+        ["AAPL", "Apple", 2, 150, null],
+        ["", "Varčevalni račun", null, null, null],
+        ["Skupaj", null, null, null, null],
+      ],
+    },
+  ];
+  const hs = findHoldings(sheets);
+  assert.deepEqual(
+    hs.map((h) => [h.symbol, h.quantity, h.cost]),
+    [
+      ["VWCE.DE", 10, 100],
+      ["AAPL", 2, 150],
+    ],
+  );
+  assert.equal(hs[0].sheet, "Naložbe");
+  const byValue = findHoldings([
+    {
+      name: "S",
+      rows: [
+        ["Naložba", "Vrednost (EUR)", "Vloženo"],
+        ["Delnice", 1200, 1000],
+        ["Kripto", 300, 400],
+        [null, null, null],
+        ["x", 1, 1],
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    byValue.map((h) => [h.symbol, h.name, h.value, h.invested]),
+    [
+      [null, "Delnice", 1200, 1000],
+      [null, "Kripto", 300, 400],
+    ],
+  );
+  assert.deepEqual(
+    findHoldings([
+      {
+        name: "S",
+        rows: [
+          ["a", "b"],
+          [1, 2],
+        ],
+      },
+    ]),
+    [],
+  );
+
+  const v = valuate(
+    [
+      ...hs,
+      {
+        id: "m",
+        source: "manual",
+        symbol: null,
+        name: "Savings",
+        quantity: null,
+        cost: null,
+        invested: null,
+        value: 500,
+      },
+    ],
+    {
+      "VWCE.DE": { price: 120, currency: "EUR", change: 0.01, name: "VWCE" },
+      AAPL: { price: 216, currency: "USD", change: -0.02, name: "Apple" },
+    },
+    { USD: 1.08 },
+  );
+  const by = Object.fromEntries(
+    v.positions.map((p) => [p.symbol ?? p.name, p]),
+  );
+  assert.equal(by["VWCE.DE"].valueEur, 1200);
+  assert.equal(Math.round(by.AAPL.valueEur! * 100) / 100, 400); // 2 × 216 USD / 1.08
+  assert.equal(Math.round(by["VWCE.DE"].plEur!), 200);
+  assert.equal(Math.round(by.AAPL.plEur!), Math.round(400 - 300 / 1.08));
+  assert.equal(v.totalEur, 2100);
+  assert.equal(v.positions[0].symbol, "VWCE.DE"); // biggest first
+  assert.ok(Math.abs(by["VWCE.DE"].weight - 1200 / 2100) < 1e-9);
+  assert.equal(
+    Math.round(by["VWCE.DE"].dayEur! * 100) / 100,
+    Math.round((1200 - 1200 / 1.01) * 100) / 100,
+  );
+  // GBp in pence, unknown price
+  const g = valuate(
+    [
+      {
+        id: "g",
+        source: "manual",
+        symbol: "VUSA.L",
+        name: "",
+        quantity: 10,
+        cost: null,
+        invested: null,
+        value: null,
+      },
+      {
+        id: "x",
+        source: "manual",
+        symbol: "ZZZ",
+        name: "Z",
+        quantity: 1,
+        cost: null,
+        invested: null,
+        value: null,
+      },
+    ],
+    {
+      "VUSA.L": { price: 9000, currency: "GBp", change: 0, name: "VUSA" },
+      ZZZ: null,
+    },
+    { GBP: 0.85 },
+  );
+  assert.equal(Math.round(g.positions[0].valueEur!), Math.round(900 / 0.85));
+  assert.equal(g.positions[1].valueEur, null);
+}
+console.log("Portfelj: OK");

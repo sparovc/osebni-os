@@ -120,6 +120,19 @@ create table if not exists wardrobe_items (
 );
 create index if not exists wardrobe_items_user on wardrobe_items (user_id);
 alter table users add column if not exists wear_style text not null default '';
+-- Portfolio holdings entered by hand (ones in the financial plan are read from it).
+create table if not exists holdings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  symbol text,
+  name text not null,
+  quantity numeric,
+  cost numeric,
+  invested numeric,
+  value numeric,
+  created_at timestamptz not null default now()
+);
+create index if not exists holdings_user on holdings (user_id);
 create table if not exists outfits (
   user_id uuid not null references users(id) on delete cascade,
   day date not null,

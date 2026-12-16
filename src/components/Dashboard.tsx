@@ -15,6 +15,7 @@ import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
+import Portfolio from "./Portfolio";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -770,15 +771,17 @@ export default function Dashboard() {
       className={t.done ? "done" : t.date && t.date < today ? "late" : ""}
     >
       <label>
-        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />{" "}
-        {t.title}
+        <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
+        <span className="tk">
+          <span className="tk-t">{t.title}</span>
+          {t.date && (
+            <small>
+              {dayLabel(t.date, today)}
+              {t.time ? ` ${t.time}` : ""}
+            </small>
+          )}
+        </span>
       </label>
-      {t.date && (
-        <small>
-          {dayLabel(t.date, today)}
-          {t.time ? ` ${t.time}` : ""}
-        </small>
-      )}
       {t.synced ? (
         <span
           className="synced"
@@ -1240,6 +1243,9 @@ export default function Dashboard() {
 
       {view === "markets" && (
         <>
+          <div className="single">
+            <Portfolio />
+          </div>
           <Markets />
           <div className="single">
             <FinancePlan />
