@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, optDay, optTime, str, UUID_RE } from "@/lib/http";
-import { ownEvent } from "@/lib/calendars";
+import { KINDS, ownEvent, type Kind } from "@/lib/calendars";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,11 +20,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (start === undefined || end === undefined) return bad("Time must look like 10:00.");
   if (!start) end = null;
   if (start && end && end <= start) return bad("End must be after start.");
+  const kind: Kind = KINDS.includes(b.kind as Kind) ? (b.kind as Kind) : "personal";
   const sql = await db();
-  const [r] = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null }[]>`
-    update events set title = ${title}, day = ${day}, start_time = ${start}, end_time = ${end}, place = ${str(b.place, 200) || null}
+  const [r] = await sql<{ id: string; title: string; day: string; start_time: string | null; end_time: string | null; place: string | null; kind: string | null }[]>`
+    update events set title = ${title}, day = ${day}, start_time = ${start}, end_time = ${end}, place = ${str(b.place, 200) || null}, kind = ${kind}
     where id = ${id} and user_id = ${u.id}
-    returning id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place`;
+    returning id, title, to_char(day, 'YYYY-MM-DD') as day, start_time, end_time, place, kind`;
   return r ? Response.json(ownEvent(r)) : bad("Event not found.", 404);
 }
 
