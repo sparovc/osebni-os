@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCommand } from "../src/lib/command";
-import { deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
+import { calendarZone, deadlineTitle, detectKind, isHidden, looksLikeMoodleFile, seriesKey, eventsFromIcs, looksLikeDeadlines, zonedToUtc } from "../src/lib/calendars";
 import { normalizeCalendarUrl, privateAddress } from "../src/lib/safeFetch";
 import { ruleBrief } from "../src/lib/brief";
 import { normalizeItems } from "../src/lib/aiParse";
@@ -167,6 +167,20 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   const syms = MAPS.flatMap((m) => (m.kind === "region" ? Object.values(m.sectors).flat().map((x) => x[0]) : m.holdings.map((x) => x[0])));
   for (const s of syms) assert.ok(SYMBOL_RE.test(s), s);
   for (const m of MAPS) if (m.kind === "region") assert.equal(new Set(Object.values(m.sectors).flat().map((x) => x[0])).size, Object.values(m.sectors).flat().length, `duplicates in ${m.id}`);
+}
+
+{
+  // Floating times (no TZID, no Z) are Ljubljana time, not the server's zone.
+  const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  const cal = (dt: string) => `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART${dt}\nSUMMARY:PIS\nEND:VEVENT\nEND:VCALENDAR\n`;
+  const at = (dt: string, local = false) => hm(eventsFromIcs(cal(dt), "c", new Date("2026-12-15"), new Date("2026-12-18"), undefined, local)[0].start);
+  assert.equal(at(":20261216T080000"), "08:00");
+  assert.equal(at(";TZID=Europe/Ljubljana:20261216T080000"), "08:00");
+  assert.equal(at(":20261216T070000Z"), "08:00");
+  assert.equal(at(":20261216T080000Z", true), "08:00", "local-times option reads Z as local");
+  assert.equal(at(";TZID=Europe/Ljubljana:20261216T080000", true), "08:00");
+  assert.equal(calendarZone("X-WR-TIMEZONE:Europe/London\n"), "Europe/London");
+  assert.equal(calendarZone("X-WR-TIMEZONE:Nowhere/Land\n"), "Europe/Ljubljana");
 }
 
 console.log("Vsi testi so uspešni.");
