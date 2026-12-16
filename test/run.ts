@@ -180,6 +180,8 @@ assert.equal(detectKind("Kava z Majo"), undefined);
   assert.equal(at(":20261216T070000Z"), "08:00");
   assert.equal(at(":20261216T080000Z", true), "08:00", "local-times option reads Z as local");
   assert.equal(at(";TZID=Europe/Ljubljana:20261216T080000", true), "08:00");
+  assert.equal(at(";TZID=Europe/London:20261216T080000", true), "08:00", "local-times option ignores a wrong zone label");
+  assert.equal(at(";TZID=Europe/London:20261216T080000"), "09:00");
   assert.equal(calendarZone("X-WR-TIMEZONE:Europe/London\n"), "Europe/London");
   assert.equal(calendarZone("X-WR-TIMEZONE:Nowhere/Land\n"), "Europe/Ljubljana");
 }
