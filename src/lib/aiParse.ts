@@ -73,14 +73,14 @@ function systemPrompt(today: string, time: string) {
   return `Extract calendar events, tasks and notes from the user's text (English or Slovenian, possibly casual or without diacritics).
 Today is ${weekday(today)} ${today}, local time ${time} (Europe/Ljubljana). Coming days: ${week}.
 Return ONLY JSON shaped {"items":[...]}, each item one of:
-- {"type":"event","title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"place":"..." or null,"kind":"lecture" | "exercise" | "work" | "personal"}
+- {"type":"event","title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"place":"..." or null,"kind":"lecture" | "electure" | "exercise" | "work" | "personal"}
 - {"type":"task","title":"...","date":"YYYY-MM-DD" or null}
 - {"type":"note","text":"..."}
 Rules:
 - An event happens at a time or on a day (meeting, lecture, training, birthday, exam, dinner). A task is something to do (buy, submit, call, read); its date is the deadline. A note is an idea or something to remember without a date ("note:", "n:", "z:", "remember", "idea", "zapisek", "zapomni si").
 - "by Friday" / "do petka" on a task = that Friday's date. A weekday without "next" means the nearest upcoming such day (today if that time is still ahead). "next week" without a day = Monday of next week.
 - Times: "3pm" / "ob 3 popoldne" = 15:00, "8 in the evening" / "zvečer ob 8" = 20:00, "half past 8" = 08:30, "ob pol 9" = 08:30 (Slovenian "pol 9" means 8:30). "morning" without a time = 08:00. If no time is given, start and end are null. If no end is given, end is null.
-- Event kind: "lecture" for lectures/predavanja, "exercise" for exercises, seminars, labs, tutorials (vaje, seminar), "work" for a job, shifts or work meetings, otherwise "personal".
+- Event kind: "lecture" for lectures/predavanja in a room, "electure" for online lectures (e-predavanje, online, Teams, Zoom), "exercise" for exercises, seminars, labs, tutorials (vaje, seminar), "work" for a job, shifts or work meetings, otherwise "personal".
 - Short title without date or time, capitalised, in the same language the user wrote it. Place only if stated.
 - One sentence can hold several items; return each one.
 - Never invent anything that is not in the text. If nothing useful is there, return {"items":[]}.`;
