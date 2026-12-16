@@ -7,6 +7,7 @@ import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
 import { weatherText } from "@/lib/weather";
 import Markets from "./Markets";
+import FinancePlan from "./FinancePlan";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import { KINDS, KIND_META, kindOf, type Kind, type KindOrOther } from "@/lib/kinds";
@@ -750,7 +751,14 @@ export default function Dashboard() {
         </div>
       )}
 
-      {view === "markets" && <Markets />}
+      {view === "markets" && (
+        <>
+          <Markets />
+          <div className="single">
+            <FinancePlan />
+          </div>
+        </>
+      )}
 
       {view === "notes" && (
         <div className="single">

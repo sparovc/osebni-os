@@ -16,6 +16,7 @@
     "postgres": "^4.3.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
+    "read-excel-file": "^9.3.28",
     "web-push": "^4.0.0"
   },
   "devDependencies": {

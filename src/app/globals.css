@@ -92,6 +92,30 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); f
 .err { color: #e5484d; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 0; color: var(--mut); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+/* v8: financial plan */
+.fp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.fp-actions label.btn { cursor: pointer; display: inline-flex; align-items: center; }
+.fp .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fp-actions label.btn.disabled { opacity: .6; pointer-events: none; }
+.fp-tabs { margin: 8px 0; }
+.fp-scroll { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 10px; }
+.fp-table { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+.fp-table th, .fp-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: left; }
+.fp-table th { position: sticky; top: 0; background: var(--card); font: 700 12px "Archivo Narrow", sans-serif; z-index: 1; }
+.fp-table td:first-child, .fp-table th:first-child { position: sticky; left: 0; background: var(--card); font-weight: 600; }
+.fp-table th:first-child { z-index: 2; }
+.fp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fp-chart { margin-top: 14px; }
+.fp-chart select { margin-left: 6px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.fp-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.fp-bars li { display: grid; grid-template-columns: minmax(80px, 180px) 1fr 90px; gap: 8px; align-items: center; font-size: 13px; }
+.fp-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-track { position: relative; height: 14px; }
+.fp-track i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--blue); border-radius: 0 4px 4px 0; min-width: 1px; }
+.fp-track i.minus { left: auto; background: var(--down); border-radius: 4px 0 0 4px; }
+.fp-bars.neg .fp-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--mut); }
+.fp-bars b { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .fp-bars li { grid-template-columns: 90px 1fr 70px; } }
 .fc .when { width: 70px; }
 .foot { text-align: center; margin-top: 24px; }
 .toast {
