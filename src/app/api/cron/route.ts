@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { getBrief, localNow } from "@/lib/brief";
 import { loadUserEvents, TZ } from "@/lib/calendars";
 import { pushConfigured, sendToUser } from "@/lib/push";
+import { after } from "next/server";
+import { newsAlerts, refreshNews } from "@/lib/news";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -38,6 +40,15 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "Not allowed" }, { status: 401 });
   }
+  // News: read the feeds (at most every 10 minutes) and send alerts, after the answer.
+  after(async () => {
+    try {
+      await refreshNews();
+      await newsAlerts();
+    } catch {
+      // the feeds are tried again on the next run
+    }
+  });
   if (!pushConfigured())
     return Response.json({ skipped: "VAPID keys are not set" });
   const sql = await db();

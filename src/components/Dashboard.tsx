@@ -18,6 +18,7 @@ import FinancePlan from "./FinancePlan";
 import Portfolio from "./Portfolio";
 import TickerTape from "./TickerTape";
 import Budget from "./Budget";
+import News from "./News";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -36,7 +37,14 @@ type CalData = {
   errors: string[];
 };
 type Range = "today" | "tomorrow" | "week";
-type View = "today" | "calendar" | "tasks" | "notes" | "markets" | "outside";
+type View =
+  | "today"
+  | "calendar"
+  | "tasks"
+  | "notes"
+  | "markets"
+  | "news"
+  | "outside";
 type Draft = {
   id?: string;
   title: string;
@@ -54,6 +62,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
   { id: "markets", label: "Finance" },
+  { id: "news", label: "News" },
   { id: "outside", label: "Outside" },
 ];
 
@@ -1172,6 +1181,7 @@ export default function Dashboard() {
               </button>
             </section>
 
+            <News compact onMore={() => go("news")} />
             <Budget compact onMore={() => go("markets")} />
             <WeatherCard w={w} today={today} onMore={() => go("outside")} />
             <WhatToWear />
@@ -1263,6 +1273,12 @@ export default function Dashboard() {
             <FinancePlan />
           </div>
         </>
+      )}
+
+      {view === "news" && (
+        <div className="single">
+          <News />
+        </div>
       )}
 
       {view === "outside" && (
