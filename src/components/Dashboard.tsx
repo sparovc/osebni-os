@@ -28,6 +28,7 @@ import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
 import Study, { StudyCard } from "./Study";
+import Music, { MusicCard } from "./Music";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -56,7 +57,8 @@ type View =
   | "outside"
   | "garage"
   | "kitchen"
-  | "study";
+  | "study"
+  | "music";
 type Draft = {
   id?: string;
   title: string;
@@ -79,6 +81,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "outside", label: "Outside" },
   { id: "garage", label: "Garage" },
   { id: "kitchen", label: "Kitchen" },
+  { id: "music", label: "Music" },
 ];
 
 const FINANCE_PARTS = [
@@ -92,6 +95,11 @@ const KITCHEN_PARTS = [
   { id: "recipes", label: "Recipes" },
   { id: "ideas", label: "Ideas" },
   { id: "meals", label: "Student meals" },
+];
+const MUSIC_PARTS = [
+  { id: "listen", label: "Listening" },
+  { id: "albums", label: "Albums" },
+  { id: "vinyl", label: "Vinyl" },
 ];
 const OUTSIDE_PARTS = [
   { id: "weather", label: "Weather" },
@@ -250,6 +258,7 @@ export default function Dashboard() {
   const finPart = FINANCE_PARTS.some((p) => p.id === sub) ? sub : "portfolio";
   const outPart = OUTSIDE_PARTS.some((p) => p.id === sub) ? sub : "weather";
   const kitPart = KITCHEN_PARTS.some((p) => p.id === sub) ? sub : "list";
+  const musPart = MUSIC_PARTS.some((p) => p.id === sub) ? sub : "listen";
   // Bumped when the command line adds to the shopping list, so the Today card reloads.
   const [shopKey, setShopKey] = useState(0);
   // Settings open in a drawer over the page, at a section ("profile", "news" …).
@@ -1289,6 +1298,7 @@ export default function Dashboard() {
               refreshKey={shopKey}
             />
             <MealsCard onMore={() => go("kitchen", "meals")} />
+            <MusicCard onMore={(p) => go("music", p)} />
             <News compact onMore={() => go("news")} />
             <Budget compact onMore={() => go("markets", "budget")} />
             <WeatherCard
@@ -1445,6 +1455,18 @@ export default function Dashboard() {
           ) : (
             <Kitchen key={shopKey} part={kitPart} onPart={(p) => go("kitchen", p)} />
           )}
+        </>
+      )}
+
+      {view === "music" && (
+        <>
+          <SubTabs
+            label="Music"
+            tabs={MUSIC_PARTS}
+            value={musPart}
+            onChange={(p) => go("music", p)}
+          />
+          <Music part={musPart} onPart={(p) => go("music", p)} />
         </>
       )}
 

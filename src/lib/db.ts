@@ -413,6 +413,52 @@ create table if not exists exams (
 create index if not exists exams_user on exams (user_id, day);
 create unique index if not exists exams_source on exams (user_id, source) where source is not null;
 alter table users add column if not exists study_prefs jsonb;
+create table if not exists music_albums (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  artist text not null,
+  title text not null,
+  link text,
+  note text,
+  status text not null default 'queue',
+  rating int,
+  cover text,
+  plays int,
+  lfm_url text,
+  info_at timestamptz,
+  from_ai boolean not null default false,
+  created_at timestamptz not null default now(),
+  heard_at timestamptz
+);
+create index if not exists music_albums_user on music_albums (user_id, created_at);
+create table if not exists music_vinyl (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  artist text not null,
+  title text not null,
+  discogs_kind text,
+  discogs_id int,
+  release_id int,
+  format text,
+  year int,
+  cover text,
+  link text,
+  note text,
+  max_price numeric(8,2),
+  lowest numeric(8,2),
+  prev_lowest numeric(8,2),
+  currency text,
+  for_sale int,
+  checked_at timestamptz,
+  check_error text,
+  got boolean not null default false,
+  got_price numeric(8,2),
+  got_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists music_vinyl_user on music_vinyl (user_id, created_at);
+create index if not exists music_vinyl_due on music_vinyl (checked_at) where not got and release_id is not null;
+alter table users add column if not exists music_prefs jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

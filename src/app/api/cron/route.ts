@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { newsAlerts, refreshNews } from "@/lib/news";
 import { taskReminderAt } from "@/lib/reminders";
 import { recheckDueAds } from "@/lib/garageDb";
+import { recheckVinyl } from "@/lib/musicDb";
 import { examLabel, reminderToday, shortDate } from "@/lib/study";
 import { cleanStudyPrefs } from "@/lib/studyDb";
 
@@ -55,6 +56,12 @@ export async function GET(req: Request) {
     // Garage: a few saved ads a run, each about once a day, only where the site let the server read it.
     try {
       await recheckDueAds();
+    } catch {
+      // tried again on the next run
+    }
+    // Vinyl wishlist: a few Discogs prices a run, each about once a day; push when one is under the user's price.
+    try {
+      await recheckVinyl();
     } catch {
       // tried again on the next run
     }
