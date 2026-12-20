@@ -495,6 +495,23 @@ create table if not exists diy_items (
   created_at timestamptz not null default now()
 );
 create index if not exists diy_items_project on diy_items (project_id, type, created_at);
+-- Week meal plan: one meal per day and slot (lunch, dinner): a recipe (servings cooked), leftovers of
+-- one, a student meal, eating out or anything typed; price for the ones without a recipe. Recipes
+-- keep what one batch cost, for the cost per serving.
+alter table recipes add column if not exists cost numeric;
+create table if not exists meal_plan (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  slot text not null,
+  kind text not null default 'recipe',
+  recipe_id uuid references recipes(id) on delete set null,
+  title text not null,
+  servings int,
+  price numeric,
+  created_at timestamptz not null default now(),
+  unique (user_id, day, slot)
+);
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

@@ -1,7 +1,8 @@
 import { db } from "./db";
 import { groqChat, groqConfigured } from "./groq";
 import { fetchPublicText } from "./safeFetch";
-import { aisleOf, itemKey, parseRecipeHtml, parseRecipeText, splitItems, type RecipeFields } from "./kitchen";
+import { localNow } from "./brief";
+import { addDays, aisleOf, itemKey, parseRecipeHtml, parseRecipeText, splitItems, type PlannedMeal, type RecipeFields } from "./kitchen";
 
 export type Recipe = {
   id: string;
@@ -19,6 +20,8 @@ export type Recipe = {
   from_ai: boolean;
   tried_at: string | null;
   created_at: string;
+  /** what one batch (all its servings) cost, € */
+  cost: number | null;
 };
 export type ShopItem = {
   id: string;
@@ -32,20 +35,34 @@ export type ShopItem = {
 
 export const LIMITS = { recipes: 300, items: 300 };
 
-/** Just the shopping list (for the Today card). */
+/** Just the shopping list and today's planned meals (for the Today card). */
 export async function loadShopping(userId: string) {
   const sql = await db();
-  const items = await sql`select i.id, i.text, i.aisle, i.done, i.recipe_id, r.title as recipe, i.created_at
+  const { day } = localNow();
+  const [items, meals] = await Promise.all([
+    sql`select i.id, i.text, i.aisle, i.done, i.recipe_id, r.title as recipe, i.created_at
       from shopping_items i left join recipes r on r.id = i.recipe_id
-      where i.user_id = ${userId} order by i.done, i.created_at`;
-  return { shopping: items.map((i) => ({ ...i, created_at: new Date(i.created_at).toISOString() })) as ShopItem[] };
+      where i.user_id = ${userId} order by i.done, i.created_at`,
+    loadPlan(userId, day, 1),
+  ]);
+  return { shopping: items.map((i) => ({ ...i, created_at: new Date(i.created_at).toISOString() })) as ShopItem[], meals };
+}
+
+/** Planned meals for `days` days from `from` (YYYY-MM-DD), with the recipe's current name. */
+export async function loadPlan(userId: string, from: string, days = 7): Promise<PlannedMeal[]> {
+  const sql = await db();
+  const rows = await sql`select m.id, to_char(m.day, 'YYYY-MM-DD') as day, m.slot, m.kind, m.recipe_id, coalesce(r.title, m.title) as title, m.servings, m.price
+      from meal_plan m left join recipes r on r.id = m.recipe_id
+      where m.user_id = ${userId} and m.day >= ${from}::date and m.day < ${addDays(from, days)}::date
+      order by m.day, m.slot = 'dinner'`;
+  return rows.map((r) => ({ ...r, price: r.price === null ? null : Number(r.price) })) as unknown as PlannedMeal[];
 }
 
 /** Everything on the Kitchen tab. */
 export async function loadKitchen(userId: string) {
   const sql = await db();
   const [recipes, items, [u]] = await Promise.all([
-    sql`select id, title, url, image, servings, minutes, ingredients, steps, tags, status, rating, note, from_ai, tried_at, created_at
+    sql`select id, title, url, image, servings, minutes, ingredients, steps, tags, status, rating, note, from_ai, tried_at, created_at, cost
         from recipes where user_id = ${userId} order by status = 'try' desc, coalesce(tried_at, created_at) desc`,
     sql`select i.id, i.text, i.aisle, i.done, i.recipe_id, r.title as recipe, i.created_at
         from shopping_items i left join recipes r on r.id = i.recipe_id
@@ -54,7 +71,7 @@ export async function loadKitchen(userId: string) {
   ]);
   const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
   return {
-    recipes: recipes.map((r) => ({ ...r, tried_at: iso(r.tried_at), created_at: iso(r.created_at) })) as Recipe[],
+    recipes: recipes.map((r) => ({ ...r, tried_at: iso(r.tried_at), created_at: iso(r.created_at), cost: r.cost === null ? null : Number(r.cost) })) as Recipe[],
     shopping: items.map((i) => ({ ...i, created_at: iso(i.created_at) })) as ShopItem[],
     avoid: (u?.food_avoid as string | null) ?? "",
     ai: groqConfigured(),

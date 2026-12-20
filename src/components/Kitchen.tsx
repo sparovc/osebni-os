@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AISLES, avoidedIn, scaleLine, type RecipeFields } from "@/lib/kitchen";
+import {
+  AISLES,
+  addDays,
+  avoidedIn,
+  mealCost,
+  perServing,
+  scaleLine,
+  SLOTS,
+  weekCost,
+  weekIngredients,
+  type MealKind,
+  type PlannedMeal,
+  type RecipeFields,
+  type Slot,
+} from "@/lib/kitchen";
 import type { Idea, Recipe, ShopItem } from "@/lib/kitchenDb";
 
 type Data = { recipes: Recipe[]; shopping: ShopItem[]; avoid: string; ai: boolean };
@@ -60,7 +74,9 @@ export default function Kitchen({ part, onPart }: { part: string; onPart: (p: st
     );
   return (
     <div className="single kitchen">
-      {part === "recipes" ? (
+      {part === "week" ? (
+        <WeekPlan data={data} act={act} onList={() => onPart("list")} />
+      ) : part === "recipes" ? (
         <Recipes data={data} act={act} />
       ) : part === "ideas" ? (
         <Ideas data={data} act={act} onList={() => onPart("list")} />
@@ -190,15 +206,19 @@ function ShopRow({ i, onToggle, act }: { i: ShopItem; onToggle: () => void; act:
 }
 
 /** The shopping list on Today: what's left to buy, tick off in the shop. Hidden when empty. */
-export function ShoppingCard({ onMore, refreshKey }: { onMore: () => void; refreshKey?: number }) {
+export function ShoppingCard({ onMore, onWeek, refreshKey }: { onMore: () => void; onWeek?: () => void; refreshKey?: number }) {
   const [items, setItems] = useState<ShopItem[] | null>(null);
+  const [meals, setMeals] = useState<PlannedMeal[]>([]);
   useEffect(() => {
     send("GET", "/api/kitchen?only=list")
-      .then((j) => setItems(j.shopping))
+      .then((j) => {
+        setItems(j.shopping);
+        setMeals(j.meals ?? []);
+      })
       .catch(() => setItems([]));
   }, [refreshKey]);
   const open = (items ?? []).filter((i) => !i.done);
-  if (!open.length) return null;
+  if (!open.length && !meals.length) return null;
   async function tick(i: ShopItem) {
     setItems((l) => (l ?? []).map((x) => (x.id === i.id ? { ...x, done: true } : x)));
     send("PATCH", "/api/kitchen", { type: "item", id: i.id, done: true }).catch(() =>
@@ -207,7 +227,21 @@ export function ShoppingCard({ onMore, refreshKey }: { onMore: () => void; refre
   }
   return (
     <section className="card shop shop-card">
-      <h2>Shopping list · {open.length} to buy</h2>
+      {meals.length > 0 && (
+        <p className="mp-todayline">
+          {meals.map((m) => (
+            <span key={m.id}>
+              <small className="muted">{SLOTS.find((x) => x.id === m.slot)?.label}</small> {mealLabel(m)}
+            </span>
+          ))}
+          {onWeek && (
+            <button className="link" onClick={onWeek}>
+              Week →
+            </button>
+          )}
+        </p>
+      )}
+      {open.length > 0 && <h2>Shopping list · {open.length} to buy</h2>}
       <ul className="list shop-items">
         {open.slice(0, 8).map((i) => (
           <li key={i.id}>
@@ -218,10 +252,414 @@ export function ShoppingCard({ onMore, refreshKey }: { onMore: () => void; refre
           </li>
         ))}
       </ul>
-      <button className="link" onClick={onMore}>
-        {open.length > 8 ? `All ${open.length} items →` : "Open the list →"}
-      </button>
+      {open.length > 0 && (
+        <button className="link" onClick={onMore}>
+          {open.length > 8 ? `All ${open.length} items →` : "Open the list →"}
+        </button>
+      )}
     </section>
+  );
+}
+
+const eur = (v: number) => `€${v.toFixed(2)}`;
+
+/* ---------- week plan ---------- */
+
+const KIND_LABEL: Record<MealKind, string> = { recipe: "Recipe", leftovers: "Leftovers", student: "Student meal", out: "Eating out", other: "Other" };
+const mealLabel = (m: PlannedMeal) => (m.kind === "leftovers" ? `Leftovers: ${m.title}` : m.title);
+const dayName = (d: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts }).format(new Date(`${d}T12:00:00Z`));
+
+type Week = { monday: string; days: string[]; today: string; plan: PlannedMeal[]; added?: number; note?: string };
+
+/**
+ * The week's meals, lunch and dinner each day: a recipe (servings cooked), its leftovers, a student
+ * meal, eating out or anything typed. Shows what the week costs and puts what the recipes need on the
+ * shopping list, added up across recipes.
+ */
+function WeekPlan({ data, act, onList }: { data: Data; act: Act; onList: () => void }) {
+  const [w, setW] = useState<Week | null>(null);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [shop, setShop] = useState<{ text: string; basic: boolean; recipes: string[]; on: boolean }[] | null>(null);
+  const load = (from = "") =>
+    send("GET", `/api/kitchen/plan${from ? `?from=${from}` : ""}`)
+      .then((j) => {
+        setW(j);
+        setErr("");
+      })
+      .catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+  const byId = useMemo(() => new Map(data.recipes.map((r) => [r.id, r])), [data.recipes]);
+
+  async function change(method: string, body?: unknown, query = "") {
+    try {
+      const j: Week = await send(method, `/api/kitchen/plan${query}`, body);
+      setW(j);
+      setShop(null);
+      return "";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+
+  if (!w)
+    return (
+      <section className="card">
+        <h2>Week plan</h2>
+        <p className={err ? "err" : "muted"}>{err || "Loading…"}</p>
+      </section>
+    );
+
+  const from = w.today > w.monday ? w.today : w.monday;
+  const ahead = w.plan.filter((m) => m.day >= from);
+  const cost = weekCost(w.plan, byId);
+  const isThisWeek = w.days.includes(w.today);
+  const range = `${dayName(w.days[0], { day: "numeric", month: "short" })} – ${dayName(w.days[6], { day: "numeric", month: "short" })}`;
+
+  function shoppingPreview() {
+    const cooked = ahead.filter((m) => m.kind === "recipe" && m.recipe_id && byId.get(m.recipe_id)?.ingredients.length);
+    if (!cooked.length) {
+      setMsg(isThisWeek ? "No recipes planned from today on." : "No recipes planned this week.");
+      return;
+    }
+    setMsg("");
+    const list = weekIngredients(
+      cooked.map((m) => {
+        const r = byId.get(m.recipe_id!)!;
+        return { lines: r.ingredients, factor: r.servings && m.servings ? m.servings / r.servings : 1, recipe: r.title };
+      }),
+    );
+    setShop(list.map((x) => ({ ...x, on: !x.basic })));
+  }
+  async function addShop() {
+    const chosen = (shop ?? []).filter((x) => x.on).map((x) => x.text.replace(/;|,\s+/g, " "));
+    if (!chosen.length) return;
+    let added = 0;
+    for (let i = 0; i < chosen.length; i += 50) {
+      const res = await act("POST", { type: "items", text: chosen.slice(i, i + 50) });
+      if (res.error) {
+        setMsg(res.error);
+        return;
+      }
+      added += res.added ?? 0;
+    }
+    setShop(null);
+    setMsg(added ? `Added ${added} to the shopping list.` : "All of it is already on the list.");
+  }
+  async function fill() {
+    try {
+      const j: Week = await send("POST", "/api/kitchen/plan", { type: "fill", from: w!.monday });
+      setW(j);
+      setShop(null);
+      setMsg(j.added ? `Planned ${j.added} dinner${j.added > 1 ? "s" : ""} from your recipes. Change any of them.` : (j.note ?? ""));
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
+  return (
+    <section className="card mp" aria-label="Week plan">
+      <div className="mp-head">
+        <h2>Week plan</h2>
+        <div className="mp-nav" role="group" aria-label="Week">
+          <button className="chip" onClick={() => load(addDays(w.monday, -7))} aria-label="Previous week">
+            ←
+          </button>
+          <span>{range}</span>
+          <button className="chip" onClick={() => load(addDays(w.monday, 7))} aria-label="Next week">
+            →
+          </button>
+          {!isThisWeek && (
+            <button className="chip" onClick={() => load()}>
+              This week
+            </button>
+          )}
+        </div>
+      </div>
+      {w.plan.length > 0 && (
+        <p className="mp-cost">
+          {cost.priced > 0 ? (
+            <>
+              <b>{eur(cost.total)}</b> for {cost.priced} meal{cost.priced > 1 ? "s" : ""}
+              {cost.perMeal !== null && <> · {eur(cost.perMeal)} a meal</>}
+            </>
+          ) : (
+            <>{cost.meals} meals planned</>
+          )}
+          {cost.unknown > 0 && (
+            <small className="muted">
+              {" "}
+              · {cost.unknown} without a price (add a recipe’s batch cost, or a price to the meal)
+            </small>
+          )}
+        </p>
+      )}
+      <div className="row-btns">
+        <button className="btn" onClick={shoppingPreview}>
+          Shopping for {isThisWeek ? "the rest of the week" : "this week"}
+        </button>
+        {data.recipes.length > 0 && (
+          <button className="btn ghost" onClick={fill}>
+            Fill free dinners from my recipes
+          </button>
+        )}
+      </div>
+      {msg && (
+        <p className="small" role="status">
+          {msg}
+          {/shopping list/.test(msg) && (
+            <button className="link" onClick={onList}>
+              Open it →
+            </button>
+          )}
+        </p>
+      )}
+      {shop && (
+        <div className="mp-shop">
+          <h3>What the planned recipes need</h3>
+          <small className="muted">Added up across recipes and scaled to the servings you cook. Salt, oil and water start unticked.</small>
+          <ul className="list shop-items">
+            {shop.map((x, i) => (
+              <li key={i}>
+                <label className="what">
+                  <input type="checkbox" checked={x.on} onChange={() => setShop((l) => l!.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))} />
+                  <span>
+                    {x.text}
+                    {x.recipes.length > 1 && <small className="muted"> · {x.recipes.length} recipes</small>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="row-btns">
+            <button className="btn add" onClick={addShop} disabled={!shop.some((x) => x.on)}>
+              Add {shop.filter((x) => x.on).length} to shopping list
+            </button>
+            <button className="btn ghost" onClick={() => setShop(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+      {data.recipes.length === 0 && <p className="small muted">Save recipes on the Recipes tab to plan them here; student meals and anything else work without one.</p>}
+      <div className="mp-days">
+        {w.days.map((d) => (
+          <div key={d} className={`mp-day${d === w.today ? " today" : ""}${d < w.today ? " past" : ""}`}>
+            <h3>
+              {dayName(d, { weekday: "short" })} <span className="muted">{dayName(d, { day: "numeric", month: "short" })}</span>
+              {d === w.today && <small className="mp-now">today</small>}
+            </h3>
+            {SLOTS.map((s) => {
+              const key = `${d}|${s.id}`;
+              const m = w.plan.find((x) => x.day === d && x.slot === s.id);
+              return editing === key ? (
+                <MealForm
+                  key={key}
+                  day={d}
+                  slot={s.id}
+                  meal={m}
+                  data={data}
+                  plan={w.plan}
+                  onCancel={() => setEditing(null)}
+                  onSave={async (b) => {
+                    const e = await change("PUT", { day: d, slot: s.id, ...b });
+                    if (!e) setEditing(null);
+                    return e;
+                  }}
+                />
+              ) : (
+                <MealRow
+                  key={key}
+                  label={s.label}
+                  meal={m}
+                  cost={m ? mealCost(m, byId) : null}
+                  onEdit={() => setEditing(key)}
+                  onClear={() => change("DELETE", undefined, `?day=${d}&slot=${s.id}`).then((e) => setMsg(e))}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MealRow({ label, meal, cost, onEdit, onClear }: { label: string; meal?: PlannedMeal; cost: number | null; onEdit: () => void; onClear: () => void }) {
+  if (!meal)
+    return (
+      <div className="mp-slot empty">
+        <span className="mp-l">{label}</span>
+        <button className="as-link mp-add" onClick={onEdit} aria-label={`Plan ${label.toLowerCase()}`}>
+          + Plan
+        </button>
+      </div>
+    );
+  const meta = [
+    meal.kind === "recipe" && meal.servings
+      ? `${meal.servings} serving${meal.servings > 1 ? "s" : ""}`
+      : (meal.kind === "student" || meal.kind === "out") && meal.title !== KIND_LABEL[meal.kind]
+        ? KIND_LABEL[meal.kind]
+        : null,
+    cost ? eur(cost) : null,
+  ].filter(Boolean);
+  return (
+    <div className={`mp-slot k-${meal.kind}`}>
+      <span className="mp-l">{label}</span>
+      <button className="as-link mp-meal" onClick={onEdit}>
+        <b>{mealLabel(meal)}</b>
+        {meta.length > 0 && <small className="muted">{meta.join(" · ")}</small>}
+      </button>
+      <button className="x" onClick={onClear} aria-label={`Clear ${label.toLowerCase()}`}>
+        ×
+      </button>
+    </div>
+  );
+}
+
+function MealForm({
+  day,
+  slot,
+  meal,
+  data,
+  plan,
+  onSave,
+  onCancel,
+}: {
+  day: string;
+  slot: Slot;
+  meal?: PlannedMeal;
+  data: Data;
+  plan: PlannedMeal[];
+  onSave: (b: Record<string, unknown>) => Promise<string>;
+  onCancel: () => void;
+}) {
+  // Leftovers: recipes cooked earlier this week first.
+  const cookedBefore = plan.filter((m) => m.kind === "recipe" && m.recipe_id && (m.day < day || (m.day === day && m.slot === "lunch" && slot === "dinner")));
+  const [kind, setKind] = useState<MealKind>(meal?.kind ?? (data.recipes.length ? "recipe" : "student"));
+  const [recipeId, setRecipeId] = useState(meal?.recipe_id ?? (kind === "leftovers" ? cookedBefore.at(-1)?.recipe_id ?? "" : ""));
+  const r = data.recipes.find((x) => x.id === recipeId);
+  const [servings, setServings] = useState(meal?.servings ?? 0);
+  const [title, setTitle] = useState(meal && meal.kind === "other" ? meal.title : "");
+  const [price, setPrice] = useState(meal?.price != null ? String(meal.price) : "");
+  const [err, setErr] = useState("");
+  const serv = servings || r?.servings || 1;
+  const each = r ? perServing(r) : null;
+  const warn = r ? avoidedIn(r.ingredients, data.avoid) : [];
+  const toTry = data.recipes.filter((x) => x.status === "try");
+  const tried = data.recipes.filter((x) => x.status === "tried");
+
+  function pickKind(k: MealKind) {
+    setKind(k);
+    setErr("");
+    if (k === "leftovers" && !cookedBefore.some((m) => m.recipe_id === recipeId)) setRecipeId(cookedBefore.at(-1)?.recipe_id ?? recipeId);
+  }
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const b: Record<string, unknown> = { kind };
+    if (kind === "recipe" || kind === "leftovers") {
+      if (!recipeId) return setErr("Pick a recipe.");
+      b.recipe_id = recipeId;
+      if (kind === "recipe") b.servings = serv;
+    } else {
+      b.title = title;
+      b.price = price.trim() || null;
+    }
+    const msg = await onSave(b);
+    setErr(msg);
+  }
+
+  return (
+    <form className="mp-form tr-set" onSubmit={save} aria-label={`${SLOTS.find((s) => s.id === slot)?.label} on ${day}`}>
+      <div className="chips" role="radiogroup" aria-label="Kind of meal">
+        {(Object.keys(KIND_LABEL) as MealKind[])
+          .filter((k) => (k === "recipe" || k === "leftovers" ? data.recipes.length > 0 : true))
+          .map((k) => (
+            <button type="button" key={k} role="radio" aria-checked={kind === k} className={`chip${kind === k ? " on" : ""}`} onClick={() => pickKind(k)}>
+              {KIND_LABEL[k]}
+            </button>
+          ))}
+      </div>
+      {(kind === "recipe" || kind === "leftovers") && (
+        <>
+          <label>
+            {kind === "leftovers" ? "Leftovers of" : "Recipe"}
+            <select value={recipeId} onChange={(e) => setRecipeId(e.target.value)} required>
+              <option value="">Pick…</option>
+              {kind === "leftovers" && cookedBefore.length > 0 && (
+                <optgroup label="Cooked this week">
+                  {[...new Map(cookedBefore.map((m) => [m.recipe_id!, m.title])).entries()].map(([id, t]) => (
+                    <option key={id} value={id}>
+                      {t}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {toTry.length > 0 && (
+                <optgroup label="To try">
+                  {toTry.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {tried.length > 0 && (
+                <optgroup label="Tried">
+                  {tried.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.title} {x.rating ? "★".repeat(x.rating) : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+          {kind === "recipe" && r && (
+            <div className="mp-serv">
+              <span className="rc-serv" role="group" aria-label="Servings to cook">
+                <button type="button" className="chip" onClick={() => setServings(Math.max(1, serv - 1))} aria-label="Fewer servings">
+                  −
+                </button>
+                <span>
+                  cook {serv} serving{serv > 1 ? "s" : ""}
+                </span>
+                <button type="button" className="chip" onClick={() => setServings(Math.min(50, serv + 1))} aria-label="More servings">
+                  +
+                </button>
+              </span>
+              <small className="muted">
+                {r.servings ? `recipe makes ${r.servings}` : "recipe has no servings set"}
+                {each !== null && ` · ≈ ${eur(each * serv)}`}
+              </small>
+            </div>
+          )}
+          {warn.length > 0 && <p className="rc-warn small">Has {warn.map((x) => x.food).join(", ")}.</p>}
+        </>
+      )}
+      {kind !== "recipe" && kind !== "leftovers" && (
+        <div className="mp-free">
+          <label>
+            {kind === "other" ? "What" : "Name (optional)"}
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "student" ? "Student meal" : kind === "out" ? "Eating out" : "e.g. toast and eggs"} maxLength={100} required={kind === "other"} />
+          </label>
+          <label>
+            Price, €
+            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={kind === "student" ? "supplement, e.g. 2.50" : "optional"} />
+          </label>
+        </div>
+      )}
+      {err && <p className="err small">{err}</p>}
+      <div className="row-btns">
+        <button className="btn">Save</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -310,8 +748,9 @@ function Recipes({ data, act }: { data: Data; act: Act }) {
   );
 }
 
-type Draft = { url: string; title: string; servings: string; minutes: string; tags: string; ingredients: string; steps: string; image: string };
-const toDraft = (f: Partial<RecipeFields> & { url?: string | null; tags?: string | null }): Draft => ({
+type Draft = { url: string; title: string; servings: string; minutes: string; tags: string; ingredients: string; steps: string; image: string; cost: string };
+const toDraft = (f: Partial<RecipeFields> & { url?: string | null; tags?: string | null; cost?: number | null }): Draft => ({
+  cost: f.cost ? String(f.cost) : "",
   url: f.url ?? "",
   title: f.title ?? "",
   servings: f.servings ? String(f.servings) : "",
@@ -381,6 +820,7 @@ function RecipeForm({
       servings: d.servings ? Number(d.servings) : null,
       minutes: d.minutes ? Number(d.minutes) : null,
       tags: d.tags,
+      cost: d.cost.trim() || null,
       ingredients: d.ingredients.split("\n"),
       steps: d.steps.split("\n"),
     });
@@ -437,7 +877,14 @@ function RecipeForm({
               Tags
               <input value={d.tags} onChange={set("tags")} placeholder="quick, cheap, meal prep" maxLength={120} />
             </label>
+            <label>
+              Cost of one batch, €
+              <input inputMode="decimal" value={d.cost} onChange={set("cost")} placeholder="e.g. 6.40" />
+            </label>
           </div>
+          {d.cost && Number(d.servings) > 0 && Number(d.cost.replace(",", ".")) > 0 && (
+            <small className="muted">≈ {eur(Number(d.cost.replace(",", ".")) / Number(d.servings))} a serving</small>
+          )}
           <label>
             Ingredients <small className="muted">(one per line)</small>
             <textarea value={d.ingredients} onChange={set("ingredients")} rows={6} />
@@ -479,7 +926,8 @@ function RecipeCard({ r, avoid, open, onOpen, act }: { r: Recipe; avoid: string;
   const factor = r.servings && serv ? serv / r.servings : 1;
   const lines = useMemo(() => r.ingredients.map((l) => scaleLine(l, factor)), [r.ingredients, factor]);
   const warn = avoidedIn(r.ingredients, avoid);
-  const meta = [r.minutes ? `${r.minutes} min` : null, r.servings ? `${r.servings} servings` : null, r.tags].filter(Boolean);
+  const each = perServing(r);
+  const meta = [r.minutes ? `${r.minutes} min` : null, r.servings ? `${r.servings} servings` : null, each !== null ? `${eur(each)} a serving` : null, r.tags].filter(Boolean);
 
   async function toList() {
     const chosen = lines.filter((_, i) => picked.has(i));

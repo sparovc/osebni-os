@@ -94,7 +94,7 @@ import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 import { dayOf, findBalances, findLimits, findMonthLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
-import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
+import { aisleOf, avoidedIn, fillWeek, isDay, isoMinutes, itemKey, mealCost, mondayOf, parseRecipeHtml, parseRecipeText, perServing, scaleLine, servingsOf, splitItems, splitQty, weekCost, weekIngredients, weekOf, type PlannedMeal } from "../src/lib/kitchen";
 import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
 import { average, countdown, courseFromEvent, courseKeyOf, daysUntil, examKind, examLabel, matchCourse, parseCourseList, reminderToday, sameName, shortDate, urgency } from "../src/lib/study";
 import { studyFrom } from "../src/lib/studyDb";
@@ -2224,6 +2224,69 @@ Postopek:
   );
   assert.deepEqual(avoidedIn(["2 apples, peeled", "a splash of red wine"], "apple, red wine").map((a) => a.food), ["apple", "red wine"]);
   assert.deepEqual(avoidedIn(["shredded cheese", "white wine"], "red wine"), []);
+}
+{
+  // Week plan: days, cost per serving and per week, the week's ingredients added up, filling free dinners.
+  assert.equal(mondayOf("2026-12-20"), "2026-12-14"); // a Sunday
+  assert.equal(mondayOf("2026-12-21"), "2026-12-21");
+  assert.deepEqual(weekOf("2026-12-28"), ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]);
+  assert.ok(isDay("2026-02-28") && !isDay("2026-02-30") && !isDay("2026-13-01") && !isDay("x"));
+  assert.deepEqual(splitQty("1½ dl mleka"), { qty: "1½ dl", name: "mleka" });
+  assert.equal(scaleLine("1½ dl mleka", 2), "3 dl mleka");
+  assert.equal(perServing({ cost: 6.4, servings: 4 }), 1.6);
+  assert.equal(perServing({ cost: null, servings: 4 }), null);
+  const recipes = new Map([
+    ["a", { cost: 6.4, servings: 4 }],
+    ["b", { cost: null, servings: 2 }],
+  ]);
+  const m = (o: Partial<PlannedMeal>): PlannedMeal => ({ id: "x", day: "2026-12-21", slot: "dinner", kind: "recipe", recipe_id: null, title: "T", servings: null, price: null, ...o });
+  const plan = [
+    m({ recipe_id: "a", servings: 2 }),
+    m({ day: "2026-12-22", slot: "lunch", kind: "leftovers", recipe_id: "a" }),
+    m({ day: "2026-12-22", kind: "student", price: 2.5 }),
+    m({ day: "2026-12-23", recipe_id: "b", servings: 2 }),
+    m({ day: "2026-12-24", kind: "out" }),
+  ];
+  assert.deepEqual(plan.map((x) => mealCost(x, recipes)), [3.2, 0, 2.5, null, null]);
+  assert.deepEqual(weekCost(plan, recipes), { total: 5.7, meals: 5, priced: 3, unknown: 2, perMeal: 1.9 });
+  // The same thing from two recipes is added up; grams and kilos, decilitres and litres too; salt starts unticked.
+  const ing = weekIngredients([
+    { lines: ["200 g moke", "2 jajci", "1 dl mleka", "sol", "2 stroka česna, sesekljana"], factor: 1.5, recipe: "Palačinke" },
+    { lines: ["300 g moke", "1 jajce", "1 l mleka", "ščepec soli", "1 kg moke", "1–2 papriki"], factor: 1, recipe: "Kruh" },
+  ]);
+  assert.deepEqual(
+    ing.map((x) => [x.text, x.basic, x.recipes.length]),
+    [
+      ["1.6 kg moke", false, 2],
+      ["4 jajci", false, 2],
+      ["1.15 l mleka", false, 2],
+      ["sol", true, 2],
+      ["3 stroka česna, sesekljana", false, 1],
+      ["1–2 papriki", false, 1],
+    ],
+  );
+  // Filling free dinners: favourites and new ones in turn, nothing already planned, nothing avoided,
+  // leftovers into the next day's free lunch, only from the given day on.
+  const R = (id: string, status: "try" | "tried", rating: number | null, ingredients: string[] = ["pasta"], created_at = "2026-12-01") =>
+    ({ id, title: id.toUpperCase(), servings: 2, status, rating, ingredients, created_at });
+  const days = weekOf("2026-12-21");
+  const filled = fillWeek(
+    days,
+    "2026-12-23",
+    [m({ day: "2026-12-24", recipe_id: "fav2" }), m({ day: "2026-12-26", slot: "lunch", kind: "student" })],
+    [R("fav", "tried", 5), R("fav2", "tried", 4), R("new1", "try", null), R("new2", "try", null, ["pasta"], "2026-12-05"), R("meh", "tried", 2), R("apple", "try", null, ["2 jabolki"], "2026-11-01")],
+    "apples",
+  );
+  assert.deepEqual(
+    filled.map((x) => [x.day, x.slot, x.kind, x.recipe_id, x.servings]),
+    [
+      ["2026-12-23", "dinner", "recipe", "fav", 2],
+      ["2026-12-24", "lunch", "leftovers", "fav", 1],
+      ["2026-12-25", "dinner", "recipe", "new1", 1],
+      ["2026-12-26", "dinner", "recipe", "new2", 2],
+      ["2026-12-27", "lunch", "leftovers", "new2", 1],
+    ],
+  );
 }
 console.log("Kuhinja: OK");
 

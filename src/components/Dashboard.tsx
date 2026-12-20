@@ -95,6 +95,7 @@ const FINANCE_PARTS = [
 ];
 const KITCHEN_PARTS = [
   { id: "list", label: "Shopping list" },
+  { id: "week", label: "Week plan" },
   { id: "recipes", label: "Recipes" },
   { id: "ideas", label: "Ideas" },
   { id: "meals", label: "Student meals" },
@@ -1298,6 +1299,7 @@ export default function Dashboard() {
             <StudyCard onMore={() => go("study")} />
             <ShoppingCard
               onMore={() => go("kitchen", "list")}
+              onWeek={() => go("kitchen", "week")}
               refreshKey={shopKey}
             />
             <MealsCard onMore={() => go("kitchen", "meals")} />
