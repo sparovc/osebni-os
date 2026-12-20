@@ -876,3 +876,4 @@ button.me { cursor: pointer; }
 .bd-bal dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
 .bd-bal dd { margin: 2px 0 0; font: 900 20px/1.15 Archivo, sans-serif; font-variant-numeric: tabular-nums; }
 .bd-bal dd small { font: 700 13px Archivo, sans-serif; }
+.outside.part-spin-off { grid-template-columns: minmax(0, 1fr); max-width: 640px; }

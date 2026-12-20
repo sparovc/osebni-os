@@ -16,7 +16,7 @@ import { shortTitle } from "./titles";
 import { ruleOutfitFor } from "./wardrobe";
 import { loadPortfolio } from "./portfolioLoad";
 import { stories } from "./news";
-import { loadSpin, nearSpin } from "./spin";
+import { loadSpin, nearSpin, spinReachable } from "./spin";
 import { cleanPrefs as cleanNewsPrefs, SOURCES } from "./newsRules";
 
 type BriefUser = {
@@ -348,6 +348,7 @@ async function topNewsFor(u: BriefUser) {
 
 /** Major emergencies (storms, floods…) SPIN reports within 30 km in the last 12 hours; none when SPIN is down. */
 async function emergenciesFor(at: { lat: number; lon: number }) {
+  if (!spinReachable()) return [];
   try {
     const since = Date.now() - 12 * 3600e3;
     // SPIN often doesn't answer servers abroad; the briefing doesn't wait for it long.

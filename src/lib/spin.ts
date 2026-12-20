@@ -6,17 +6,17 @@
  */
 import { zonedToUtc } from "./calendars";
 import { distKm } from "./weather";
-import { SPIN_DATA } from "./spinFiles";
+
+const SPIN_DATA = "https://spin3.sos112.si/javno/assets/data/";
 
 /**
- * SPIN drops connections from the US region this app's functions run in, so on Vercel it is read through
- * our Frankfurt edge relay (as promet.si). SPIN_URL reads it directly from another address (tests).
+ * SPIN closes the connection to every data centre we tried (Vercel US and the Frankfurt relay, 20 Dec 2026),
+ * before any address is sent, so its RSS doesn't help either, and browsers may not read it (no CORS).
+ * On Vercel it is therefore not called at all, unless SPIN_URL points to a copy that can be reached
+ * (e.g. a relay in Slovenia); locally and in tests SPIN_URL or SPIN itself is used.
  */
-function spinUrl(f: string) {
-  if (process.env.SPIN_URL) return `${process.env.SPIN_URL}${f}`;
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return host ? `https://${host}/api/traffic/relay?spin=${encodeURIComponent(f)}` : `${SPIN_DATA}${f}`;
-}
+export const spinReachable = () => Boolean(process.env.SPIN_URL) || !process.env.VERCEL;
+const spinUrl = (f: string) => `${process.env.SPIN_URL || SPIN_DATA}${f}`;
 export const SPIN_MAP = "https://spin3.sos112.si/javno/zemljevid";
 
 export type Incident = {

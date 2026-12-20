@@ -1,8 +1,11 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { loadSpin, nearSpin, SPIN_MAP } from "@/lib/spin";
+import { loadSpin, nearSpin, SPIN_MAP, spinReachable } from "@/lib/spin";
 
 export const dynamic = "force-dynamic";
+
+const BLOCKED =
+  "SPIN only lets in visitors from Slovenia, not servers, and it doesn't share its data with other sites. Its own map works in your browser.";
 
 /**
  * Fire brigade and rescue call-outs (SPIN) of the last 24 hours near the user: ?lat&lon from the browser,
@@ -47,6 +50,14 @@ export async function GET(req: Request) {
   }
   const all = q.get("km") === "all";
   const km = all ? 400 : Math.min(200, Math.max(5, Number(q.get("km")) || 30));
+  if (!spinReachable())
+    return Response.json({
+      blocked: true,
+      error: BLOCKED,
+      map: SPIN_MAP,
+      from,
+      km,
+    });
   try {
     const data = await loadSpin();
     const near = nearSpin(data, at, km, Date.now() - 24 * 3600e3);
@@ -61,11 +72,9 @@ export async function GET(req: Request) {
       map: SPIN_MAP,
     });
   } catch (e) {
-    console.error("SPIN:", e instanceof Error ? e.message : e);
     return Response.json(
       {
-        error:
-          "SPIN doesn't let our server in right now (it seems to answer only from Slovenia). Its own map works in your browser.",
+        error: BLOCKED,
         map: SPIN_MAP,
         from,
         km,

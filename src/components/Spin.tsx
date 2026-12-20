@@ -23,6 +23,8 @@ export type SpinData = {
   total?: number;
   map: string;
   error?: string;
+  /** SPIN can't be read from the server at all: only the link to its map. */
+  blocked?: boolean;
 };
 
 const RADII = [
@@ -112,6 +114,25 @@ export default function Spin() {
     [sent?.[0], sent?.[1]],
   );
   const where = d?.from === "here" ? "you" : "home";
+
+  if (d?.blocked)
+    return (
+      <div className="grid outside part-spin-off">
+        <section className="card spin">
+          <h2>Emergencies · SPIN</h2>
+          <div className="spin-down">
+            <p>
+              Fire brigade and rescue call-outs of the last day, with places on
+              a map, are on SPIN, the national 112 map.
+            </p>
+            <p className="muted small">{d.error}</p>
+            <a className="btn" href={d.map} target="_blank" rel="noreferrer">
+              Open the SPIN map ↗
+            </a>
+          </div>
+        </section>
+      </div>
+    );
 
   return (
     <div className="grid outside part-spin">
