@@ -19,12 +19,15 @@ export async function GET(req: Request) {
   }
 }
 
-/** Another idea. */
+/** Another idea, or { swap: id } to leave a piece out for that day. */
 export async function POST(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
+  const b = (await req.json().catch(() => ({}))) as { swap?: unknown };
   try {
-    return Response.json(await getOutfit(u, which(req), { refresh: true }));
+    return Response.json(
+      await getOutfit(u, which(req), typeof b.swap === "string" ? { swap: b.swap } : { refresh: true }),
+    );
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }

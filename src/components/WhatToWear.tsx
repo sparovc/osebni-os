@@ -3,9 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   BASICS,
+  COLOR_HEX,
+  colorOf,
+  COLORS,
   KIND_LABEL,
   KINDS,
   parseWardrobeList,
+  patternOf,
+  type Color,
   type Outfit,
   type WearItem,
   type WearKind,
@@ -45,6 +50,12 @@ async function call<T>(
 
 const WARMTH = ["", "Light", "Medium", "Warm"];
 
+/** A small swatch of a piece's colour. */
+function Dot({ color }: { color?: Color | null }) {
+  if (!color) return null;
+  return <span className="wear-dot" style={{ background: COLOR_HEX[color] }} title={color} aria-hidden />;
+}
+
 /** Today card: what to wear for the weather, from the user's own wardrobe when they have one. */
 export default function WhatToWear() {
   const [forDay, setForDay] = useState<"today" | "tomorrow">("today");
@@ -60,9 +71,9 @@ export default function WhatToWear() {
       .catch(() => {});
   }, []);
 
-  const load = useCallback((f: "today" | "tomorrow", again = false) => {
+  const load = useCallback((f: "today" | "tomorrow", again = false, swap?: string) => {
     setBusy(true);
-    call<Result>(`/api/outfit?for=${f}`, again ? "POST" : "GET")
+    call<Result>(`/api/outfit?for=${f}`, again || swap ? "POST" : "GET", swap ? { swap } : undefined)
       .then((r) => setRes((m) => ({ ...m, [f]: r })))
       .catch((e) =>
         setRes((m) => ({
@@ -133,7 +144,21 @@ export default function WhatToWear() {
             {o.pieces.map((p) => (
               <li key={p.kind} className={p.id ? "" : "generic"}>
                 <small>{KIND_LABEL[p.kind]}</small>
-                <b>{p.name}</b>
+                <b>
+                  <Dot color={p.color} />
+                  {p.name}
+                </b>
+                {p.id && (
+                  <button
+                    className="wear-swap"
+                    onClick={() => load(forDay, false, p.id!)}
+                    disabled={busy}
+                    aria-label={`Not ${p.name} today: pick something else`}
+                    title="Not this one today"
+                  >
+                    ↻
+                  </button>
+                )}
               </li>
             ))}
             {o.extras.length > 0 && (
@@ -195,8 +220,10 @@ function WardrobeEditor({
   const [kind, setKind] = useState<WearKind>("top");
   const [warmth, setWarmth] = useState<1 | 2 | 3>(2);
   const [rain, setRain] = useState(false);
+  const [color, setColor] = useState<Color | "">("");
   const [msg, setMsg] = useState("");
   const [list, setList] = useState("");
+  const [edit, setEdit] = useState<string | null>(null);
 
   useEffect(() => {
     call<Wardrobe>("/api/wardrobe")
@@ -324,6 +351,18 @@ function WardrobeEditor({
               </option>
             ))}
           </select>
+          <select
+            aria-label="Colour"
+            value={color}
+            onChange={(e) => setColor(e.target.value as Color | "")}
+          >
+            <option value="">Colour: from name</option>
+            {COLORS.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
           <label className="check">
             <input
               type="checkbox"
@@ -342,10 +381,12 @@ function WardrobeEditor({
                   kind,
                   warmth,
                   rain,
+                  color: color || null,
                 }),
               ).then(() => {
                 setName("");
                 setRain(false);
+                setColor("");
               })
             }
           >
@@ -356,11 +397,13 @@ function WardrobeEditor({
       <fieldset>
         <legend>Paste a list</legend>
         <p className="small muted wear-format">
-          One piece per line: <code>Name; kind; warmth; waterproof</code>. Only
-          the name is needed, the rest is guessed from it.
+          One piece per line: <code>Name; kind; warmth; waterproof; colour</code>.
+          Only the name is needed, the rest is guessed from it.
           <br />
           Kind: jacket, layer, top, bottom, shoes or extra. Warmth: 1 light, 2
-          medium, 3 warm. Waterproof: rain (or leave out).
+          medium, 3 warm. Waterproof: rain (or leave out). Colour: black, white,
+          grey, navy, denim, beige, olive… (or in the name, e.g. &ldquo;Black
+          hoodie&rdquo;).
         </p>
         <textarea
           aria-label="Wardrobe list"
@@ -406,26 +449,64 @@ function WardrobeEditor({
       </fieldset>
       {w && w.items.length > 0 && (
         <ul className="list wear-items">
-          {w.items.map((i) => (
-            <li key={i.id}>
-              <span className="what">
-                {i.name}
-                <small className="muted">
-                  {KIND_LABEL[i.kind]} · {WARMTH[i.warmth]}
-                  {i.rain ? " · waterproof" : ""}
-                </small>
-              </span>
-              <button
-                className="x"
-                aria-label={`Remove ${i.name}`}
-                onClick={() =>
-                  apply(call<Wardrobe>(`/api/wardrobe?id=${i.id}`, "DELETE"))
-                }
-              >
-                ×
-              </button>
-            </li>
-          ))}
+          {w.items.map((i) =>
+            edit === i.id ? (
+              <li key={i.id} className="wear-edit-row">
+                <PieceForm
+                  item={i}
+                  onCancel={() => setEdit(null)}
+                  onSave={(f) =>
+                    apply(call<Wardrobe>("/api/wardrobe", "PATCH", { id: i.id, ...f }), "Saved.").then(() => setEdit(null))
+                  }
+                />
+              </li>
+            ) : (
+              <li key={i.id} className={i.away ? "away" : ""}>
+                <span className="what">
+                  <span>
+                    <Dot color={colorOf(i)} />
+                    {i.name}
+                    {i.fav ? " ★" : ""}
+                  </span>
+                  <small className="muted">
+                    {KIND_LABEL[i.kind]} · {WARMTH[i.warmth]}
+                    {colorOf(i) ? ` · ${colorOf(i)}` : ""}
+                    {patternOf(i) ? " · pattern" : ""}
+                    {i.rain ? " · waterproof" : ""}
+                    {i.away ? " · in the wash" : ""}
+                  </small>
+                </span>
+                <span className="wear-acts">
+                  <button
+                    className={`chip${i.fav ? " on" : ""}`}
+                    aria-pressed={!!i.fav}
+                    aria-label={`Favourite: ${i.name}`}
+                    onClick={() => apply(call<Wardrobe>("/api/wardrobe", "PATCH", { id: i.id, fav: !i.fav }))}
+                  >
+                    ★
+                  </button>
+                  <button
+                    className={`chip${i.away ? " on" : ""}`}
+                    aria-pressed={!!i.away}
+                    title="In the wash: not picked until it's back"
+                    onClick={() => apply(call<Wardrobe>("/api/wardrobe", "PATCH", { id: i.id, away: !i.away }))}
+                  >
+                    Wash
+                  </button>
+                  <button className="chip" onClick={() => setEdit(i.id)} aria-label={`Edit ${i.name}`}>
+                    Edit
+                  </button>
+                  <button
+                    className="x"
+                    aria-label={`Remove ${i.name}`}
+                    onClick={() => apply(call<Wardrobe>(`/api/wardrobe?id=${i.id}`, "DELETE"))}
+                  >
+                    ×
+                  </button>
+                </span>
+              </li>
+            ),
+          )}
         </ul>
       )}
       {msg && (
@@ -434,5 +515,79 @@ function WardrobeEditor({
         </p>
       )}
     </div>
+  );
+}
+
+/** Edit one piece: name, kind, warmth, colour, pattern and waterproof. */
+function PieceForm({
+  item,
+  onSave,
+  onCancel,
+}: {
+  item: WearItem;
+  onSave: (f: Record<string, unknown>) => void;
+  onCancel: () => void;
+}) {
+  const [f, setF] = useState({
+    name: item.name,
+    kind: item.kind,
+    warmth: item.warmth,
+    rain: item.rain,
+    color: item.color ?? "",
+    pattern: item.pattern == null ? "" : item.pattern ? "yes" : "no",
+  });
+  return (
+    <form
+      className="wear-add wear-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({
+          name: f.name,
+          kind: f.kind,
+          warmth: f.warmth,
+          rain: f.rain,
+          color: f.color || null,
+          pattern: f.pattern === "" ? null : f.pattern === "yes",
+        });
+      }}
+    >
+      <input aria-label="Name" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+      <select aria-label="Kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as WearKind })}>
+        {KINDS.map((k) => (
+          <option key={k} value={k}>
+            {KIND_LABEL[k]}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Warmth" value={f.warmth} onChange={(e) => setF({ ...f, warmth: Number(e.target.value) as 1 | 2 | 3 })}>
+        {[1, 2, 3].map((n) => (
+          <option key={n} value={n}>
+            {WARMTH[n]}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Colour" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value as Color | "" })}>
+        <option value="">Colour: from name</option>
+        {COLORS.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Pattern" value={f.pattern} onChange={(e) => setF({ ...f, pattern: e.target.value })}>
+        <option value="">Pattern: from name</option>
+        <option value="no">Plain</option>
+        <option value="yes">Patterned</option>
+      </select>
+      <label className="check">
+        <input type="checkbox" checked={f.rain} onChange={(e) => setF({ ...f, rain: e.target.checked })} /> Waterproof
+      </label>
+      <span className="row-btns">
+        <button className="btn">Save</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </span>
+    </form>
   );
 }

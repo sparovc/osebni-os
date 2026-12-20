@@ -37,15 +37,20 @@ import {
   DEFAULT_PREFS,
   type NewsRow,
 } from "../src/lib/newsRules";
-import { cleanTitle, initials, shortTitle } from "../src/lib/titles";
+import { cleanTitle, courseName, courseOf, initials, shortTitle } from "../src/lib/titles";
 import { findHoldings, valuate } from "../src/lib/portfolio";
 import {
-  cleanAiOutfit,
+  cleanAiPick,
   conditions,
+  guessColor,
+  guessPattern,
   needs,
   outfitLine,
   parseWardrobeList,
+  rankOutfits,
   ruleOutfit,
+  targetWarmth,
+  type Conditions,
   type WearItem,
 } from "../src/lib/outfit";
 import {
@@ -91,7 +96,8 @@ import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
 import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
 import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
-import { average, countdown, courseFromEvent, daysUntil, examKind, examLabel, matchCourse, reminderToday, shortDate, urgency } from "../src/lib/study";
+import { average, countdown, courseFromEvent, courseKeyOf, daysUntil, examKind, examLabel, matchCourse, parseCourseList, reminderToday, sameName, shortDate, urgency } from "../src/lib/study";
+import { studyFrom } from "../src/lib/studyDb";
 import { cleanStudyPrefs } from "../src/lib/studyDb";
 import {
   ago,
@@ -1232,20 +1238,112 @@ readSheets(
   });
   assert.ok(!hot.need.some((x) => x.kind === "outer" || x.kind === "layer"));
   assert.equal(hot.need.find((x) => x.kind === "bottom")!.generic, "shorts");
-  // AI answer: only wardrobe ids, one per kind
-  const ai = cleanAiOutfit(
-    { items: ["b", "a", "c", "d", "zzz", "g"], note: "Cosy and dry." },
-    items,
-    o,
-  )!;
-  assert.deepEqual(
-    ai.pieces.map((p) => p.name),
-    ["Rain shell", "Grey hoodie", "Band tee", "Baggy jeans", "Boots"],
-  );
-  assert.deepEqual(ai.extras, ["Black beanie", "umbrella"]);
+  // The AI only picks among the rule's options (1-based) and adds the note.
+  const other = ruleOutfit(c, items, 0, {}, 1);
+  const ai = cleanAiPick({ pick: 2, note: "  Cosy   and dry. " }, [o, other])!;
+  assert.equal(ai.ai, true);
   assert.equal(ai.note, "Cosy and dry.");
-  assert.equal(cleanAiOutfit({ items: ["e"] }, items, o), null);
-  assert.equal(cleanAiOutfit("x", items, o), null);
+  assert.deepEqual(ai.pieces, other.pieces);
+  assert.equal(cleanAiPick({ pick: 3 }, [o, other]), null);
+  assert.equal(cleanAiPick({ pick: "x" }, [o, other]), null);
+  assert.equal(cleanAiPick("x", [o, other]), null);
+}
+{
+  // Whole outfits: warmth adds up over the layers, colours and patterns go together, variety day to day.
+  const at = (feels: number, wet = false): Conditions => ({
+    day: "2026-12-17",
+    text: "",
+    low: feels - 2,
+    high: feels + 2,
+    feels,
+    rainChance: wet ? 80 : 0,
+    rainMm: wet ? 4 : 0,
+    wind: 10,
+    wet,
+  });
+  const it = (id: string, name: string, kind: WearItem["kind"], warmth: 1 | 2 | 3, more: Partial<WearItem> = {}): WearItem => ({
+    id,
+    name,
+    kind,
+    warmth,
+    rain: false,
+    ...more,
+  });
+  const names = (x: { pieces: { name: string }[] }) => x.pieces.map((p) => p.name);
+  assert.equal(guessColor("Črne kavbojke"), "black");
+  assert.equal(guessColor("Baggy jeans"), "denim");
+  assert.equal(guessColor("Temno modra jakna"), "navy");
+  assert.equal(guessColor("Bež hlače"), "beige");
+  assert.equal(guessColor("Olive cargo pants"), "olive");
+  assert.equal(guessColor("Hoodie"), null);
+  assert.ok(guessPattern("Flannel shirt") && guessPattern("Vintage band tee") && !guessPattern("Black hoodie"));
+  assert.equal(targetWarmth(-3), 7);
+  assert.equal(targetWarmth(25), 1);
+
+  const base = [
+    it("jeans", "Baggy jeans", "bottom", 2),
+    it("cargo", "Black cargo pants", "bottom", 2),
+    it("sneak", "White sneakers", "shoes", 1),
+  ];
+  // Cold: the layers add up (a puffer needs less underneath), and a jacket is a must.
+  const cold = [
+    ...base,
+    it("puff", "Black puffer jacket", "outer", 3),
+    it("denimj", "Denim jacket", "outer", 2),
+    it("knit", "Grey knit sweater", "layer", 3),
+    it("hood", "Black hoodie", "layer", 2),
+    it("tee", "White tee", "top", 1),
+    it("ls", "Grey long sleeve", "top", 2),
+  ];
+  const byId = new Map(cold.map((i) => [i.id, i]));
+  const warmth = (x: { pieces: { id: string | null }[] }) =>
+    x.pieces.filter((p) => p.id && byId.get(p.id)!.kind !== "bottom" && byId.get(p.id)!.kind !== "shoes").reduce((n, p) => n + byId.get(p.id!)!.warmth, 0);
+  const minus3 = ruleOutfit(at(-3), cold);
+  assert.equal(minus3.pieces[0].name, "Black puffer jacket");
+  assert.equal(warmth(minus3), 7);
+  // Mild: no puffer, a lighter combination.
+  const ten = ruleOutfit(at(10), cold);
+  assert.ok(!names(ten).includes("Black puffer jacket"), names(ten).join());
+  assert.equal(warmth(ten), 4);
+  // Warm and dry: just a top.
+  const warm = ruleOutfit(at(23), cold);
+  assert.ok(!warm.pieces.some((p) => p.kind === "outer" || p.kind === "layer"), names(warm).join());
+
+  // One accent colour: a red hoodie goes with the black tee, not the green one.
+  const colours = [
+    ...base,
+    it("red", "Red hoodie", "layer", 2),
+    it("green", "Green tee", "top", 1),
+    it("black", "Black tee", "top", 1),
+  ];
+  assert.deepEqual(names(ruleOutfit(at(15), colours)).slice(0, 2), ["Red hoodie", "Black tee"]);
+  // One pattern: flannel over a plain tee, not over the band tee.
+  const patterns = [...base, it("fl", "Flannel shirt", "layer", 1), it("band", "Band tee", "top", 1), it("plain", "White tee", "top", 1, { fav: false })];
+  assert.deepEqual(names(ruleOutfit(at(19), patterns)).slice(0, 2), ["Flannel shirt", "White tee"]);
+
+  // Variety: the top worn yesterday waits; a swapped-out or washed piece isn't picked.
+  const two = [...base, it("t1", "Black tee", "top", 1), it("t2", "Grey tee", "top", 1)];
+  const first = ruleOutfit(at(25), two, 7).pieces.find((p) => p.kind === "top")!.id!;
+  const next = ruleOutfit(at(25), two, 7, { recent: { [first]: 1 } }).pieces.find((p) => p.kind === "top")!.id;
+  assert.notEqual(next, first);
+  assert.ok(!ruleOutfit(at(25), two, 7, { skip: ["jeans"] }).pieces.some((p) => p.id === "jeans"));
+  const washed = two.map((i) => (i.id === "cargo" ? { ...i, away: true } : i));
+  assert.ok(!ruleOutfit(at(25), washed, 3).pieces.some((p) => p.id === "cargo"));
+  // An exam: jeans rather than joggers.
+  const joggers = [it("jog", "Grey joggers", "bottom", 2, { fav: true }), it("j2", "Dark jeans", "bottom", 2), it("t", "White tee", "top", 1), it("s", "Sneakers", "shoes", 1)];
+  assert.equal(ruleOutfit(at(20), joggers).pieces.find((p) => p.kind === "bottom")!.name, "Grey joggers");
+  assert.equal(ruleOutfit(at(20), joggers, 0, { plans: ["Izpit Statistika"] }).pieces.find((p) => p.kind === "bottom")!.name, "Dark jeans");
+  // Rain: a waterproof jacket and shoes when there are some.
+  const wet = [...cold, it("shell", "Rain jacket", "outer", 1, { rain: true }), it("boots", "Boots", "shoes", 3, { rain: true })];
+  const rainy = ruleOutfit(at(12, true), wet);
+  assert.ok(names(rainy).includes("Rain jacket") && names(rainy).includes("Boots"), names(rainy).join());
+  // "Another idea" options differ from each other in at least two pieces.
+  const ranked = rankOutfits(at(10), cold, 1);
+  assert.ok(ranked.length >= 3);
+  const key = (x: (typeof ranked)[number]) => x.slots.map((s) => s.item?.id ?? "-");
+  assert.ok(key(ranked[1]).filter((id, i) => id !== key(ranked[0])[i]).length >= 2);
+  // A colour in a pasted list.
+  assert.equal(parseWardrobeList("Hoodie; layer; 2; črna").items[0].color, "black");
 }
 {
   // Pasted list: "Name; kind; warmth; waterproof", only the name is required.
@@ -2242,6 +2340,59 @@ console.log("Študentski boni: OK");
   assert.equal(examLabel({ title: "Izpit" }, { name: "Teorije organizacije", short: null }), "Izpit · TO");
   assert.equal(examLabel({ title: "Izpit" }, null), "Izpit");
   assert.equal(examLabel({ title: "Izpit - Teorije organizacije" }, { name: "Teorije organizacije", short: "TO" }), "Izpit - Teorije organizacije");
+}
+{
+  // P-, eP-, V- and eV- are forms of one course, however the timetable spells them.
+  const forms = [
+    "Teorije organizacije (e-P-) UNI-redni",
+    "Teorije organizacije (P-) UNI-redni, VS-redni",
+    "Teorije organizacije (eV-)",
+    "Teorije organizacije (e-V-2)",
+    "Teorije organizacije (eP)",
+    "Teorije organizacije (RV-1)",
+    "Teorije organizacije - e-vaje",
+    "eP - Teorije organizacije",
+  ];
+  for (const t of forms) assert.equal(courseFromEvent(t), "Teorije organizacije", t);
+  assert.deepEqual(forms.slice(0, 4).map((t) => courseOf(t)!.code), ["eP", "P", "V", "V"]);
+  assert.equal(courseName("Teorije organizacije , VS-redni"), "Teorije organizacije");
+  assert.equal(courseName("Razvoj IS"), "Razvoj IS");
+  assert.equal(courseName("Angleški poslovni jezik (B2)"), "Angleški poslovni jezik (B2)");
+  assert.ok(sameName("Teorije organizacije (eV-)", "teorije organizacije"));
+  assert.ok(!sameName("Teorije organizacije", "Teorije organizacije in managementa"));
+  assert.equal(courseKeyOf("Računalništvo in informatika (P-)"), "racunalnistvo in informatika");
+  // The calendar is read from 1 September of last academic year, so finished courses show up.
+  assert.equal(studyFrom("2026-12-20"), "2025-09-01");
+  assert.equal(studyFrom("2027-03-01"), "2025-09-01");
+  assert.equal(studyFrom("2027-09-02"), "2026-09-01");
+  // A pasted list of passed courses: "Course; ECTS; grade", or a table copied from the student portal.
+  const pl = parseCourseList(
+    [
+      "Statistika; 6; 9",
+      "- Teorije organizacije | 6 ECTS | 8 (prav dobro)",
+      "Pravo v organizaciji\t12.06.2026\todlično (10)\t5",
+      "1234\tRačunalništvo in informatika\t7\t10\tdr. Novak",
+      "Organizacijsko vedenje (V-2)",
+      "1. letnik; Uvod v poslovodenje in računovodstvo; 6; 7",
+      "Kvantitativne metode I; 6; 12",
+      "# a comment",
+      "Ekonomika 6 8",
+      "nonsense 1 2 3 4",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    pl.items.map((i) => [i.name, i.ects, i.grade, i.year]),
+    [
+      ["Statistika", 6, 9, null],
+      ["Teorije organizacije", 6, 8, null],
+      ["Pravo v organizaciji", 5, 10, null],
+      ["Računalništvo in informatika", 7, 10, null],
+      ["Organizacijsko vedenje", null, null, null],
+      ["Uvod v poslovodenje in računovodstvo", 6, 7, 1],
+      ["Ekonomika", 6, 8, null],
+    ],
+  );
+  assert.deepEqual(pl.bad.map((b) => b.line), [7, 10]);
 }
 console.log("Študij: OK");
 

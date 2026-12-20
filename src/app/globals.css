@@ -577,7 +577,20 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .wardrobe select { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .wardrobe .row-btns input { flex: 1; min-width: 0; }
 .wear-items { max-height: 260px; overflow: auto; }
-.wear-items li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wear-items { max-height: 420px; }
+.wear-items li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wear-items li.away .what > span { opacity: .55; text-decoration: line-through; }
+.wear-items .what { min-width: 0; flex: 1 1 160px; }
+.wear-acts { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.wear-acts .chip { min-height: 36px; padding: 4px 10px; }
+.wear-edit-row { display: block !important; }
+.wear-edit { margin: 4px 0; }
+.wear-edit .row-btns { grid-column: 1 / -1; }
+.wear-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: 0; border: 1px solid rgba(127, 127, 127, .55); flex: none; }
+.wear-list li { position: relative; padding-right: 34px; }
+.wear-list li.generic { padding-right: 10px; }
+.wear-swap { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-size: 15px; line-height: 1; }
+.wear-swap:disabled { opacity: .5; }
 
 /* Portfolio */
 .pf-top { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 4px 0 12px; }
@@ -1073,6 +1086,11 @@ p.rc-warn { margin: 0; }
 .st-check input { width: 20px; height: 20px; }
 .st-past { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
 .st-past summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.st-paste { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
+.st-paste summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.st-paste textarea { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; margin: 6px 0; }
+.st-paste .btn { margin-top: 4px; }
+.st-sugg select { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; min-height: 40px; }
 .st-avg { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 4px; }
 .st-avg b { font: 800 20px Archivo, sans-serif; }
 .st-code { display: inline-grid; place-items: center; min-width: 96px; min-height: 40px; padding: 4px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font: 800 14px Archivo, sans-serif; }

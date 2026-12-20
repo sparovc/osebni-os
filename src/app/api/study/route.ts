@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, DAY_RE, optTime, str, UUID_RE } from "@/lib/http";
 import { normalizeCalendarUrl } from "@/lib/safeFetch";
-import { EXAM_KINDS, type ExamKind } from "@/lib/study";
+import { courseKeyOf, EXAM_KINDS, type ExamKind } from "@/lib/study";
 import { cleanStudyPrefs, courseKey, loadStudy } from "@/lib/studyDb";
 import { initials } from "@/lib/titles";
 
@@ -39,6 +39,7 @@ function courseFields(b: Record<string, unknown>, partial: boolean): Record<stri
     if (v !== null && !(Number.isInteger(v) && v >= 5 && v <= 10)) return "A grade is 5 to 10.";
     out.grade = v;
     if (v !== null && v >= 6 && !("status" in b)) out.status = "passed";
+    if (v === 5 && b.status === "passed") out.status = "active"; // a 5 is not a pass
   }
   if ("link" in b) {
     const l = str(b.link, 500);
@@ -116,17 +117,56 @@ export async function POST(req: Request) {
   const b = await body(req);
   const sql = await db();
   if (b.type === "course" || b.type === "courses") {
-    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from courses where user_id = ${u.id}`;
-    const items = b.type === "courses" ? (Array.isArray(b.names) ? b.names : []).slice(0, 30).map((name) => ({ name })) : [b];
+    const existing = await sql<{ id: string; name: string; ects: string | null; grade: number | null; year: number | null; status: string }[]>`
+      select id, name, ects, grade, year, status from courses where user_id = ${u.id}`;
+    // names: from the timetable; items: a pasted list of passed courses ({ name, ects, grade, year }).
+    const raw: Record<string, unknown>[] =
+      b.type === "courses"
+        ? Array.isArray(b.items)
+          ? (b.items as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({ ...x, status: "passed" }))
+          : (Array.isArray(b.names) ? b.names : []).map((name) => ({ name }))
+        : [b];
+    const items = raw.slice(0, 60);
     if (!items.length) return bad("Nothing to add.");
-    if (n + items.length > LIMITS.courses) return bad(`At most ${LIMITS.courses} courses.`);
-    const rows = [];
+    const rows: Record<string, unknown>[] = [];
+    const updates: { id: string; f: Record<string, unknown> }[] = [];
+    const seen = new Set<string>();
     for (const it of items) {
-      const f = courseFields(it as Record<string, unknown>, false);
-      if (typeof f === "string") return bad(f);
-      rows.push({ ...f, user_id: u.id });
+      const f = courseFields(it, false);
+      if (typeof f === "string") return bad(items.length > 1 ? `${String(it.name ?? "").slice(0, 60)}: ${f}` : f);
+      const key = courseKeyOf(f.name as string);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const same = existing.find((c) => courseKeyOf(c.name) === key);
+      if (!same) {
+        // Every row needs the same columns for one insert.
+        rows.push({
+          user_id: u.id,
+          name: f.name,
+          short: f.short ?? null,
+          ects: f.ects ?? null,
+          year: f.year ?? null,
+          status: f.status ?? "active",
+          grade: f.grade ?? null,
+          link: f.link ?? null,
+          note: f.note ?? null,
+        });
+        continue;
+      }
+      if (b.type === "course") return bad(`“${same.name}” is already in your courses.`);
+      // A pasted line for a course you have fills in what it lacks (ECTS, grade, year) and marks it passed.
+      const fill: Record<string, unknown> = {};
+      if (same.ects == null && f.ects != null) fill.ects = f.ects;
+      if (same.grade == null && f.grade != null) fill.grade = f.grade;
+      if (same.year == null && f.year != null) fill.year = f.year;
+      if (Array.isArray(b.items) && same.status !== "passed" && (f.grade == null || Number(f.grade) >= 6)) fill.status = "passed";
+      if (Object.keys(fill).length) updates.push({ id: same.id, f: fill });
     }
-    await sql`insert into courses ${sql(rows)}`;
+    if (existing.length + rows.length > LIMITS.courses) return bad(`At most ${LIMITS.courses} courses.`);
+    await sql.begin(async (tx) => {
+      if (rows.length) await tx`insert into courses ${tx(rows)}`;
+      for (const x of updates) await tx`update courses set ${tx(x.f)} where id = ${x.id} and user_id = ${u.id}`;
+    });
     return Response.json(await loadStudy(u.id));
   }
   if (b.type === "exam") {
