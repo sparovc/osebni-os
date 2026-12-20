@@ -38,6 +38,11 @@ function recipeFields(b: Record<string, unknown>, partial: boolean): Record<stri
     if (v === undefined) return `Check the ${k}.`;
     out[k] = v;
   }
+  if ("cost" in b) {
+    const c = b.cost === null || b.cost === "" ? null : Number(String(b.cost).replace(",", "."));
+    if (c !== null && !(Number.isFinite(c) && c > 0 && c < 10000)) return "Enter what one batch cost in €, e.g. 6.40.";
+    out.cost = c === null ? null : Math.round(c * 100) / 100;
+  }
   if ("ingredients" in b) out.ingredients = lines(b.ingredients, 60, 300);
   if ("steps" in b) out.steps = lines(b.steps, 40, 600);
   if ("tags" in b) out.tags = str(b.tags, 120) || null;

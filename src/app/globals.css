@@ -1011,6 +1011,35 @@ p.rc-warn { margin: 0; }
 .rc-rate button.on { color: #e2a400; }
 .rc-avoid { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .rc-avoid label { flex: 1 1 260px; }
+/* Kitchen: week plan */
+.mp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.mp-nav { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mp-nav .chip { min-width: 40px; }
+.mp-cost { margin: 6px 0 8px; }
+.mp-cost b { font: 900 20px Archivo, sans-serif; }
+.mp-shop { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; margin: 10px 0; display: grid; gap: 6px; }
+.mp-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+.mp-day { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.mp-day.today { border: 2px solid var(--ink); }
+.mp-day.past { opacity: .6; }
+.mp-day h3 { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.mp-day h3 .muted { font-weight: 600; font-size: 13px; }
+.mp-now { background: var(--lime); color: #111; border-radius: 999px; padding: 0 8px; font: 700 11px Archivo, sans-serif; }
+.mp-slot { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; border-top: 1px solid var(--line); min-height: 46px; padding: 4px 0; }
+.mp-slot.empty { grid-template-columns: 56px minmax(0, 1fr); }
+.mp-l { font: 700 11px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); }
+.mp-meal { display: grid; text-align: left; min-width: 0; min-height: 40px; align-content: center; }
+.mp-meal b { font-weight: 700; overflow-wrap: anywhere; }
+.mp-add { justify-self: start; min-height: 40px; color: var(--mut); font-weight: 600; }
+.mp-slot.k-leftovers .mp-meal b, .mp-slot.k-student .mp-meal b, .mp-slot.k-out .mp-meal b { font-weight: 600; }
+.mp-form { display: grid; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.mp-form label { display: grid; gap: 4px; font: 600 14px "Archivo Narrow", sans-serif; color: var(--mut); }
+.mp-form select { min-height: 42px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; max-width: 100%; }
+.mp-serv { display: grid; gap: 2px; }
+.mp-free { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
+.mp-todayline { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 6px; }
+.mp-todayline small { text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
+.mp-todayline .link { padding: 0; }
 .idea p { margin: 4px 0; }
 .idea .row-btns { align-items: center; margin-top: 8px; }
 
