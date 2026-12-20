@@ -15,6 +15,7 @@ import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import { useHere } from "@/lib/useHere";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
+import WardrobeTab from "./Wardrobe";
 import FinancePlan from "./FinancePlan";
 import Portfolio from "./Portfolio";
 import TickerTape from "./TickerTape";
@@ -58,6 +59,7 @@ type View =
   | "outside"
   | "garage"
   | "kitchen"
+  | "wardrobe"
   | "study"
   | "music"
   | "diy";
@@ -83,6 +85,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "outside", label: "Outside" },
   { id: "garage", label: "Garage" },
   { id: "kitchen", label: "Kitchen" },
+  { id: "wardrobe", label: "Wardrobe" },
   { id: "music", label: "Music" },
   { id: "diy", label: "DIY" },
 ];
@@ -99,6 +102,10 @@ const KITCHEN_PARTS = [
   { id: "recipes", label: "Recipes" },
   { id: "ideas", label: "Ideas" },
   { id: "meals", label: "Student meals" },
+];
+const WARDROBE_PARTS = [
+  { id: "clothes", label: "Clothes" },
+  { id: "wishlist", label: "Wishlist" },
 ];
 const MUSIC_PARTS = [
   { id: "listen", label: "Listening" },
@@ -263,6 +270,7 @@ export default function Dashboard() {
   const outPart = OUTSIDE_PARTS.some((p) => p.id === sub) ? sub : "weather";
   const kitPart = KITCHEN_PARTS.some((p) => p.id === sub) ? sub : "list";
   const musPart = MUSIC_PARTS.some((p) => p.id === sub) ? sub : "listen";
+  const wrPart = sub === "wishlist" ? "wishlist" : "clothes";
   // Bumped when the command line adds to the shopping list, so the Today card reloads.
   const [shopKey, setShopKey] = useState(0);
   // Settings open in a drawer over the page, at a section ("profile", "news" …).
@@ -1312,7 +1320,7 @@ export default function Dashboard() {
               today={today}
               onMore={() => go("outside", "weather")}
             />
-            <WhatToWear />
+            <WhatToWear onWardrobe={() => go("wardrobe", "clothes")} />
             <TrafficCard t={traffic} onMore={() => go("outside", "traffic")} />
           </div>
         </>
@@ -1461,6 +1469,18 @@ export default function Dashboard() {
           ) : (
             <Kitchen key={shopKey} part={kitPart} onPart={(p) => go("kitchen", p)} />
           )}
+        </>
+      )}
+
+      {view === "wardrobe" && (
+        <>
+          <SubTabs
+            label="Wardrobe"
+            tabs={WARDROBE_PARTS}
+            value={wrPart}
+            onChange={(p) => go("wardrobe", p)}
+          />
+          <WardrobeTab key={wrPart} part={wrPart} />
         </>
       )}
 

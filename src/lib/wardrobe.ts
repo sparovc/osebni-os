@@ -20,6 +20,8 @@ import {
   type WearKind,
 } from "./outfit";
 
+import type { Wish } from "./wishlist";
+
 type U = { id: string; lat: number; lon: number; place: string };
 
 export async function loadWardrobe(
@@ -27,7 +29,7 @@ export async function loadWardrobe(
 ): Promise<{ items: WearItem[]; style: string }> {
   const sql = await db();
   const items = await sql<WearItem[]>`
-    select id, name, kind, warmth, rain, color, pattern, fav, away from wardrobe_items
+    select id, name, kind, warmth, rain, color, pattern, fav, away, photo_id as photo from wardrobe_items
     where user_id = ${userId} order by kind, warmth desc, created_at`;
   const [u] = await sql<
     { wear_style: string }[]
@@ -203,4 +205,85 @@ export async function ruleOutfitFor(
 export async function forgetOutfits(userId: string) {
   const sql = await db();
   await sql`delete from outfits where user_id = ${userId} and day >= ${todayStr()}::date`;
+}
+
+/** The clothes wishlist: open ones by priority then newest, bought ones after (newest first). */
+export async function loadWishlist(userId: string): Promise<Wish[]> {
+  const sql = await db();
+  const rows = await sql<
+    {
+      id: string;
+      name: string;
+      kind: Wish["kind"];
+      link: string | null;
+      price: string | null;
+      first_price: string | null;
+      size: string | null;
+      priority: number;
+      note: string;
+      photo_id: string | null;
+      bought_at: string | null;
+      bought_price: string | null;
+      created_at: Date;
+    }[]
+  >`select id, name, kind, link, price, first_price, size, priority, note, photo_id,
+      to_char(bought_at, 'YYYY-MM-DD') as bought_at, bought_price, created_at
+    from wear_wishlist where user_id = ${userId}
+    order by bought_at is not null, bought_at desc, priority, created_at desc`;
+  const num = (v: string | null) => (v == null ? null : Number(v));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    link: r.link,
+    price: num(r.price),
+    firstPrice: num(r.first_price),
+    size: r.size,
+    priority: (r.priority as 1 | 2 | 3) ?? 2,
+    note: r.note,
+    photo: r.photo_id,
+    boughtAt: r.bought_at,
+    boughtPrice: num(r.bought_price),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+/** Photos belong to a wardrobe piece or a wishlist item. */
+export const PHOTO_OWNER = { piece: "wardrobe_items", wish: "wear_wishlist" } as const;
+export type PhotoOwner = keyof typeof PHOTO_OWNER;
+
+/** Put a new photo on a piece or wish, and drop the one it had. False when the thing isn't the user's. */
+export async function setPhoto(userId: string, owner: PhotoOwner, id: string, data: Uint8Array) {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    const table = tx(PHOTO_OWNER[owner]);
+    const [row] = await tx<{ photo_id: string | null }[]>`
+      select photo_id from ${table} where id = ${id} and user_id = ${userId} for update`;
+    if (!row) return null;
+    const [p] = await tx<{ id: string }[]>`
+      insert into wear_photos (user_id, data) values (${userId}, ${Buffer.from(data)}) returning id`;
+    await tx`update ${table} set photo_id = ${p.id} where id = ${id} and user_id = ${userId}`;
+    if (row.photo_id) await tx`delete from wear_photos where id = ${row.photo_id} and user_id = ${userId}`;
+    return p.id;
+  });
+}
+
+/** Take the photo off a piece or wish. */
+export async function dropPhoto(userId: string, owner: PhotoOwner, id: string) {
+  const sql = await db();
+  const table = sql(PHOTO_OWNER[owner]);
+  const [row] = await sql<{ photo_id: string | null }[]>`
+    select photo_id from ${table} where id = ${id} and user_id = ${userId}`;
+  if (!row?.photo_id) return;
+  await sql`update ${table} set photo_id = null where id = ${id} and user_id = ${userId}`;
+  await sql`delete from wear_photos where id = ${row.photo_id} and user_id = ${userId}`;
+}
+
+/** Photos no piece or wish uses any more (after a delete), for this user. */
+export async function prunePhotos(userId: string) {
+  const sql = await db();
+  await sql`
+    delete from wear_photos p where p.user_id = ${userId}
+      and not exists (select 1 from wardrobe_items i where i.photo_id = p.id)
+      and not exists (select 1 from wear_wishlist w where w.photo_id = p.id)`;
 }
