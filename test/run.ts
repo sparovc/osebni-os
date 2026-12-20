@@ -91,6 +91,8 @@ import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
 import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
 import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
+import { average, countdown, courseFromEvent, daysUntil, examKind, examLabel, matchCourse, reminderToday, shortDate, urgency } from "../src/lib/study";
+import { cleanStudyPrefs } from "../src/lib/studyDb";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
@@ -279,6 +281,7 @@ const rb = ruleBrief({
   portfolio: { dayPct: 0.8, dayEur: 12 },
   topNews: { title: "Big news", source: "BBC" },
   events: [{ time: "10:00–11:30", title: "P-MIS", place: null }],
+  exams: [{ title: "Kolokvij 1 · PIS", inDays: 3, time: "10:00" }, { title: "Oddaja seminarske", inDays: 1, time: null }],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, due: false }],
 });
 for (const part of [
@@ -293,6 +296,7 @@ for (const part of [
   "Portfolio +0.8 % since yesterday.",
   "Top news: Big news (BBC).",
   "Emergencies nearby: strong wind in Bohinj (6 calls), floods in Bled (1 call).",
+  "Coming up: Kolokvij 1 · PIS in 3 days, Oddaja seminarske tomorrow.",
 ])
   assert.ok(rb.includes(part), `${part} | ${rb}`);
 // Only the delay, never the driving time; a closure off the trips is not mentioned.
@@ -317,6 +321,7 @@ const calm = ruleBrief({
   redAlerts: [],
   emergencies: [],
   events: [],
+  exams: [],
   tasks: [],
   portfolio: null,
   topNews: null,
@@ -411,6 +416,7 @@ const eve = ruleBrief({
   portfolio: null,
   topNews: null,
   events: [{ time: "08:00–09:30", title: "P-MIS", place: "FOV" }],
+  exams: [],
   tasks: [
     { title: "Oddaj poročilo", overdue: false, due: true },
     { title: "Staro", overdue: true, due: false },
@@ -2136,4 +2142,81 @@ console.log("Kuhinja: OK");
   assert.equal(eur(0), "Free");
 }
 console.log("Študentski boni: OK");
+
+// Študij: courses from the timetable, exams from the calendar, countdowns, the average and reminders.
+{
+  assert.equal(courseFromEvent("Teorije organizacije (e-P-) UNI-redni"), "Teorije organizacije");
+  assert.equal(courseFromEvent("Organizacijsko vedenje - vaje"), "Organizacijsko vedenje");
+  assert.equal(courseFromEvent("Management informacijskih sistemov (V-2)"), "Management informacijskih sistemov");
+  assert.equal(courseFromEvent("Statistika", "lecture"), "Statistika");
+  assert.equal(courseFromEvent("Kava z Majo", "personal"), null);
+  assert.equal(courseFromEvent("Kolokvij (P-)"), null, "an exam slot is not a course");
+
+  assert.equal(examKind("1. kolokvij PIS"), "midterm");
+  assert.equal(examKind("Vmesno preverjanje znanja"), "midterm");
+  assert.equal(examKind("Izpit - Teorije organizacije"), "exam");
+  assert.equal(examKind("Ustni izpit"), "exam");
+  assert.equal(examKind("Zagovor seminarske naloge"), "handin");
+  assert.equal(examKind("Oddaja poročila"), "handin");
+  assert.equal(examKind("Teorije organizacije (P-)"), null);
+  assert.equal(examKind("Testiranje aplikacije"), null);
+
+  const cs = [
+    { id: "pis", name: "Projektiranje informacijskih sistemov", short: "PIS" },
+    { id: "to", name: "Teorije organizacije", short: null },
+    { id: "st", name: "Statistika", short: null },
+  ];
+  assert.equal(matchCourse("1. kolokvij PIS", cs), "pis");
+  assert.equal(matchCourse("Izpit Teorije organizacije", cs), "to");
+  assert.equal(matchCourse("Izpit iz teorij organizacije", cs), "to", "Slovenian endings");
+  assert.equal(matchCourse("Kolokvij TO", cs), "to", "initials of a course without a short code");
+  assert.equal(matchCourse("Kolokvij iz statistike", cs), "st");
+  assert.equal(matchCourse("Kolokvij APIS", cs), null, "a code inside another word doesn't count");
+  assert.equal(matchCourse("Izpit", cs), null);
+
+  assert.equal(daysUntil("2027-01-08", "2026-12-20"), 19);
+  assert.equal(daysUntil("2026-03-30", "2026-03-28"), 2, "across the summer-time change");
+  assert.equal(shortDate("2027-01-08"), "Fri 8 Jan");
+  assert.equal(countdown("2026-12-20", "2026-12-20", "10:00"), "Today 10:00");
+  assert.equal(countdown("2026-12-21", "2026-12-20"), "Tomorrow");
+  assert.equal(countdown("2026-12-25", "2026-12-20"), "In 5 days");
+  assert.equal(countdown("2027-02-01", "2026-12-20"), "In 6 weeks");
+  assert.equal(countdown("2026-12-18", "2026-12-20"), "2 days ago");
+  assert.equal(urgency("2026-12-21", "2026-12-20"), "now");
+  assert.equal(urgency("2026-12-26", "2026-12-20"), "soon");
+  assert.equal(urgency("2027-01-26", "2026-12-20"), "later");
+
+  assert.equal(average([{ status: "active", grade: null, ects: 6 }]), null);
+  assert.deepEqual(
+    average([
+      { status: "passed", grade: 10, ects: 6 },
+      { status: "passed", grade: 8, ects: 3 },
+      { status: "passed", grade: 5, ects: 6 },
+      { status: "active", grade: 9, ects: 6 },
+    ]),
+    { count: 2, plain: 9, weighted: 9.33, ects: 9, missingEcts: 0 },
+  );
+  assert.deepEqual(average([{ status: "passed", grade: 9, ects: null }, { status: "passed", grade: 7, ects: 6 }]), {
+    count: 2,
+    plain: 8,
+    weighted: null,
+    ects: 6,
+    missingEcts: 1,
+  });
+
+  assert.equal(reminderToday("2026-12-27", "2026-12-20", [7, 1]), 7);
+  assert.equal(reminderToday("2026-12-21", "2026-12-20", [7, 1]), 1);
+  assert.equal(reminderToday("2026-12-23", "2026-12-20", [7, 1]), null);
+  assert.equal(reminderToday("2026-12-23", "2026-12-20", [3]), 3);
+  assert.deepEqual(cleanStudyPrefs(null), { remind: [7, 1], ignored: [] });
+  assert.deepEqual(cleanStudyPrefs({ remind: [1, 99, "7"], ignored: ["cal:x", 5] }), { remind: [7, 1], ignored: ["cal:x"] });
+  assert.deepEqual(cleanStudyPrefs({ remind: [] }).remind, [], "reminders can be turned off");
+
+  assert.equal(examLabel({ title: "Kolokvij 1" }, { name: "Projektiranje informacijskih sistemov", short: "PIS" }), "Kolokvij 1 · PIS");
+  assert.equal(examLabel({ title: "Kolokvij PIS" }, { name: "x", short: "PIS" }), "Kolokvij PIS");
+  assert.equal(examLabel({ title: "Izpit" }, { name: "Teorije organizacije", short: null }), "Izpit · TO");
+  assert.equal(examLabel({ title: "Izpit" }, null), "Izpit");
+  assert.equal(examLabel({ title: "Izpit - Teorije organizacije" }, { name: "Teorije organizacije", short: "TO" }), "Izpit - Teorije organizacije");
+}
+console.log("Študij: OK");
 

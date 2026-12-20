@@ -27,6 +27,7 @@ import SettingsDrawer from "./SettingsDrawer";
 import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
+import Study, { StudyCard } from "./Study";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -54,7 +55,8 @@ type View =
   | "news"
   | "outside"
   | "garage"
-  | "kitchen";
+  | "kitchen"
+  | "study";
 type Draft = {
   id?: string;
   title: string;
@@ -70,6 +72,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "calendar", label: "Calendar" },
   { id: "tasks", label: "Tasks" },
+  { id: "study", label: "Study" },
   { id: "notes", label: "Notes" },
   { id: "markets", label: "Finance" },
   { id: "news", label: "News" },
@@ -1280,6 +1283,7 @@ export default function Dashboard() {
               </button>
             </section>
 
+            <StudyCard onMore={() => go("study")} />
             <ShoppingCard
               onMore={() => go("kitchen", "list")}
               refreshKey={shopKey}
@@ -1425,6 +1429,8 @@ export default function Dashboard() {
       )}
 
       {view === "garage" && <Garage today={today} />}
+
+      {view === "study" && <Study />}
 
       {view === "kitchen" && (
         <>

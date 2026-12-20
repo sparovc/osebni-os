@@ -1,3 +1,4 @@
+import { daysUntil, examLabel } from "./study";
 import { db } from "./db";
 import { loadUserEvents, TZ, zonedToUtc, type CalEvent } from "./calendars";
 import { userWeather } from "./weather";
@@ -402,6 +403,12 @@ export async function briefFacts(
     : await sql<{ title: string; date: string | null }[]>`
     select title, to_char(day, 'YYYY-MM-DD') as date from tasks
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
+  // Colloquia, exams and hand-ins in the coming week (Study tab).
+  const exams = await sql<{ title: string; day: string; time: string | null; short: string | null; name: string | null }[]>`
+    select x.title, to_char(x.day, 'YYYY-MM-DD') as day, x.time, c.short, c.name from exams x
+    left join courses c on c.id = x.course_id
+    where x.user_id = ${u.id} and not x.done and x.day between ${day}::date and ${day}::date + 7
+    order by x.day, x.time nulls first limit 4`;
   const dayStart = zonedToUtc(day, "00:00").getTime();
   const at = await whereNow(u);
   const [weather, warnings, traffic, portfolio, topNews, emergencies] = await Promise.all([
@@ -430,6 +437,12 @@ export async function briefFacts(
     portfolio,
     topNews,
     events: list,
+    exams: exams.map((x) => ({
+      title: examLabel(x, x.name ? { name: x.name, short: x.short } : null),
+      // From today: 0 today, 1 tomorrow.
+      inDays: daysUntil(x.day, today),
+      time: x.time,
+    })),
     tasks: tasks.map((t) => ({
       // Long task names make the briefing long; the Tasks tab has the full one.
       title: t.title.length > 42 ? `${t.title.slice(0, 40).replace(/[\s-]+[^\s-]*$/, "")}…` : t.title,
@@ -471,6 +484,12 @@ export function ruleBrief(f: Facts) {
         .join(", ")}${due.length > 3 ? " and more" : ""}.`,
     );
   if (overdue) parts.push(`${overdue} overdue task${overdue > 1 ? "s" : ""}.`);
+  if (f.exams.length)
+    parts.push(
+      `Coming up: ${f.exams
+        .map((e) => `${e.title} ${e.inDays === 0 ? "today" : e.inDays === 1 ? "tomorrow" : `in ${e.inDays} days`}`)
+        .join(", ")}.`,
+    );
   const w = f.weather;
   if (w) {
     const temp =
@@ -524,6 +543,7 @@ Rules:
 - Class titles like "eP-TO", "P-MIS" or "V-OV" are the user's own shorthand (eP- e-lecture, P- lecture, V- tutorial + course initials): write them exactly like that, never expand them.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather, traffic, prices or news.
 - Order: first event(s) of the day and anything due or overdue; then weather; then the rest.
+- exams are the user's colloquia, exams and hand-ins in the coming week (inDays from today: 0 today, 1 tomorrow): if any, one short clause like "Colloquium · PIS in 3 days". Quote the titles exactly.
 - Weather, one sentence for the place in "place": the temperature now (weather.now) and what it feels like (weather.feelsNow), then low and high. Mention wind only if weather.wind is not null, and rain only if weather.rain is not null (then suggest an umbrella). Never mention normal wind or a small chance of rain.
 - redAlerts are red ARSO alarms: if any, state each in a few words. There are no other warnings to mention.
 - emergencies are major events the fire brigades report near the user (storms, floods): if any, one short clause like "Emergencies nearby: strong wind in Bohinj (6 calls)".
@@ -540,13 +560,14 @@ Rules:
 - Class titles like "eP-TO", "P-MIS" or "V-OV" are the user's own shorthand (eP- e-lecture, P- lecture, V- tutorial + course initials): write them exactly like that, never expand them.
 - Use ONLY the data in the JSON. Never invent anything.
 - First: tomorrow's first event (time and place) and anything due tomorrow (due=true) or overdue, so the user can prepare tonight.
+- exams are colloquia, exams and hand-ins in the coming week (inDays from today: 1 = tomorrow): if any, one short clause with when; stress one that is tomorrow.
 - Weather tomorrow in one sentence: low and high; wind only if weather.wind is not null; rain only if weather.rain is not null (suggest an umbrella). If weather.wear is given, suggest laying out those clothes tonight.
 - redAlerts are red ARSO alarms for tomorrow: if any, state each in a few words.
 - No traffic, no driving times. If tomorrow is empty, say so briefly.
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 /** Version of the briefing rules; a stored briefing from older rules is written again once. */
-const BRIEF_RULES = 4;
+const BRIEF_RULES = 5;
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {

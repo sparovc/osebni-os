@@ -6,6 +6,8 @@ import { after } from "next/server";
 import { newsAlerts, refreshNews } from "@/lib/news";
 import { taskReminderAt } from "@/lib/reminders";
 import { recheckDueAds } from "@/lib/garageDb";
+import { examLabel, reminderToday, shortDate } from "@/lib/study";
+import { cleanStudyPrefs } from "@/lib/studyDb";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -110,7 +112,8 @@ async function run(req: Request) {
   >`
     select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.evening_push, u.evening_hour, u.remind_minutes, u.task_remind_minutes from users u
     where (u.morning_push or u.evening_push or u.remind_minutes is not null or u.task_remind_minutes is not null
-        or exists (select 1 from event_reminders r where r.user_id = u.id))
+        or exists (select 1 from event_reminders r where r.user_id = u.id)
+        or exists (select 1 from exams x where x.user_id = u.id and not x.done and x.day between current_date and current_date + 8))
       and exists (select 1 from push_subscriptions p where p.user_id = u.id)`;
 
   let briefs = 0,
@@ -216,6 +219,29 @@ async function run(req: Request) {
           });
           if (ok) reminders++;
           else await unmark(tk);
+        }
+      }
+      // Exams and hand-ins: 7 and 1 day before (the user's choice), during the day.
+      if (now.hour >= 8 && now.hour < 22) {
+        const exams = await sql<
+          { id: string; title: string; day: string; time: string | null; place: string | null; course: string | null; short: string | null; study_prefs: unknown }[]
+        >`
+          select x.id, x.title, to_char(x.day, 'YYYY-MM-DD') as day, x.time, x.place, c.name as course, c.short, us.study_prefs
+          from exams x left join courses c on c.id = x.course_id join users us on us.id = x.user_id
+          where x.user_id = ${u.id} and not x.done and x.day between ${now.day}::date and ${now.day}::date + 7`;
+        for (const x of exams) {
+          const d = reminderToday(x.day, now.day, cleanStudyPrefs(x.study_prefs).remind);
+          if (d === null || d === 0) continue;
+          const xk = `exam:${u.id}:${x.id}:${x.day}:${d}`;
+          if (!(await once(xk))) continue;
+          const ok = await sendToUser(u.id, {
+            title: examLabel(x, x.course ? { name: x.course, short: x.short } : null),
+            body: `${d === 1 ? "Tomorrow" : `In ${d} days, ${shortDate(x.day)}`}${x.time ? ` at ${x.time}` : ""}${x.place ? ` · ${x.place}` : ""}`,
+            tag: `exam-${x.id}`,
+            url: "/#study",
+          });
+          if (ok) reminders++;
+          else await unmark(xk);
         }
       }
     } catch {
