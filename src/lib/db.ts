@@ -228,6 +228,8 @@ create table if not exists news_meta (
 alter table users add column if not exists news_prefs jsonb;
 -- Reminders: before tasks (minutes, null = off) and per event (minutes, null = no reminder for that event).
 alter table users add column if not exists task_remind_minutes int;
+-- Hourly rate (EUR) for the work month's pay.
+alter table users add column if not exists hourly_rate numeric(8,2);
 -- Which version of the briefing rules wrote a stored briefing; older ones are written again.
 alter table briefs add column if not exists rules int not null default 1;
 alter table evening_briefs add column if not exists rules int not null default 1;

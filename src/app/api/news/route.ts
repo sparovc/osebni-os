@@ -4,7 +4,16 @@ import { requireUser } from "@/lib/auth";
 import { body } from "@/lib/http";
 import { groqConfigured } from "@/lib/groq";
 import { classifyNews, newsMeta, refreshNews, stories } from "@/lib/news";
-import { cleanPrefs, LEVELS, SOURCES, TOPICS, REGIONS } from "@/lib/newsRules";
+import { getQuote } from "@/lib/markets";
+import {
+  cleanPrefs,
+  LEVELS,
+  MOVERS,
+  SOURCES,
+  TOPICS,
+  REGIONS,
+  type Story,
+} from "@/lib/newsRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,6 +34,31 @@ async function aiPending() {
   return r?.n ?? 0;
 }
 
+/** Today's move of the symbols the recent important stories may move; a slow market answer is skipped. */
+async function moves(list: Story[]) {
+  const since = Date.now() - 72 * 3600e3;
+  const symbols = [
+    ...new Set(
+      list.filter((s) => s.published > since).flatMap((s) => s.movers),
+    ),
+  ].slice(0, 12);
+  const out: Record<string, { label: string; pct: number | null }> = {};
+  const timeout = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+  await Promise.all(
+    symbols.map(async (sym) => {
+      const q = await Promise.race([
+        getQuote(sym, "1d").catch(() => null),
+        timeout,
+      ]);
+      out[sym] = {
+        label: MOVERS.find((m) => m.symbol === sym)?.label ?? sym,
+        pct: q ? Math.round(q.change * 1000) / 10 : null,
+      };
+    }),
+  );
+  return out;
+}
+
 async function view(userId: string) {
   const prefs = await prefsOf(userId);
   const [list, meta, pending] = await Promise.all([
@@ -33,8 +67,10 @@ async function view(userId: string) {
     aiPending(),
   ]);
   list.sort((a, b) => b.level - a.level || b.published - a.published);
+  const top = list.slice(0, 500);
   return {
-    stories: list.slice(0, 500),
+    stories: top,
+    moves: await moves(top),
     prefs,
     updatedAt: meta.updatedAt,
     status: meta.status,
@@ -63,6 +99,19 @@ export async function GET(req: Request) {
     after(() => classifyNews().catch(() => 0));
   } else if (stale) {
     after(() => refreshNews().catch(() => null));
+  }
+  // ?top=1: only the few major stories of the last 12 hours, for the ticker tape.
+  if (new URL(req.url).searchParams.get("top") === "1") {
+    const since = Date.now() - 12 * 3600e3;
+    const top = (await stories(await prefsOf(u.id)))
+      .filter((s) => s.level >= 4 && s.published > since)
+      .sort((a, b) => b.level - a.level || b.published - a.published)
+      .slice(0, 5)
+      .map((s) => ({ id: s.id, title: s.title, level: s.level }));
+    return Response.json(
+      { top },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   }
   return Response.json(await view(u.id), {
     headers: { "Cache-Control": "private, no-store" },

@@ -11,6 +11,7 @@ import type {
 
 type Data = {
   stories: Story[];
+  moves?: Record<string, { label: string; pct: number | null }>;
   prefs: NewsPrefs;
   updatedAt: string | null;
   status: Record<
@@ -59,7 +60,20 @@ const HOURS = [
   { h: 72, label: "3 days" },
 ];
 
-/** One headline: the level as a number and a bar, then the title, outlets, time and why it matters. */
+/** The rules' score and the AI's verdict in one line, e.g. "severe +2.5 · watch +1.5 · AI agrees L3". */
+function scoreLine(s: Story) {
+  const parts = s.reasons.filter((r) => r !== "base only" && r !== "rule");
+  if (s.aiLevel != null)
+    parts.push(
+      s.aiLevel === s.ruleLevel
+        ? `AI agrees L${s.aiLevel}`
+        : `AI says L${s.aiLevel} (rules L${s.ruleLevel})`,
+    );
+  else parts.push(`rules L${s.ruleLevel}`);
+  return parts.join(" · ");
+}
+
+/** One headline: a big level number with a meter, outlets, time, region, what it may move, why. */
 function Item({
   s,
   d,
@@ -73,18 +87,40 @@ function Item({
 }) {
   const src = (id: SourceId) => d.sources.find((x) => x.id === id)?.name ?? id;
   const lv = d.levels.find((l) => l.level === s.level);
-  const topic = d.topics.find((t) => t.id === s.topic)?.label;
   const region = d.regions.find((r) => r.id === s.region)?.label;
+  const moves = s.movers
+    .map((m) => ({ sym: m, ...(d.moves?.[m] ?? { label: m, pct: null }) }))
+    .slice(0, 3);
   return (
     <li className={`nw-item l${s.level}`}>
-      <span
+      <div
         className="nw-lvl"
-        title={`Level ${s.level} · ${lv?.name ?? ""}\n${s.reasons.join(", ")}`}
+        title={`Level ${s.level} · ${lv?.name ?? ""}`}
         aria-label={`Level ${s.level}, ${lv?.name ?? ""}`}
       >
-        {s.level}
-      </span>
+        <b>{s.level}</b>
+        <span className="nw-dots" aria-hidden>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <i key={n} className={n <= s.level ? "on" : ""} />
+          ))}
+        </span>
+      </div>
       <div className="nw-body">
+        <p className="nw-meta">
+          <b>
+            {src(s.source)}
+            {s.also.map((a) => (
+              <span key={a.id}>
+                {" + "}
+                <a href={a.link} target="_blank" rel="noopener noreferrer">
+                  {src(a.source)}
+                </a>
+              </span>
+            ))}
+          </b>{" "}
+          · {ago(s.published, now)}
+          {!short && region ? ` · ${region}` : ""}
+        </p>
         <a
           className="nw-t"
           href={s.link}
@@ -93,44 +129,47 @@ function Item({
         >
           {s.title}
         </a>
-        <p className="nw-meta">
-          <b>{src(s.source)}</b> · {ago(s.published, now)}
-          {!short && (
-            <>
-              {" "}
-              · {topic} · {region}
-            </>
-          )}
-          {s.also.length > 0 && (
-            <>
-              {" "}
-              · also{" "}
-              {s.also.map((a, i) => (
-                <span key={a.id}>
-                  {i > 0 && ", "}
-                  <a href={a.link} target="_blank" rel="noopener noreferrer">
-                    {src(a.source)}
-                  </a>
-                </span>
-              ))}
-            </>
-          )}
-        </p>
+        {!short && moves.length > 0 && (
+          <p className="nw-moves">
+            <span className="nw-mv-h">May move</span>
+            {moves.map((m) => (
+              <span
+                key={m.sym}
+                className={`nw-mv ${m.pct == null ? "" : m.pct > 0 ? "up" : m.pct < 0 ? "down" : ""}`}
+                title={m.sym}
+              >
+                {m.label}
+                {m.pct != null &&
+                  ` ${m.pct > 0 ? "+" : m.pct < 0 ? "−" : ""}${Math.abs(m.pct).toFixed(1)} %`}
+              </span>
+            ))}
+          </p>
+        )}
         {!short && s.summary && <p className="nw-sum">{s.summary}</p>}
         {s.why && <p className="nw-why">{s.why}</p>}
+        {!short && <p className="nw-score">Score: {scoreLine(s)}</p>}
       </div>
     </li>
   );
 }
 
+const STATE = ["", "Calm", "Calm", "Elevated", "High", "Critical"];
+
+/** The highest level in the last 6 hours, and whether it went up from the 6 hours before. */
+function threat(list: Story[], now: number) {
+  const max = (from: number, to: number) =>
+    list
+      .filter((s) => s.published > from && s.published <= to)
+      .reduce((m, s) => Math.max(m, s.level), 1);
+  const lvl = max(now - 6 * 3600e3, now);
+  return {
+    lvl,
+    rising: lvl >= 3 && lvl > max(now - 12 * 3600e3, now - 6 * 3600e3),
+  };
+}
+
 /** Settings: levels explained, outlets and topics on or off, boost and hide words, phone alerts. */
-function Settings({
-  d,
-  save,
-}: {
-  d: Data;
-  save: (p: NewsPrefs) => Promise<void>;
-}) {
+function SettingsForm({ d }: { d: Data }) {
   const [p, setP] = useState<NewsPrefs>(d.prefs);
   const [boost, setBoost] = useState(d.prefs.boost.join(", "));
   const [hide, setHide] = useState(d.prefs.hide.join(", "));
@@ -149,7 +188,13 @@ function Settings({
     setBusy(true);
     setMsg("");
     try {
-      await save({ ...p, boost: words(boost), hide: words(hide) });
+      const j = await call<Data>("/api/news", "PUT", {
+        ...p,
+        boost: words(boost),
+        hide: words(hide),
+      });
+      // The News card listens and redraws with the new settings.
+      window.dispatchEvent(new CustomEvent("oos:news", { detail: j }));
       setMsg("Saved.");
     } catch (err) {
       setMsg((err as Error).message);
@@ -159,10 +204,125 @@ function Settings({
   }
 
   return (
-    <details className="nw-set">
-      <summary>Levels &amp; settings</summary>
-      <form onSubmit={submit}>
-        <h3 className="bd-h3">How a level is set</h3>
+    <form className="nw-set" onSubmit={submit}>
+      <h3 className="set-h">News sources</h3>
+      <ul className="set-toggles">
+        {d.sources.map((s) => {
+          const st = d.status?.[s.id];
+          const on = !p.sourcesOff.includes(s.id);
+          const failed = st && st.ok === 0 && st.failed > 0;
+          return (
+            <li key={s.id}>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() =>
+                    setP({ ...p, sourcesOff: toggle(p.sourcesOff, s.id) })
+                  }
+                />
+                <span className="switch-ui" aria-hidden />
+                <span>
+                  <b>{s.name}</b>
+                  {s.note && <span className="muted"> · {s.note}</span>}
+                  {failed && (
+                    <span className="nw-warn" title={st?.error ?? ""}>
+                      {" "}
+                      · not reachable
+                    </span>
+                  )}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+
+      <label className="set-row">
+        <span>Show news from level</span>
+        <select
+          value={p.minLevel}
+          onChange={(e) => setP({ ...p, minLevel: Number(e.target.value) })}
+        >
+          {[1, 2, 3, 4, 5].map((n) => (
+            <option key={n} value={n}>
+              {n} · {d.levels.find((l) => l.level === n)?.name}
+              {n < 5 ? " and up" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <h3 className="set-h">Topics</h3>
+      <ul className="set-toggles two">
+        {d.topics.map((t) => (
+          <li key={t.id}>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={!p.topicsOff.includes(t.id)}
+                onChange={() =>
+                  setP({ ...p, topicsOff: toggle(p.topicsOff, t.id) })
+                }
+              />
+              <span className="switch-ui" aria-hidden />
+              <span>{t.label}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+
+      <label className="set-field">
+        More important when it mentions
+        <input
+          value={boost}
+          onChange={(e) => setBoost(e.target.value)}
+          placeholder="e.g. BMW, ECB, Gorenjska"
+          maxLength={600}
+        />
+      </label>
+      <label className="set-field">
+        Hide stories that mention
+        <input
+          value={hide}
+          onChange={(e) => setHide(e.target.value)}
+          placeholder="e.g. transfer, horoscope"
+          maxLength={600}
+        />
+      </label>
+      <label className="set-row">
+        <span>Phone alert from level</span>
+        <select
+          value={p.alert}
+          onChange={(e) =>
+            setP({
+              ...p,
+              alert: Number(e.target.value) as NewsPrefs["alert"],
+            })
+          }
+        >
+          <option value={0}>Off</option>
+          <option value={5}>5 · breaking only</option>
+          <option value={4}>4 · major and breaking</option>
+        </select>
+      </label>
+      <p className="muted small">
+        Alerts need phone notifications on (above). At most two a run, each
+        story once.
+      </p>
+      <div className="row-btns">
+        <button className="btn" disabled={busy}>
+          {busy ? "Saving…" : "Save news settings"}
+        </button>
+        {msg && (
+          <span className="muted" role="status">
+            {msg}
+          </span>
+        )}
+      </div>
+
+      <details className="help">
+        <summary>How a level is set</summary>
         <ul className="nw-levels">
           {d.levels.map((l) => (
             <li key={l.level} className={`nw-item l${l.level}`}>
@@ -178,123 +338,28 @@ function Settings({
             ? "An AI (Groq) rates every new headline. Until it has, keyword rules give the level: deaths, war, disasters, rates and elections raise it; news about Slovenia +1, Europe +0.5; sport −0.5. The same story from 3 or more outlets goes up a level. Gossip, deals and celebrity news are left out."
             : "Keyword rules give the level: deaths, war, disasters, rates and elections raise it; news about Slovenia +1, Europe +0.5; sport −0.5. The same story from 3 or more outlets goes up a level. Gossip, deals and celebrity news are left out."}
         </p>
-
-        <h3 className="bd-h3">Outlets</h3>
-        <div className="chips">
-          {d.sources.map((s) => {
-            const st = d.status?.[s.id];
-            const on = !p.sourcesOff.includes(s.id);
-            const failed = st && st.ok === 0 && st.failed > 0;
-            return (
-              <button
-                type="button"
-                key={s.id}
-                className={`chip ${on ? "on" : ""}`}
-                aria-pressed={on}
-                onClick={() =>
-                  setP({ ...p, sourcesOff: toggle(p.sourcesOff, s.id) })
-                }
-                title={[
-                  s.note,
-                  st
-                    ? failed
-                      ? `Not reachable: ${st.error ?? ""}`
-                      : `${st.items} headlines last read`
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              >
-                {s.name}
-                {failed && <span className="nw-warn"> ⚠</span>}
-              </button>
-            );
-          })}
-        </div>
-
-        <h3 className="bd-h3">Topics to show</h3>
-        <div className="chips">
-          {d.topics.map((t) => {
-            const on = !p.topicsOff.includes(t.id);
-            return (
-              <button
-                type="button"
-                key={t.id}
-                className={`chip ${on ? "on" : ""}`}
-                aria-pressed={on}
-                onClick={() =>
-                  setP({ ...p, topicsOff: toggle(p.topicsOff, t.id) })
-                }
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="nw-fields">
-          <label>
-            Words that raise a level
-            <input
-              value={boost}
-              onChange={(e) => setBoost(e.target.value)}
-              placeholder="e.g. BMW, ECB, Gorenjska"
-              maxLength={600}
-            />
-          </label>
-          <label>
-            Words that hide a story
-            <input
-              value={hide}
-              onChange={(e) => setHide(e.target.value)}
-              placeholder="e.g. Trump, transfer"
-              maxLength={600}
-            />
-          </label>
-          <label>
-            Show from level
-            <select
-              value={p.minLevel}
-              onChange={(e) => setP({ ...p, minLevel: Number(e.target.value) })}
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n} · {d.levels.find((l) => l.level === n)?.name}
-                  {n < 5 ? " and up" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Phone alert
-            <select
-              value={p.alert}
-              onChange={(e) =>
-                setP({
-                  ...p,
-                  alert: Number(e.target.value) as NewsPrefs["alert"],
-                })
-              }
-            >
-              <option value={0}>Off</option>
-              <option value={5}>Breaking (level 5) only</option>
-              <option value={4}>Major and breaking (4+)</option>
-            </select>
-          </label>
-        </div>
-        <p className="muted small">
-          Alerts need notifications on in Settings. At most two a run, each
-          story once.
-        </p>
-        <div className="row-btns">
-          <button className="btn" disabled={busy}>
-            {busy ? "Saving…" : "Save"}
-          </button>
-          {msg && <span className="muted">{msg}</span>}
-        </div>
-      </form>
-    </details>
+      </details>
+    </form>
   );
+}
+
+/** News settings in the settings drawer: loads what it needs. */
+export function NewsSettings() {
+  const [d, setD] = useState<Data | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    call<Data>("/api/news")
+      .then(setD)
+      .catch((e) => setErr((e as Error).message));
+  }, []);
+  if (err) return <p className="err small">{err}</p>;
+  if (!d) return <p className="muted">Loading…</p>;
+  return <SettingsForm d={d} />;
+}
+
+/** Opens the settings drawer at a section (the dashboard listens). */
+export function openSettings(section: string) {
+  window.dispatchEvent(new CustomEvent("oos:settings", { detail: section }));
 }
 
 export default function News({
@@ -316,6 +381,13 @@ export default function News({
   const [sort, setSort] = useState<"level" | "new">("level");
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(40);
+  const [tidy, setTidy] = useState(true);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setDismissed(localStorage.getItem("oos-news-alert-off"));
+    } catch {}
+  }, []);
   const polls = useRef(0);
 
   const load = useCallback(async (refresh = false) => {
@@ -328,6 +400,17 @@ export default function News({
     } catch (e) {
       setErr((e as Error).message);
     }
+  }, []);
+
+  // Settings saved in the drawer come back here.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const j = (e as CustomEvent<Data>).detail;
+      setD(j);
+      setMinLevel(j.prefs.minLevel);
+    };
+    addEventListener("oos:news", on);
+    return () => removeEventListener("oos:news", on);
   }, []);
 
   useEffect(() => {
@@ -357,12 +440,6 @@ export default function News({
     setBusy(false);
   }
 
-  async function save(p: NewsPrefs) {
-    const j = await call<Data>("/api/news", "PUT", p);
-    setD(j);
-    setMinLevel(j.prefs.minLevel);
-  }
-
   const inTime = useMemo(
     () =>
       d ? d.stories.filter((s) => s.published > now - hours * 3600e3) : [],
@@ -377,9 +454,19 @@ export default function News({
         (source === "all" ||
           s.source === source ||
           s.also.some((a) => a.source === source)) &&
-        (!words || fold(`${s.title} ${s.summary}`).includes(words)),
+        (!words || fold(`${s.title} ${s.summary}`).includes(words)) &&
+        // "Hide irrelevant": what the rules call irrelevant, and level 1.
+        (!tidy ||
+          (s.level > 1 && !s.reasons.some((r) => r.startsWith("irrelevant")))),
     );
-  }, [inTime, topic, region, source, q]);
+  }, [inTime, topic, region, source, q, tidy]);
+  const bySource = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const s of inTime)
+      for (const id of new Set([s.source, ...s.also.map((a) => a.source)]))
+        c.set(id, (c.get(id) ?? 0) + 1);
+    return c;
+  }, [inTime]);
   const min = minLevel ?? 2;
   const list = useMemo(
     () =>
@@ -396,15 +483,17 @@ export default function News({
     () => [1, 2, 3, 4, 5].map((n) => base.filter((s) => s.level >= n).length),
     [base],
   );
-  const breaking = useMemo(
+  // The newest major story of the last 12 hours, until it is put away.
+  const alert = useMemo(
     () =>
       d
-        ? d.stories
-            .filter((s) => s.level >= 5 && s.published > now - 12 * 3600e3)
-            .slice(0, 3)
-        : [],
+        ? ([...d.stories]
+            .filter((s) => s.level >= 4 && s.published > now - 12 * 3600e3)
+            .sort((a, b) => b.published - a.published)[0] ?? null)
+        : null,
     [d, now],
   );
+  const th = useMemo(() => threat(d?.stories ?? [], now), [d, now]);
 
   if (compact) {
     const top = d
@@ -441,6 +530,14 @@ export default function News({
     <section className="card nw">
       <div className="nw-head">
         <h2>News</h2>
+        {d && (
+          <span
+            className={`nw-threat l${th.lvl}`}
+            title="Highest level in the last 6 hours"
+          >
+            LVL {th.lvl} · {th.rising ? "Escalating" : STATE[th.lvl]}
+          </span>
+        )}
         <span className="muted small">
           {d?.updatedAt
             ? `Updated ${ago(Date.parse(d.updatedAt), now)}`
@@ -450,6 +547,9 @@ export default function News({
         <button className="btn ghost" onClick={refresh} disabled={busy}>
           {busy ? "Reading…" : "Refresh"}
         </button>
+        <button className="btn ghost" onClick={() => openSettings("news")}>
+          Levels &amp; sources
+        </button>
       </div>
       {err && <p className="muted">{err}</p>}
       {!d && !err && (
@@ -458,27 +558,54 @@ export default function News({
         </p>
       )}
 
-      {d && breaking.length > 0 && (
-        <div className="nw-alert" role="status">
-          <b>Breaking</b>
-          <ul>
-            {breaking.map((s) => (
-              <li key={s.id}>
-                <a href={s.link} target="_blank" rel="noopener noreferrer">
-                  {s.title}
-                </a>{" "}
-                <span className="small">
-                  · {d.sources.find((x) => x.id === s.source)?.name} ·{" "}
-                  {ago(s.published, now)}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {d && alert && alert.id !== dismissed && (
+        <div className={`nw-alert l${alert.level}`} role="status">
+          <b>Alert · LVL {alert.level}</b>
+          <a href={alert.link} target="_blank" rel="noopener noreferrer">
+            {alert.title}
+          </a>
+          <span className="small muted">
+            {d.sources.find((x) => x.id === alert.source)?.name} ·{" "}
+            {ago(alert.published, now)}
+          </span>
+          <button
+            className="x"
+            aria-label="Put this alert away"
+            onClick={() => {
+              setDismissed(alert.id);
+              try {
+                localStorage.setItem("oos-news-alert-off", alert.id);
+              } catch {}
+            }}
+          >
+            ×
+          </button>
         </div>
       )}
 
       {d && (
         <>
+          <div className="chips nw-src" role="group" aria-label="Outlet">
+            {[
+              { id: "all" as const, name: "All" },
+              ...d.sources.filter((x) => !d.prefs.sourcesOff.includes(x.id)),
+            ].map((x) => (
+              <button
+                key={x.id}
+                className={`chip ${source === x.id ? "on" : ""}`}
+                aria-pressed={source === x.id}
+                onClick={() => {
+                  setSource(x.id);
+                  setShown(40);
+                }}
+              >
+                {x.name}
+                <small>
+                  {x.id === "all" ? inTime.length : (bySource.get(x.id) ?? 0)}
+                </small>
+              </button>
+            ))}
+          </div>
           <div className="nw-filters">
             <div
               className="tabs nw-lv"
@@ -527,20 +654,6 @@ export default function News({
               ))}
             </select>
             <select
-              aria-label="Outlet"
-              value={source}
-              onChange={(e) => setSource(e.target.value as SourceId | "all")}
-            >
-              <option value="all">All outlets</option>
-              {d.sources
-                .filter((s) => !d.prefs.sourcesOff.includes(s.id))
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-            </select>
-            <select
               aria-label="Time"
               value={hours}
               onChange={(e) => setHours(Number(e.target.value))}
@@ -559,6 +672,14 @@ export default function News({
               <option value="level">Most important</option>
               <option value="new">Newest</option>
             </select>
+            <label className="check nw-tidy">
+              <input
+                type="checkbox"
+                checked={tidy}
+                onChange={(e) => setTidy(e.target.checked)}
+              />{" "}
+              Hide irrelevant
+            </label>
             <input
               className="nw-q"
               type="search"
@@ -587,7 +708,6 @@ export default function News({
               {list.length - shown}
             </button>
           )}
-          <Settings d={d} save={save} />
         </>
       )}
     </section>
