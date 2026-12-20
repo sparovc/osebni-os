@@ -1,14 +1,16 @@
 /**
- * Music: what you listen to (from Last.fm), albums to listen to, and a vinyl wishlist with prices
- * from Discogs. Pure helpers only (parsing and wording), so they can be tested without a network.
+ * Music: what you listen to (from ListenBrainz, which can record Spotify plays), albums to listen to,
+ * and a vinyl wishlist with prices from Discogs. Pure helpers only (parsing and wording), so they can
+ * be tested without a network.
  */
 
-export type Period = "7day" | "1month" | "12month" | "overall";
+/** ListenBrainz statistics ranges (worked out once a day). */
+export type Period = "this_week" | "this_month" | "this_year" | "all_time";
 export const PERIODS: { id: Period; label: string }[] = [
-  { id: "7day", label: "Week" },
-  { id: "1month", label: "Month" },
-  { id: "12month", label: "Year" },
-  { id: "overall", label: "All time" },
+  { id: "this_week", label: "This week" },
+  { id: "this_month", label: "This month" },
+  { id: "this_year", label: "This year" },
+  { id: "all_time", label: "All time" },
 ];
 export const isPeriod = (v: unknown): v is Period => PERIODS.some((p) => p.id === v);
 
@@ -27,6 +29,7 @@ export type Album = {
   rating: number | null;
   cover: string | null;
   plays: number | null;
+  /** The album's page (MusicBrainz). The column kept its first name. */
   lfm_url: string | null;
   from_ai: boolean;
   created_at: string;
@@ -59,8 +62,7 @@ export type Vinyl = {
 
 type J = Record<string, unknown>;
 const obj = (v: unknown): J => (v && typeof v === "object" && !Array.isArray(v) ? (v as J) : {});
-/** Last.fm sends one item as an object instead of a list, and no items as "". */
-const arr = (v: unknown): J[] => (Array.isArray(v) ? v.map(obj) : v && typeof v === "object" ? [obj(v)] : []);
+const arr = (v: unknown): J[] => (Array.isArray(v) ? v.map(obj) : []);
 const txt = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "");
 const num = (v: unknown) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -70,95 +72,143 @@ const https = (v: unknown) => {
   const s = txt(v, 600);
   return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : null;
 };
+const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const mbid = (v: unknown) => {
+  const s = txt(v, 40);
+  return MBID.test(s) ? s.toLowerCase() : null;
+};
 
-/** Last.fm's grey star stands in for every artist picture since 2019, and for missing covers. */
-const PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f";
+// ---------------------------------------------------------------- ListenBrainz
 
-/** The biggest real picture in a Last.fm image list. */
-export function lastfmImage(images: unknown): string | null {
-  const list = arr(images);
-  for (const size of ["extralarge", "large", "mega", "medium", "small", ""]) {
-    const hit = list.find((i) => (size ? i.size === size : true) && https(i["#text"]));
-    const url = hit ? https(hit["#text"]) : null;
-    if (url && !url.includes(PLACEHOLDER)) return url;
-  }
-  return null;
+/** A front cover from the Cover Art Archive, when ListenBrainz knows one (caa_release_mbid + caa_id). */
+export function caaCover(o: unknown, size: 250 | 500 = 250): string | null {
+  const m = obj(o);
+  const rel = mbid(m.caa_release_mbid);
+  const id = num(m.caa_id);
+  return rel && id ? `https://coverartarchive.org/release/${rel}/${id}-${size}.jpg` : null;
 }
 
-/** Last.fm's error codes in plain words. */
-export function lastfmError(j: unknown): string | null {
-  const o = obj(j);
-  const code = num(o.error) ?? num(obj(o.error).code);
-  if (code == null) return null;
-  const msg = txt(o.message, 160) || txt(obj(o.error)["#text"], 160);
-  if (code === 6) return "Last.fm doesn't know that username.";
-  if (code === 10 || code === 26) return "The site's Last.fm API key isn't valid.";
-  if (code === 17) return "That profile hides its listening: turn off \"Hide recent listening\" in Last.fm's privacy settings.";
-  if (code === 29) return "Last.fm says: too many requests. Try again in a minute.";
-  if (code === 8 || code === 11 || code === 16) return "Last.fm is having trouble right now. Try again later.";
-  return msg ? `Last.fm: ${msg}` : `Last.fm error ${code}.`;
+/** ListenBrainz's answers in plain words. */
+export function lbError(status: number, j: unknown): string | null {
+  if (status >= 200 && status < 300) return null;
+  if (status === 404) return "ListenBrainz doesn't know that username.";
+  if (status === 429) return "ListenBrainz says: too many requests. Try again in a minute.";
+  const msg = txt(obj(j).error, 160);
+  if (status >= 500) return "ListenBrainz is having trouble right now. Try again later.";
+  return msg ? `ListenBrainz: ${msg}` : `ListenBrainz answered HTTP ${status}.`;
 }
 
-export function parseRecent(j: unknown): { total: number; tracks: Track[] } {
-  const r = obj(obj(j).recenttracks);
-  const tracks = arr(r.track)
-    .map((t) => {
-      const uts = num(obj(t.date).uts);
-      return {
-        artist: txt(obj(t.artist)["#text"], 200) || txt(obj(t.artist).name, 200),
-        name: txt(t.name, 200),
-        album: txt(obj(t.album)["#text"], 200),
-        cover: lastfmImage(t.image),
-        url: https(t.url),
-        nowPlaying: obj(t["@attr"]).nowplaying === "true",
-        at: uts ? new Date(uts * 1000).toISOString() : null,
-      };
-    })
-    .filter((t) => t.name && t.artist);
-  return { total: num(obj(r["@attr"]).total) ?? 0, tracks };
+function listen(l: J, nowPlaying: boolean): Track | null {
+  const t = obj(l.track_metadata);
+  const m = obj(t.mbid_mapping);
+  const artist = txt(t.artist_name, 200);
+  const name = txt(t.track_name, 200);
+  if (!artist || !name) return null;
+  const rec = mbid(m.recording_mbid) ?? mbid(obj(t.additional_info).recording_mbid);
+  const at = num(l.listened_at);
+  return {
+    artist,
+    name,
+    album: txt(t.release_name, 200),
+    cover: caaCover(m),
+    url: rec ? `https://musicbrainz.org/recording/${rec}` : null,
+    nowPlaying,
+    at: !nowPlaying && at ? new Date(at * 1000).toISOString() : null,
+  };
 }
 
+/** GET /1/user/{name}/listens: newest first. */
+export function parseListens(j: unknown): Track[] {
+  return arr(obj(obj(j).payload).listens)
+    .map((l) => listen(l, false))
+    .filter((t): t is Track => t !== null);
+}
+
+/** GET /1/user/{name}/playing-now: at most one listen, without a time. */
+export function parsePlayingNow(j: unknown): Track | null {
+  const p = obj(obj(j).payload);
+  const l = arr(p.listens)[0];
+  return l ? listen(l, true) : null;
+}
+
+/** /1/stats/user/{name}/artists (an empty answer, 204, means not worked out yet). */
 export function parseTopArtists(j: unknown): TopArtist[] {
-  return arr(obj(obj(j).topartists).artist)
-    .map((a) => ({ name: txt(a.name, 200), plays: num(a.playcount) ?? 0, url: https(a.url) }))
+  return arr(obj(obj(j).payload).artists)
+    .map((a) => {
+      const id = mbid(a.artist_mbid) ?? mbid(Array.isArray(a.artist_mbids) ? a.artist_mbids[0] : null);
+      return { name: txt(a.artist_name, 200), plays: num(a.listen_count) ?? 0, url: id ? `https://musicbrainz.org/artist/${id}` : null };
+    })
     .filter((a) => a.name);
 }
 
+/** /1/stats/user/{name}/release-groups: albums, with covers. */
 export function parseTopAlbums(j: unknown): TopAlbum[] {
-  return arr(obj(obj(j).topalbums).album)
-    .map((a) => ({
-      artist: txt(obj(a.artist).name, 200) || txt(a.artist, 200),
-      name: txt(a.name, 200),
-      plays: num(a.playcount) ?? 0,
-      cover: lastfmImage(a.image),
-      url: https(a.url),
-    }))
+  return arr(obj(obj(j).payload).release_groups)
+    .map((a) => {
+      const rg = mbid(a.release_group_mbid);
+      return {
+        artist: txt(a.artist_name, 200),
+        name: txt(a.release_group_name, 200),
+        plays: num(a.listen_count) ?? 0,
+        cover: caaCover(a),
+        url: rg ? `https://musicbrainz.org/release-group/${rg}` : null,
+      };
+    })
     .filter((a) => a.name && a.artist);
 }
 
+/** /1/stats/user/{name}/recordings. */
 export function parseTopTracks(j: unknown): TopTrack[] {
-  return arr(obj(obj(j).toptracks).track)
-    .map((t) => ({ artist: txt(obj(t.artist).name, 200) || txt(t.artist, 200), name: txt(t.name, 200), plays: num(t.playcount) ?? 0, url: https(t.url) }))
+  return arr(obj(obj(j).payload).recordings)
+    .map((t) => {
+      const rec = mbid(t.recording_mbid);
+      return { artist: txt(t.artist_name, 200), name: txt(t.track_name, 200), plays: num(t.listen_count) ?? 0, url: rec ? `https://musicbrainz.org/recording/${rec}` : null };
+    })
     .filter((t) => t.name && t.artist);
 }
 
-/** album.getInfo: the cover, the page, and (with a username) how often that user played it. */
-export function parseAlbumInfo(j: unknown): { artist: string; title: string; cover: string | null; url: string | null; plays: number | null; tags: string[] } | null {
-  const a = obj(obj(j).album);
-  const title = txt(a.name, 200);
-  if (!title) return null;
-  return {
-    artist: txt(a.artist, 200) || txt(obj(a.artist).name, 200),
-    title,
-    cover: lastfmImage(a.image),
-    url: https(a.url),
-    plays: num(a.userplaycount),
-    tags: arr(obj(a.tags).tag)
-      .map((t) => txt(t.name, 40).toLowerCase())
-      .filter(Boolean)
-      .slice(0, 4),
-  };
+// ---------------------------------------------------------------- MusicBrainz
+
+export type MbAlbum = { id: string; artist: string; title: string; year: number | null; type: string | null; score: number; cover: string; url: string };
+
+/** /ws/2/release-group?query=…&fmt=json: albums by name, best match first. */
+export function parseMbReleaseGroups(j: unknown): MbAlbum[] {
+  return arr(obj(j)["release-groups"])
+    .map((r): MbAlbum | null => {
+      const id = mbid(r.id);
+      const title = txt(r.title, 200);
+      if (!id || !title) return null;
+      const artist = arr(r["artist-credit"])
+        .map((c) => txt(c.name, 120) + (typeof c.joinphrase === "string" ? c.joinphrase.slice(0, 20) : ""))
+        .join("")
+        .replace(/\s+/g, " ")
+        .trim();
+      const year = num(txt(r["first-release-date"], 10).slice(0, 4));
+      return {
+        id,
+        artist,
+        title,
+        year,
+        type: txt(r["primary-type"], 30) || null,
+        score: num(r.score) ?? 0,
+        cover: `https://coverartarchive.org/release-group/${id}/front-250`,
+        url: `https://musicbrainz.org/release-group/${id}`,
+      };
+    })
+    .filter((x): x is MbAlbum => x !== null);
 }
+
+/** The search hit that is really this album: same title and artist (ignoring edition notes), an album. */
+export function bestAlbum(hits: MbAlbum[], want: { artist: string; title: string }): MbAlbum | null {
+  const ok = hits.filter((h) => h.score >= 70 && albumKey(h.title) === albumKey(want.title) && albumKey(h.artist).includes(albumKey(want.artist)));
+  return ok.find((h) => h.type === "Album") ?? ok[0] ?? null;
+}
+
+/** Search text for MusicBrainz (Lucene): quotes and backslashes escaped. */
+export const mbQuery = (artist: string, title: string) => {
+  const q = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
+  return `releasegroup:${q(title)} AND artist:${q(artist)}`;
+};
 
 /** "5 min ago", "2 h ago", "Yesterday 21:40", "Mon 14:05", "3 Dec". */
 export function ago(iso: string | null, now = new Date()): string {

@@ -7,7 +7,7 @@ import type { Listening, MusicPrefs } from "@/lib/musicDb";
 type VinylOut = Vinyl & { currency: string | null };
 type Data = {
   prefs: MusicPrefs;
-  configured: { lastfm: boolean; discogsSearch: boolean; ai: boolean };
+  configured: { discogsSearch: boolean; ai: boolean };
   albums: Album[];
   vinyl: VinylOut[];
 };
@@ -123,35 +123,45 @@ export default function Music({ part, onPart }: { part: string; onPart: (p: stri
   );
 }
 
-/* ---------- listening (Last.fm) ---------- */
+/* ---------- listening (ListenBrainz) ---------- */
 
-function LastfmSetup({ data, act }: { data: Data; act: Act }) {
-  const [name, setName] = useState(data.prefs.lastfm ?? "");
+function ListenSetup({ data, act }: { data: Data; act: Act }) {
+  const [name, setName] = useState(data.prefs.listenbrainz ?? "");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <section className="card mu-setup">
-      <h2>Connect Last.fm</h2>
-      <p>
-        Last.fm keeps a list of everything you play. Link Spotify to it once (Last.fm → Settings → Applications → Spotify scrobbling), then enter your
-        Last.fm username here.
-      </p>
-      {!data.configured.lastfm && (
-        <p className="mu-note">
-          This site needs a free Last.fm API key first: create one at last.fm/api/account/create and add it in Vercel as <code>LASTFM_API_KEY</code>.
-        </p>
-      )}
+      <h2>Connect ListenBrainz</h2>
+      <p>ListenBrainz keeps a list of everything you play, like Last.fm, but it is free and open, so this site can read it without a paid key.</p>
+      <ol className="mu-steps">
+        <li>
+          Make a free account at{" "}
+          <a href="https://listenbrainz.org" target="_blank" rel="noreferrer">
+            listenbrainz.org
+          </a>{" "}
+          (a MusicBrainz account).
+        </li>
+        <li>
+          Connect Spotify in{" "}
+          <a href="https://listenbrainz.org/settings/music-services/details/" target="_blank" rel="noreferrer">
+            Settings → Music services
+          </a>
+          . Spotify makes you reconnect every 6 months.
+        </li>
+        <li>Enter your ListenBrainz username here.</li>
+      </ol>
+      <p className="muted small">Plays show up within minutes; top artists and albums are worked out once a day, so a new account needs a day.</p>
       <form
         className="mu-inline"
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          setMsg(await act("PUT", { lastfm: name }));
+          setMsg(await act("PUT", { listenbrainz: name }));
           setBusy(false);
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Last.fm username" aria-label="Last.fm username" maxLength={32} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-        <button className="btn" disabled={busy || !data.configured.lastfm}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="ListenBrainz username" aria-label="ListenBrainz username" maxLength={64} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        <button className="btn" disabled={busy || !name.trim()}>
           {busy ? "Checking…" : "Save"}
         </button>
       </form>
@@ -189,12 +199,12 @@ function Listen({
   onWish: (d: { artist: string; title: string }) => void;
   onQueue: (d: { artist: string; title: string }) => Promise<string>;
 }) {
-  const [period, setPeriod] = useState<Period>("7day");
+  const [period, setPeriod] = useState<Period>("this_week");
   const [l, setL] = useState<Listening | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [changing, setChanging] = useState(false);
-  const user = data.prefs.lastfm;
+  const user = data.prefs.listenbrainz;
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -209,7 +219,7 @@ function Listen({
   if (!user || changing)
     return (
       <>
-        <LastfmSetup data={data} act={async (m, b) => {
+        <ListenSetup data={data} act={async (m, b) => {
           const e = await act(m, b);
           if (!e) setChanging(false);
           return e;
@@ -236,7 +246,11 @@ function Listen({
                 <b>{l.today}</b> plays today
               </span>
               <span>
-                <b>{l.week}</b> this week
+                <b>
+                  {l.week}
+                  {l.weekCapped ? "+" : ""}
+                </b>{" "}
+                in the last 7 days
               </span>
             </div>
           </>
@@ -271,7 +285,7 @@ function Listen({
                 ))}
               </ol>
             ) : (
-              <p className="muted">Nothing played in this period.</p>
+              <p className="muted">No statistics for this period yet. ListenBrainz works them out once a day.</p>
             )}
 
             {l.albums.length > 0 && (
@@ -335,7 +349,7 @@ function Listen({
 
       <section className="card mu-foot">
         <span>
-          Last.fm: <b>{user}</b>{" "}
+          ListenBrainz: <b>{user}</b>{" "}
           <button className="link" onClick={() => setChanging(true)}>
             Change
           </button>
@@ -420,7 +434,7 @@ function Albums({ data, act }: { data: Data; act: Act }) {
                       <small className="muted">
                         {p.artist}
                         {p.year ? ` · ${p.year}` : ""}
-                        {!p.checked ? " · not checked on Last.fm" : ""}
+                        {!p.checked ? " · not checked on MusicBrainz" : ""}
                       </small>
                       {p.why && <small>{p.why}</small>}
                     </span>
@@ -450,7 +464,7 @@ function Albums({ data, act }: { data: Data; act: Act }) {
         {queue.length ? (
           <ul className="list mu-list">
             {queue.map((a) => (
-              <AlbumRow key={a.id} a={a} act={act} lastfm={Boolean(data.prefs.lastfm)} />
+              <AlbumRow key={a.id} a={a} act={act} />
             ))}
           </ul>
         ) : (
@@ -464,7 +478,7 @@ function Albums({ data, act }: { data: Data; act: Act }) {
             <summary>Heard · {heard.length}</summary>
             <ul className="list mu-list">
               {heard.map((a) => (
-                <AlbumRow key={a.id} a={a} act={act} lastfm={Boolean(data.prefs.lastfm)} />
+                <AlbumRow key={a.id} a={a} act={act} />
               ))}
             </ul>
           </details>
@@ -474,7 +488,7 @@ function Albums({ data, act }: { data: Data; act: Act }) {
   );
 }
 
-function AlbumRow({ a, act, lastfm }: { a: Album; act: Act; lastfm: boolean }) {
+function AlbumRow({ a, act }: { a: Album; act: Act }) {
   const [msg, setMsg] = useState("");
   const [note, setNote] = useState(a.note ?? "");
   const [open, setOpen] = useState(false);
@@ -487,7 +501,7 @@ function AlbumRow({ a, act, lastfm }: { a: Album; act: Act; lastfm: boolean }) {
         <small className="muted">
           {a.artist}
           {a.from_ai ? " · AI pick" : ""}
-          {lastfm && a.plays != null ? ` · ${a.plays ? `played ${a.plays}×` : "not played yet"}` : ""}
+          {a.plays ? ` · played ${a.plays}×` : ""}
         </small>
         {a.status === "queue" && (a.plays ?? 0) >= 5 && <small className="mu-hint">Sounds like you&apos;ve heard it. Mark it heard?</small>}
         {a.status === "heard" && <Stars value={a.rating} label="Rating" onChange={async (v) => setMsg(await act("PATCH", { type: "album", id: a.id, rating: v }))} />}
@@ -848,7 +862,7 @@ function VinylRow({ v, act }: { v: VinylOut; act: Act }) {
 
 type Card =
   | { show: false }
-  | { show: true; last: { track: Track | null; week: number } | null; error: string | null; next: Album | null; under: VinylOut[] };
+  | { show: true; last: { track: Track | null; week: number; weekCapped: boolean } | null; error: string | null; next: Album | null; under: VinylOut[] };
 
 export function MusicCard({ onMore }: { onMore: (part?: string) => void }) {
   const [c, setC] = useState<Card | null>(null);
@@ -871,7 +885,7 @@ export function MusicCard({ onMore }: { onMore: (part?: string) => void }) {
               <b>{t.name}</b>
               <small className="muted">
                 {t.artist}
-                {c.last ? ` · ${c.last.week} plays this week` : ""}
+                {c.last ? ` · ${c.last.week}${c.last.weekCapped ? "+" : ""} plays in 7 days` : ""}
               </small>
             </span>
           </li>

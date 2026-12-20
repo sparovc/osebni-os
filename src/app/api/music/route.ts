@@ -5,7 +5,7 @@ import { normalizeCalendarUrl } from "@/lib/safeFetch";
 import { isPeriod, parseDiscogsUrl, splitArtistTitle, type DiscogsItem } from "@/lib/music";
 import {
   aiPicks,
-  checkLastfmUser,
+  checkListenBrainzUser,
   checkVinyl,
   cleanMusicPrefs,
   discogsLookup,
@@ -109,7 +109,7 @@ const fromDiscogs = (d: DiscogsItem) => ({
 });
 
 /**
- * Lists and settings; ?listen=7day|1month|12month|overall for Last.fm; ?card=1 for Today;
+ * Lists and settings; ?listen=this_week|this_month|this_year|all_time (ListenBrainz); ?card=1 for Today;
  * ?discogs=<link> to look a record up; ?search=<text> to search Discogs (needs a token on the site).
  */
 export async function GET(req: Request) {
@@ -121,9 +121,9 @@ export async function GET(req: Request) {
   if (period !== null) {
     if (!isPeriod(period)) return bad("Unknown period.");
     const prefs = await prefsOf(u.id);
-    if (!prefs.lastfm) return bad("Add your Last.fm username first.");
+    if (!prefs.listenbrainz) return bad("Add your ListenBrainz username first.");
     try {
-      return Response.json(await listening(prefs.lastfm, period));
+      return Response.json(await listening(prefs.listenbrainz, period));
     } catch (e) {
       return bad((e as Error).message, 502);
     }
@@ -177,8 +177,7 @@ export async function POST(req: Request) {
       and lower(title) = lower(${f.title as string})`;
     if (dup) return bad("That album is already on your list.");
     const [row] = await sql<{ id: string }[]>`insert into music_albums ${sql({ ...f, user_id: u.id })} returning id`;
-    const prefs = await prefsOf(u.id);
-    await fillAlbums(sql, u.id, prefs, [row.id], 1).catch(() => {});
+    await fillAlbums(sql, u.id, [row.id], 1).catch(() => {});
     return Response.json(await loadMusic(u.id));
   }
   if (b.type === "vinyl") {
@@ -228,8 +227,8 @@ export async function PATCH(req: Request) {
     const r = await sql`update music_albums set ${sql(f)} where id = ${id} and user_id = ${u.id} returning id`;
     if (!r.length) return bad("Unknown album.", 404);
     if ("artist" in f || "title" in f) {
-      await sql`update music_albums set info_at = null, plays = null where id = ${id}`;
-      await fillAlbums(sql, u.id, await prefsOf(u.id), [id], 1).catch(() => {});
+      await sql`update music_albums set info_at = null, cover = null, lfm_url = null where id = ${id}`;
+      await fillAlbums(sql, u.id, [id], 1).catch(() => {});
     }
     return Response.json(await loadMusic(u.id));
   }
@@ -258,25 +257,24 @@ export async function DELETE(req: Request) {
   return Response.json(await loadMusic(u.id));
 }
 
-/** { lastfm?: username | "", card?: boolean } — a username is checked with Last.fm first. */
+/** { listenbrainz?: username | "", card?: boolean } — a username is checked with ListenBrainz first. */
 export async function PUT(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
   const b = await body(req);
   const sql = await db();
   const prefs = await prefsOf(u.id);
-  if ("lastfm" in b) {
-    const name = str(b.lastfm, 40);
+  if ("listenbrainz" in b) {
+    const name = str(b.listenbrainz, 64);
     if (name) {
-      if (!cleanMusicPrefs({ lastfm: name }).lastfm) return bad("That doesn't look like a Last.fm username.");
+      if (!cleanMusicPrefs({ listenbrainz: name }).listenbrainz) return bad("That doesn't look like a ListenBrainz username.");
       try {
-        await checkLastfmUser(name);
+        await checkListenBrainzUser(name);
       } catch (e) {
         return bad((e as Error).message, 400);
       }
     }
-    prefs.lastfm = name || null;
-    await sql`update music_albums set info_at = null where user_id = ${u.id}`;
+    prefs.listenbrainz = name || null;
   }
   if ("card" in b) prefs.card = b.card !== false;
   await sql`update users set music_prefs = ${sql.json(prefs)} where id = ${u.id}`;

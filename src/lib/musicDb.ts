@@ -2,15 +2,19 @@ import { db } from "./db";
 import { groqChat, groqConfigured } from "./groq";
 import { sendToUser } from "./push";
 import {
+  albumKey,
+  bestAlbum,
   cleanPicks,
   eur,
-  lastfmError,
-  parseAlbumInfo,
+  lbError,
+  mbQuery,
   parseDiscogsMaster,
   parseDiscogsRelease,
   parseDiscogsSearch,
   parseDiscogsStats,
-  parseRecent,
+  parseListens,
+  parseMbReleaseGroups,
+  parsePlayingNow,
   parseTopAlbums,
   parseTopArtists,
   parseTopTracks,
@@ -18,6 +22,7 @@ import {
   vinylAlert,
   type Album,
   type DiscogsItem,
+  type MbAlbum,
   type Period,
   type TopAlbum,
   type TopArtist,
@@ -28,47 +33,57 @@ import {
 
 type Sql = Awaited<ReturnType<typeof db>>;
 
-export type MusicPrefs = { lastfm: string | null; card: boolean };
-export const LASTFM_USER = /^[A-Za-z][A-Za-z0-9_-]{1,30}$/;
+export type MusicPrefs = { listenbrainz: string | null; card: boolean };
+/** MusicBrainz usernames: almost anything but a slash, up to 64 characters. */
+export const LB_USER = /^[^\/\s\p{C}][^\/\p{C}]{0,63}$/u;
 export const LIMITS = { albums: 300, vinyl: 150 };
 
 export function cleanMusicPrefs(v: unknown): MusicPrefs {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  const name = typeof o.lastfm === "string" ? o.lastfm.trim() : "";
-  return { lastfm: LASTFM_USER.test(name) ? name : null, card: o.card !== false };
+  const name = typeof o.listenbrainz === "string" ? o.listenbrainz.trim() : "";
+  return { listenbrainz: LB_USER.test(name) ? name : null, card: o.card !== false };
 }
 
 export const configured = () => ({
-  lastfm: Boolean(process.env.LASTFM_API_KEY),
   discogsSearch: Boolean(process.env.DISCOGS_TOKEN),
   ai: groqConfigured(),
 });
 
-// ---------------------------------------------------------------- Last.fm
+/**
+ * MusicBrainz and ListenBrainz ask every app to name itself with a way to reach it; this is the
+ * site's own address on Vercel when there is one.
+ */
+const UA = () => {
+  const site = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return `osebni-os/1.0 ( ${site ? `https://${site}` : "personal dashboard"} )`;
+};
 
-const LASTFM = () => process.env.LASTFM_URL || "https://ws.audioscrobbler.com/2.0/";
+// ---------------------------------------------------------------- ListenBrainz
 
-async function lastfm(method: string, params: Record<string, string | number>, timeoutMs = 8000): Promise<unknown> {
-  const key = process.env.LASTFM_API_KEY;
-  if (!key) throw new Error("Last.fm isn't set up on this site.");
-  const q = new URLSearchParams({ method, api_key: key, format: "json" });
-  for (const [k, v] of Object.entries(params)) q.set(k, String(v));
+const LB = () => (process.env.LISTENBRAINZ_URL || "https://api.listenbrainz.org").replace(/\/+$/, "");
+
+/** A GET on ListenBrainz's public API (no key needed); null when there's nothing yet (204). */
+async function lb(path: string, timeoutMs = 8000): Promise<unknown> {
   let r: Response;
   try {
-    r = await fetch(`${LASTFM()}?${q}`, {
-      headers: { "User-Agent": "osebni-os/1.0 (personal dashboard)", Accept: "application/json" },
+    r = await fetch(`${LB()}${path}`, {
+      headers: { "User-Agent": UA(), Accept: "application/json" },
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
-    throw new Error("Last.fm didn't answer. Try again later.");
+    throw new Error("ListenBrainz didn't answer. Try again later.");
   }
+  if (r.status === 204) return null;
   const j = await r.json().catch(() => null);
-  const err = lastfmError(j);
+  const err = lbError(r.status, j);
   if (err) throw new Error(err);
-  if (!r.ok || !j) throw new Error(`Last.fm answered HTTP ${r.status}.`);
   return j;
 }
+
+const userPath = (user: string) => `/1/user/${encodeURIComponent(user)}`;
+const statsPath = (user: string, what: string, range: Period, count: number) =>
+  `/1/stats/user/${encodeURIComponent(user)}/${what}?range=${range}&count=${count}`;
 
 /** Start of today in Ljubljana, as a Unix time. */
 function localMidnight(now = new Date()) {
@@ -81,12 +96,10 @@ function localMidnight(now = new Date()) {
   return Math.floor(now.getTime() / 1000) - since;
 }
 
-export type Listening = {
+export type Recent = { recent: Track[]; today: number; week: number; weekCapped: boolean };
+export type Listening = Recent & {
   user: string;
   period: Period;
-  recent: Track[];
-  week: number;
-  today: number;
   artists: TopArtist[];
   albums: TopAlbum[];
   tracks: TopTrack[];
@@ -103,51 +116,75 @@ function cached<T>(key: string, ttlMs: number, make: () => Promise<T>): Promise<
   });
 }
 
-/** Recent plays, counts for this week and today, and the top artists, albums and songs of a period. */
-export function listening(user: string, period: Period): Promise<Listening> {
-  return cached(`listen|${user.toLowerCase()}|${period}`, 60_000, async () => {
-    const now = Math.floor(Date.now() / 1000);
-    const [recent, week, today, artists, albums, tracks] = await Promise.all([
-      lastfm("user.getrecenttracks", { user, limit: 12 }),
-      lastfm("user.getrecenttracks", { user, limit: 1, from: now - 7 * 86400 }),
-      lastfm("user.getrecenttracks", { user, limit: 1, from: localMidnight() }),
-      lastfm("user.gettopartists", { user, period, limit: 10 }),
-      lastfm("user.gettopalbums", { user, period, limit: 12 }),
-      lastfm("user.gettoptracks", { user, period, limit: 10 }),
-    ]);
+const WEEK_MAX = 1000;
+
+/** What's on now, the last plays, and plays today and in the last 7 days: two calls, a minute's cache. */
+export function recent(user: string): Promise<Recent> {
+  return cached(`recent|${user.toLowerCase()}`, 60_000, async () => {
+    const since = Math.floor(Date.now() / 1000) - 7 * 86400;
+    const [now, week] = await Promise.all([lb(`${userPath(user)}/playing-now`), lb(`${userPath(user)}/listens?min_ts=${since}&count=${WEEK_MAX}`)]);
+    const plays = parseListens(week);
+    const midnight = localMidnight() * 1000;
+    const playing = parsePlayingNow(now);
     return {
-      user,
-      period,
-      recent: parseRecent(recent).tracks.slice(0, 12),
-      week: parseRecent(week).total,
-      today: parseRecent(today).total,
-      artists: parseTopArtists(artists),
-      albums: parseTopAlbums(albums),
-      tracks: parseTopTracks(tracks),
+      recent: [...(playing ? [playing] : []), ...plays].slice(0, 12),
+      today: plays.filter((t) => t.at && Date.parse(t.at) >= midnight).length,
+      week: plays.length,
+      weekCapped: plays.length >= WEEK_MAX,
     };
   });
 }
 
-/** Just the last play (or what's on now), for the Today card. */
-export function lastPlayed(user: string): Promise<{ track: Track | null; week: number }> {
-  return cached(`last|${user.toLowerCase()}`, 60_000, async () => {
-    const now = Math.floor(Date.now() / 1000);
-    const [recent, week] = await Promise.all([
-      lastfm("user.getrecenttracks", { user, limit: 1 }),
-      lastfm("user.getrecenttracks", { user, limit: 1, from: now - 7 * 86400 }),
+/** Top artists, albums and songs of a period. ListenBrainz works them out once a day, so an hour's cache. */
+function tops(user: string, period: Period) {
+  return cached(`tops|${user.toLowerCase()}|${period}`, 3_600_000, async () => {
+    const [artists, albums, tracks] = await Promise.all([
+      lb(statsPath(user, "artists", period, 10)),
+      lb(statsPath(user, "release-groups", period, 12)),
+      lb(statsPath(user, "recordings", period, 10)),
     ]);
-    return { track: parseRecent(recent).tracks[0] ?? null, week: parseRecent(week).total };
+    return { artists: parseTopArtists(artists), albums: parseTopAlbums(albums), tracks: parseTopTracks(tracks) };
   });
 }
 
-/** Checks a username before it is saved: it exists and its plays can be read (not hidden). */
-export async function checkLastfmUser(user: string) {
-  await lastfm("user.getrecenttracks", { user, limit: 1 }, 6000);
+export async function listening(user: string, period: Period): Promise<Listening> {
+  const [r, t] = await Promise.all([recent(user), tops(user, period)]);
+  return { user, period, ...r, ...t };
 }
 
-async function albumInfo(artist: string, title: string, user: string | null) {
-  const j = await lastfm("album.getinfo", { artist, album: title, autocorrect: 1, ...(user ? { username: user } : {}) }, 6000);
-  return parseAlbumInfo(j);
+/** Checks a username before it is saved. */
+export async function checkListenBrainzUser(user: string) {
+  await lb(`${userPath(user)}/listen-count`, 6000);
+}
+
+/** How often the user played each album, ever (from the daily statistics, top 1000). */
+function albumPlays(user: string): Promise<Map<string, number>> {
+  return cached(`plays|${user.toLowerCase()}`, 6 * 3_600_000, async () => {
+    const all = parseTopAlbums(await lb(statsPath(user, "release-groups", "all_time", 1000), 10000));
+    return new Map(all.map((a) => [`${albumKey(a.artist)}|${albumKey(a.name)}`, a.plays]));
+  });
+}
+const playsOf = (m: Map<string, number>, a: { artist: string; title: string }) => m.get(`${albumKey(a.artist)}|${albumKey(a.title)}`) ?? 0;
+
+// ---------------------------------------------------------------- MusicBrainz
+
+const MB = () => (process.env.MUSICBRAINZ_URL || "https://musicbrainz.org").replace(/\/+$/, "");
+let mbTurn = Promise.resolve();
+
+/** Finds an album on MusicBrainz (one request a second, as it asks); null when there's no such album. */
+async function mbAlbum(artist: string, title: string): Promise<MbAlbum | null> {
+  const turn = mbTurn.then(() => new Promise<void>((ok) => setTimeout(ok, 1100)));
+  const mine = mbTurn;
+  mbTurn = turn;
+  await mine;
+  const q = new URLSearchParams({ query: mbQuery(artist, title), fmt: "json", limit: "5" });
+  const r = await fetch(`${MB()}/ws/2/release-group/?${q}`, {
+    headers: { "User-Agent": UA(), Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+    cache: "no-store",
+  });
+  if (!r.ok) throw new Error(`MusicBrainz answered HTTP ${r.status}.`);
+  return bestAlbum(parseMbReleaseGroups(await r.json()), { artist, title });
 }
 
 // ---------------------------------------------------------------- Discogs
@@ -252,26 +289,21 @@ export async function prefsOf(userId: string) {
   return cleanMusicPrefs(me?.music_prefs);
 }
 
-/** Covers and play counts for albums on the list, from Last.fm, refreshed about twice a day. */
-export async function fillAlbums(sql: Sql, userId: string, prefs: MusicPrefs, ids?: string[], max = 8) {
-  if (!process.env.LASTFM_API_KEY) return;
+/** A cover and a page for new albums on the list, from MusicBrainz (once per album, a few a visit). */
+export async function fillAlbums(sql: Sql, userId: string, ids?: string[], max = 3) {
   const due = await sql<{ id: string; artist: string; title: string }[]>`
     select id, artist, title from music_albums
-    where user_id = ${userId} and (${ids ? sql`id = any(${ids}::uuid[])` : sql`(info_at is null or info_at < now() - interval '12 hours')`})
-    order by info_at nulls first, created_at desc limit ${max}`;
-  const until = Date.now() + 7000;
-  for (let i = 0; i < due.length && Date.now() < until; i += 4) {
-    await Promise.all(
-      due.slice(i, i + 4).map(async (a) => {
-        try {
-          const info = await albumInfo(a.artist, a.title, prefs.lastfm);
-          await sql`update music_albums set cover = coalesce(${info?.cover ?? null}, cover), lfm_url = ${info?.url ?? null},
-            plays = ${info?.plays ?? null}, info_at = now() where id = ${a.id}`;
-        } catch {
-          await sql`update music_albums set info_at = now() where id = ${a.id}`;
-        }
-      }),
-    );
+    where user_id = ${userId} and ${ids ? sql`id = any(${ids}::uuid[])` : sql`info_at is null`}
+    order by created_at desc limit ${max}`;
+  const until = Date.now() + 6000;
+  for (const a of due) {
+    if (Date.now() > until) break;
+    try {
+      const hit = await mbAlbum(a.artist, a.title);
+      await sql`update music_albums set cover = coalesce(cover, ${hit?.cover ?? null}), lfm_url = ${hit?.url ?? null}, info_at = now() where id = ${a.id}`;
+    } catch {
+      // tried again on the next visit
+    }
   }
 }
 
@@ -295,7 +327,7 @@ export async function checkVinyl(sql: Sql, id: string) {
 export async function loadMusic(userId: string) {
   const sql = await db();
   const prefs = await prefsOf(userId);
-  if (prefs.lastfm) await fillAlbums(sql, userId, prefs).catch(() => {});
+  await fillAlbums(sql, userId).catch(() => {});
   // A few wishlist prices a visit, each about twice a day (Discogs allows 25 requests a minute without a token).
   const stale = await sql<{ id: string }[]>`
     select id from music_vinyl where user_id = ${userId} and not got and release_id is not null
@@ -303,6 +335,10 @@ export async function loadMusic(userId: string) {
   for (const v of stale) await checkVinyl(sql, v.id);
   const albums = (await sql`select * from music_albums where user_id = ${userId} order by created_at desc`).map(albumRow);
   const vinyl = (await sql`select * from music_vinyl where user_id = ${userId} order by got, created_at desc`).map(vinylRow);
+  // How often each album was played, from ListenBrainz's daily statistics (null when not connected).
+  let plays: Map<string, number> | null = null;
+  if (prefs.listenbrainz) plays = await albumPlays(prefs.listenbrainz).catch(() => null);
+  for (const a of albums) a.plays = plays ? playsOf(plays, a) : null;
   return { prefs, configured: configured(), albums, vinyl };
 }
 
@@ -316,11 +352,12 @@ export async function musicCard(userId: string) {
     await sql`select * from music_vinyl where user_id = ${userId} and not got and lowest is not null and max_price is not null
       and lowest <= max_price and for_sale > 0 order by lowest limit 3`
   ).map(vinylRow);
-  let last: { track: Track | null; week: number } | null = null;
+  let last: { track: Track | null; week: number; weekCapped: boolean } | null = null;
   let error: string | null = null;
-  if (prefs.lastfm && process.env.LASTFM_API_KEY) {
+  if (prefs.listenbrainz) {
     try {
-      last = await lastPlayed(prefs.lastfm);
+      const r = await recent(prefs.listenbrainz);
+      last = { track: r.recent[0] ?? null, week: r.week, weekCapped: r.weekCapped };
     } catch (e) {
       error = (e as Error).message;
     }
@@ -329,24 +366,26 @@ export async function musicCard(userId: string) {
   return { show: true as const, last, error, next: next ? albumRow(next) : null, under };
 }
 
-/** AI album picks from what the user plays and rated, checked against Last.fm so none are made up. */
+/** AI album picks from what the user plays and rated, checked on MusicBrainz so none are made up. */
 export async function aiPicks(userId: string) {
   if (!groqConfigured()) throw new Error("AI isn't set up on this site.");
   const sql = await db();
   const prefs = await prefsOf(userId);
   const albums = (await sql`select * from music_albums where user_id = ${userId} order by created_at desc limit 120`).map(albumRow);
-  let tops: { artists: TopArtist[]; albums: TopAlbum[] } = { artists: [], albums: [] };
-  if (prefs.lastfm && process.env.LASTFM_API_KEY) {
+  let mine: { artists: TopArtist[]; albums: TopAlbum[] } = { artists: [], albums: [] };
+  if (prefs.listenbrainz) {
     try {
-      const l = await listening(prefs.lastfm, "1month");
-      tops = { artists: l.artists, albums: l.albums };
+      // This month's statistics, or all time early in the month when there's little yet.
+      let t = await tops(prefs.listenbrainz, "this_month");
+      if (t.artists.length < 3) t = await tops(prefs.listenbrainz, "all_time");
+      mine = { artists: t.artists, albums: t.albums };
     } catch {
       // picks from the lists alone
     }
   }
   const liked = albums.filter((a) => a.status === "heard" && (a.rating ?? 0) >= 4);
   const disliked = albums.filter((a) => a.status === "heard" && a.rating != null && a.rating <= 2);
-  if (!tops.artists.length && !albums.length) throw new Error("Connect Last.fm or add a few albums first, so the picks have something to go on.");
+  if (!mine.artists.length && !albums.length) throw new Error("Connect ListenBrainz or add a few albums first, so the picks have something to go on.");
   const line = (a: { artist: string; title?: string; name?: string }) => `${a.artist} - ${a.title ?? a.name}`;
   const reply = await groqChat(
     [
@@ -354,7 +393,7 @@ export async function aiPicks(userId: string) {
         role: "system",
         content: `You recommend full albums to a student in Slovenia who wants to discover music. Return JSON only: {"picks":[{"artist":string,"title":string,"year":number,"why":string}]}
 Rules:
-- 6 real, released studio albums, each by a different artist. Use the exact official album title and artist name as they appear on Last.fm or Discogs.
+- 6 real, released studio albums, each by a different artist. Use the exact official album title and artist name as they appear on MusicBrainz.
 - Not an album already listed under "Already known".
 - About half close to what they play most, the rest one step further (related scenes, influences, newer artists in the same vein).
 - "why": one short sentence in English that names the artist or album from their listening it connects to.`,
@@ -362,11 +401,11 @@ Rules:
       {
         role: "user",
         content: [
-          tops.artists.length ? `Most played artists this month: ${tops.artists.map((a) => a.name).join(", ")}` : "",
-          tops.albums.length ? `Most played albums this month: ${tops.albums.slice(0, 8).map((a) => line(a)).join("; ")}` : "",
+          mine.artists.length ? `Most played artists lately: ${mine.artists.map((a) => a.name).join(", ")}` : "",
+          mine.albums.length ? `Most played albums lately: ${mine.albums.slice(0, 8).map((a) => line(a)).join("; ")}` : "",
           liked.length ? `Rated 4-5 stars: ${liked.slice(0, 15).map(line).join("; ")}` : "",
           disliked.length ? `Didn't like: ${disliked.slice(0, 10).map(line).join("; ")}` : "",
-          `Already known: ${[...albums.map(line), ...tops.albums.map(line)].slice(0, 80).join("; ") || "none"}`,
+          `Already known: ${[...albums.map(line), ...mine.albums.map(line)].slice(0, 80).join("; ") || "none"}`,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -381,24 +420,30 @@ Rules:
   } catch {
     throw new Error("The AI's answer couldn't be read. Try again.");
   }
-  const known = [...albums, ...tops.albums.map((a) => ({ artist: a.artist, title: a.name }))];
+  const known = [...albums, ...mine.albums.map((a) => ({ artist: a.artist, title: a.name }))];
   const picks = cleanPicks(parsed, known);
-  if (!process.env.LASTFM_API_KEY) return picks.slice(0, 3).map((p) => ({ ...p, cover: null, url: null, checked: false }));
-  // Only albums Last.fm knows (the AI sometimes invents titles), and not ones already played a lot.
-  const checked = await Promise.all(
-    picks.map(async (p) => {
-      try {
-        const info = await albumInfo(p.artist, p.title, prefs.lastfm);
-        if (!info || !info.cover || (info.plays ?? 0) >= 3) return null;
-        const named = { artist: info.artist || p.artist, title: info.title || p.title };
-        if (known.some((k) => sameAlbum(k, named))) return null;
-        return { ...p, ...named, cover: info.cover, url: info.url, checked: true };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return checked.filter((x) => x !== null).slice(0, 3);
+  const plays = prefs.listenbrainz ? await albumPlays(prefs.listenbrainz).catch(() => null) : null;
+  // Only albums MusicBrainz knows (the AI sometimes invents titles), not ones already played a few times.
+  // MusicBrainz takes one request a second, so at most 6 checks and stop at 3 good ones.
+  const out: { artist: string; title: string; year: number | null; why: string; cover: string | null; url: string | null; checked: boolean }[] = [];
+  let reachable = true;
+  for (const p of picks) {
+    if (out.length >= 3) break;
+    if (plays && playsOf(plays, p) >= 3) continue;
+    try {
+      const hit = await mbAlbum(p.artist, p.title);
+      if (!hit) continue;
+      const named = { artist: hit.artist || p.artist, title: hit.title };
+      if (known.some((k) => sameAlbum(k, named)) || out.some((k) => sameAlbum(k, named))) continue;
+      out.push({ ...p, ...named, year: hit.year ?? p.year, cover: hit.cover, url: hit.url, checked: true });
+    } catch {
+      reachable = false;
+      break;
+    }
+  }
+  // MusicBrainz down: the picks as they came, marked unchecked.
+  if (!reachable && !out.length) return picks.slice(0, 3).map((p) => ({ ...p, cover: null, url: null, checked: false }));
+  return out;
 }
 
 /** Cron: a few wishlist prices a run across users, each about once a day; push when one drops under target. */
