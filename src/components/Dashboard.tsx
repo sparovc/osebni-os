@@ -25,6 +25,7 @@ import DayPlan from "./DayPlan";
 import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
 import Garage from "./Garage";
+import Kitchen, { ShoppingCard } from "./Kitchen";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -51,7 +52,8 @@ type View =
   | "markets"
   | "news"
   | "outside"
-  | "garage";
+  | "garage"
+  | "kitchen";
 type Draft = {
   id?: string;
   title: string;
@@ -72,6 +74,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "news", label: "News" },
   { id: "outside", label: "Outside" },
   { id: "garage", label: "Garage" },
+  { id: "kitchen", label: "Kitchen" },
 ];
 
 const FINANCE_PARTS = [
@@ -79,6 +82,11 @@ const FINANCE_PARTS = [
   { id: "budget", label: "Budget" },
   { id: "markets", label: "Markets" },
   { id: "plan", label: "Excel plan" },
+];
+const KITCHEN_PARTS = [
+  { id: "list", label: "Shopping list" },
+  { id: "recipes", label: "Recipes" },
+  { id: "ideas", label: "Ideas" },
 ];
 const OUTSIDE_PARTS = [
   { id: "weather", label: "Weather" },
@@ -236,6 +244,9 @@ export default function Dashboard() {
   const [sub, setSub] = useState("");
   const finPart = FINANCE_PARTS.some((p) => p.id === sub) ? sub : "portfolio";
   const outPart = OUTSIDE_PARTS.some((p) => p.id === sub) ? sub : "weather";
+  const kitPart = KITCHEN_PARTS.some((p) => p.id === sub) ? sub : "list";
+  // Bumped when the command line adds to the shopping list, so the Today card reloads.
+  const [shopKey, setShopKey] = useState(0);
   // Settings open in a drawer over the page, at a section ("profile", "news" …).
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
   useEffect(() => {
@@ -652,7 +663,7 @@ export default function Dashboard() {
     const text = cmd.trim();
     if (!text) {
       setFlash(
-        "Try “tomorrow 3pm coffee with Maja and buy milk by Friday”, or “n: gift idea”.",
+        "Try “tomorrow 3pm coffee with Maja and buy milk by Friday”, “n: gift idea” or “k: milk, eggs” for the shopping list.",
       );
       return;
     }
@@ -663,6 +674,22 @@ export default function Dashboard() {
       const quick = text.match(/^(n|z|note|zapisek)\s*:\s*(.+)$/i);
       if (quick) {
         setFlash(await saveItems([{ type: "note", text: quick[2].trim() }]));
+        setCmd("");
+        return;
+      }
+      // "k: milk, eggs" (kupi / buy / shop) goes straight to the shopping list.
+      const shop = text.match(/^(k|kupi|buy|shop)\s*:\s*(.+)$/i);
+      if (shop) {
+        const r = await api<{ added?: number }>("/api/kitchen", "POST", {
+          type: "items",
+          text: shop[2],
+        });
+        setFlash(
+          r.added
+            ? `Added ${r.added} to the shopping list.`
+            : "Already on the shopping list.",
+        );
+        setShopKey((k) => k + 1);
         setCmd("");
         return;
       }
@@ -1251,6 +1278,10 @@ export default function Dashboard() {
               </button>
             </section>
 
+            <ShoppingCard
+              onMore={() => go("kitchen", "list")}
+              refreshKey={shopKey}
+            />
             <News compact onMore={() => go("news")} />
             <Budget compact onMore={() => go("markets", "budget")} />
             <WeatherCard
@@ -1391,6 +1422,18 @@ export default function Dashboard() {
       )}
 
       {view === "garage" && <Garage today={today} />}
+
+      {view === "kitchen" && (
+        <>
+          <SubTabs
+            label="Kitchen"
+            tabs={KITCHEN_PARTS}
+            value={kitPart}
+            onChange={(p) => go("kitchen", p)}
+          />
+          <Kitchen key={shopKey} part={kitPart} onPart={(p) => go("kitchen", p)} />
+        </>
+      )}
 
       {view === "notes" && (
         <div className="single">

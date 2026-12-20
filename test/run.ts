@@ -89,6 +89,7 @@ import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 import { dayOf, findBalances, findLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
+import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
 // Ukazna vrstica
@@ -1916,3 +1917,78 @@ Lokacija: Kranj`);
   assert.equal(serviceDue({ next_day: null, next_km: 200000 }, "2026-12-20", 190000), false);
 }
 console.log("Garaža: OK");
+{
+  // Kitchen: a recipe page with schema.org data (HowToSection groups, ISO times, entities).
+  const page = `<html><head><meta property="og:image" content="https://img.example/r.jpg"><script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"x"},{"@type":["Recipe"],"name":"Pi&scaron;&#269;anec s curryjem",
+"recipeYield":["4","4 porcije"],"prepTime":"PT15M","cookTime":"PT30M",
+"recipeIngredient":["500 g pi&#353;&#269;an&#269;jih prsi","1 &lt;b&gt;&#269;ebula&lt;/b&gt;","2 &#382;lici curryja"],
+"recipeInstructions":[{"@type":"HowToSection","name":"Priprava","itemListElement":[{"@type":"HowToStep","text":"Nare&#382;i meso."},{"@type":"HowToStep","text":"Prepra&#382;i &#269;ebulo."}]}]}]}
+</script></head></html>`;
+  const r = parseRecipeHtml(page);
+  assert.equal(r.title, "Piščanec s curryjem");
+  assert.deepEqual([r.servings, r.minutes, r.image], [4, 45, "https://img.example/r.jpg"]);
+  assert.deepEqual(r.ingredients, ["500 g piščančjih prsi", "1 čebula", "2 žlici curryja"]);
+  assert.deepEqual(r.steps, ["Nareži meso.", "Prepraži čebulo."]);
+  assert.equal(isoMinutes("PT1H30M"), 90);
+  assert.equal(isoMinutes("P0DT0H20M"), 20);
+  assert.equal(isoMinutes("20 min"), null);
+  assert.equal(servingsOf("Serves 6"), 6);
+  // A page without recipe data: just the title.
+  assert.deepEqual(parseRecipeHtml("<title>Moja juha</title>").title, "Moja juha");
+  // Pasted text with headings.
+  const t = parseRecipeText(`Palačinke
+
+Za 4 osebe, 20 min
+Sestavine:
+- 2 jajci
+- 250 ml mleka
+- 120 g moke
+- ščepec soli
+Postopek:
+1. Zmešaj vse sestavine.
+2. Peci na vroči ponvi.`);
+  assert.deepEqual([t.title, t.servings, t.minutes], ["Palačinke", 4, 20]);
+  assert.deepEqual(t.ingredients, ["2 jajci", "250 ml mleka", "120 g moke", "ščepec soli"]);
+  assert.deepEqual(t.steps, ["Zmešaj vse sestavine.", "Peci na vroči ponvi."]);
+  // Quantities and scaling.
+  assert.deepEqual(splitQty("200 g moke"), { qty: "200 g", name: "moke" });
+  assert.deepEqual(splitQty("200g moke"), { qty: "200 g", name: "moke" });
+  assert.deepEqual(splitQty("2-3 stroki česna"), { qty: "2-3 stroki", name: "česna" });
+  assert.deepEqual(splitQty("1 lb ground beef"), { qty: "1 lb", name: "ground beef" });
+  assert.deepEqual(splitQty("sol in poper"), { qty: "", name: "sol in poper" });
+  assert.equal(scaleLine("200 g moke", 1.5), "300 g moke");
+  assert.equal(scaleLine("1 čebula", 0.5), "½ čebula");
+  assert.equal(scaleLine("3 jajca", 1.5), "4½ jajca");
+  assert.equal(scaleLine("ščepec soli", 2), "ščepec soli");
+  // Aisles.
+  assert.equal(aisleOf("500 g piščančjih prsi"), "meat");
+  assert.equal(aisleOf("1 l mleka"), "dairy");
+  assert.equal(aisleOf("100 g ribanega sira"), "dairy");
+  assert.equal(aisleOf("Paradižnik"), "produce");
+  assert.equal(aisleOf("a bunch of coriander"), "produce");
+  assert.equal(aisleOf("spaghetti"), "pantry");
+  assert.equal(aisleOf("kisla smetana"), "dairy");
+  assert.equal(aisleOf("toaletni papir"), "household");
+  assert.equal(aisleOf("pivo"), "drinks");
+  assert.equal(aisleOf("baterije"), "other");
+  // Recipes name things in the genitive: "300 g moke", "2 stroka česna", "50 g masla".
+  assert.deepEqual(["300 g moke", "2 stroka česna", "50 g masla", "ščepec popra", "1 dl vode", "100 g skute"].map(aisleOf), ["pantry", "produce", "dairy", "pantry", "drinks", "dairy"]);
+  // Same item on a list; several items in one line.
+  assert.equal(itemKey("200 g Moke"), itemKey("moka"));
+  assert.notEqual(itemKey("mleko"), itemKey("moka"));
+  assert.equal(itemKey("6 jajc"), itemKey("3 jajci"));
+  assert.equal(itemKey("375 ml mleka"), itemKey("mleko"));
+  assert.equal(itemKey("2 eggs"), itemKey("egg"));
+  assert.equal(itemKey("tomatoes"), itemKey("Tomato"));
+  assert.equal(itemKey("banane"), itemKey("banana"));
+  assert.deepEqual(splitItems("milk, 6 eggs; bread\n- butter"), ["milk", "6 eggs", "bread", "butter"]);
+  // Foods the user doesn't eat, with Slovenian endings.
+  assert.deepEqual(
+    avoidedIn(["2 jabolki", "1 dl rdečega vina", "sol"], "apples, jabolka, rdeče vino, red wine").map((a) => a.food),
+    ["jabolka", "rdeče vino"],
+  );
+  assert.deepEqual(avoidedIn(["2 apples, peeled", "a splash of red wine"], "apple, red wine").map((a) => a.food), ["apple", "red wine"]);
+  assert.deepEqual(avoidedIn(["shredded cheese", "white wine"], "red wine"), []);
+}
+console.log("Kuhinja: OK");

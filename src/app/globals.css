@@ -954,3 +954,49 @@ a.gr-ad-t:hover { text-decoration: underline; }
   .gr-ad { grid-template-columns: 52px minmax(0, 1fr) auto; }
   .gr-img { width: 52px; height: 40px; }
 }
+
+/* Kitchen: shopping list by aisle, recipes, ideas. */
+.kitchen h3 { margin: 0; font: 800 15px/1.2 Archivo, sans-serif; }
+.shop-add { margin: 4px 0 6px; }
+.shop-aisle { margin-top: 12px; }
+.shop-aisle h3 { font: 700 12px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); margin-bottom: 2px; }
+.shop-items li { padding: 4px 0; }
+.shop-items label.what { flex: 1; min-height: 40px; cursor: pointer; }
+.shop-items input[type="checkbox"] { width: 24px; height: 24px; }
+.shop-items li.done span { text-decoration: line-through; color: var(--mut); }
+.shop-done { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
+.shop-done summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.shop-card .shop-items li { padding: 2px 0; }
+.chips .rc-search { flex: 1 1 180px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.kitchen .tr-set input, .kitchen .tr-set textarea, .rc-avoid input, .rc-made input {
+  padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; width: 100%;
+}
+.rc-read { display: grid; gap: 10px; }
+.rc-read label, .rc-avoid label { display: grid; gap: 4px; font: 600 14px "Archivo Narrow", sans-serif; color: var(--mut); }
+.rc-read label small { font-weight: 400; }
+.rc-sum { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; width: 100%; align-items: center; }
+.rc-sum:hover { text-decoration: none; }
+.rc-sum:hover b { text-decoration: underline; }
+.rc-img { width: 72px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.rc-img-none { display: grid; place-items: center; font-size: 24px; }
+.rc-t { display: grid; gap: 2px; }
+.rc-t b { font: 800 16px/1.2 Archivo, sans-serif; }
+.rc-stars { color: #e2a400; letter-spacing: 1px; }
+.rc-try { justify-self: start; background: var(--lime); color: #111; border-radius: 999px; padding: 1px 8px; font-weight: 700; font-size: 12px; }
+.rc-warn { justify-self: start; background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); border-radius: 8px; padding: 2px 8px; font-weight: 600; }
+p.rc-warn { margin: 0; }
+.rc-body { display: grid; gap: 14px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.rc-ing-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc-serv { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.rc-serv .chip { min-width: 36px; padding: 4px 0; }
+.rc-ing li { padding: 4px 0; }
+.rc-steps { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.rc-made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rc-made input { flex: 1 1 200px; width: auto; }
+.rc-rate { display: inline-flex; }
+.rc-rate button { border: 0; background: none; font-size: 26px; line-height: 1; padding: 2px; color: var(--line); cursor: pointer; min-width: 34px; min-height: 40px; }
+.rc-rate button.on { color: #e2a400; }
+.rc-avoid { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.rc-avoid label { flex: 1 1 260px; }
+.idea p { margin: 4px 0; }
+.idea .row-btns { align-items: center; margin-top: 8px; }
