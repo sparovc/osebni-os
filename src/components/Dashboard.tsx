@@ -29,6 +29,7 @@ import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
 import Study, { StudyCard } from "./Study";
 import Music, { MusicCard } from "./Music";
+import Diy, { DiyCard } from "./Diy";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -58,7 +59,8 @@ type View =
   | "garage"
   | "kitchen"
   | "study"
-  | "music";
+  | "music"
+  | "diy";
 type Draft = {
   id?: string;
   title: string;
@@ -82,6 +84,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "garage", label: "Garage" },
   { id: "kitchen", label: "Kitchen" },
   { id: "music", label: "Music" },
+  { id: "diy", label: "DIY" },
 ];
 
 const FINANCE_PARTS = [
@@ -1299,6 +1302,7 @@ export default function Dashboard() {
             />
             <MealsCard onMore={() => go("kitchen", "meals")} />
             <MusicCard onMore={(p) => go("music", p)} />
+            <DiyCard onMore={() => go("diy")} />
             <News compact onMore={() => go("news")} />
             <Budget compact onMore={() => go("markets", "budget")} />
             <WeatherCard
@@ -1469,6 +1473,8 @@ export default function Dashboard() {
           <Music part={musPart} onPart={(p) => go("music", p)} />
         </>
       )}
+
+      {view === "diy" && <Diy />}
 
       {view === "notes" && (
         <div className="single">
