@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
@@ -21,6 +20,7 @@ import TickerTape from "./TickerTape";
 import Budget from "./Budget";
 import News from "./News";
 import EventReminder from "./EventReminder";
+import SettingsDrawer from "./SettingsDrawer";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -186,6 +186,14 @@ export default function Dashboard() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [peek, setPeek] = useState<CalEvent | null>(null);
+  // Settings open in a drawer over the page, at a section ("profile", "news" …).
+  const [settingsAt, setSettingsAt] = useState<string | null>(null);
+  useEffect(() => {
+    const open = (e: Event) =>
+      setSettingsAt((e as CustomEvent<string>).detail || "profile");
+    addEventListener("oos:settings", open);
+    return () => removeEventListener("oos:settings", open);
+  }, []);
   // Where the device is now: the briefing's weather is for this place, not only the home one.
   const here = useHere();
   useEffect(() => {
@@ -264,7 +272,8 @@ export default function Dashboard() {
         e.ctrlKey ||
         e.altKey ||
         /INPUT|TEXTAREA|SELECT/.test(el.tagName) ||
-        el.isContentEditable
+        el.isContentEditable ||
+        document.body.classList.contains("drawer-open")
       )
         return;
       const v = VIEWS[Number(e.key) - 1];
@@ -849,13 +858,14 @@ export default function Dashboard() {
           <div className="date">{now ? dayFmt.format(now) : ""}</div>
         </div>
         <div className="top-r">
-          <Link
-            href="/settings"
+          <button
             className="me"
             aria-label="Settings and profile"
+            aria-haspopup="dialog"
+            onClick={() => setSettingsAt("profile")}
           >
             {me?.name || me?.username || "Profile"} · Settings
-          </Link>
+          </button>
           <div className="wx" aria-live="polite">
             {w?.now && w.now.temp !== null ? (
               <button
@@ -1085,9 +1095,12 @@ export default function Dashboard() {
               {cal && cal.calendars.length === 0 && (
                 <p className="muted">
                   No calendars linked.{" "}
-                  <Link href="/settings">
+                  <button
+                    className="link"
+                    onClick={() => setSettingsAt("calendars")}
+                  >
                     Link Google, Apple or your school calendar
-                  </Link>
+                  </button>
                   .
                 </p>
               )}
@@ -1556,6 +1569,19 @@ export default function Dashboard() {
             ×
           </button>
         </div>
+      )}
+      {settingsAt && (
+        <SettingsDrawer
+          at={settingsAt}
+          onClose={() => {
+            setSettingsAt(null);
+            // Calendars, place or name may have changed.
+            loadCal();
+            api<Me>("/api/me")
+              .then(setMe)
+              .catch(() => {});
+          }}
+        />
       )}
     </div>
   );

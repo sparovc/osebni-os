@@ -23,6 +23,7 @@ import { feelsLike } from "../src/lib/arso";
 import {
   buildStories,
   cleanPrefs as cleanNewsPrefs,
+  moversFor,
   cleanText,
   judge,
   parseFeed,
@@ -1660,6 +1661,15 @@ console.log("Proračun: OK");
   assert.equal(trump.level, 4);
   assert.ok(trump.ai);
   assert.equal(trump.why, "Trade talks");
+  assert.equal(trump.ruleLevel, 3);
+  assert.equal(trump.aiLevel, 4);
+  // "May move": by keyword, at most three, none for minor stories.
+  assert.deepEqual(moversFor("ECB raises rates as oil jumps; gold steady, Nvidia and Tesla fall"), ["BZ=F", "GC=F", "EURUSD=X"]);
+  assert.deepEqual(moversFor("BMW recalls 100,000 cars"), ["BMW.DE"]);
+  assert.deepEqual(moversFor("Olimpija wins the derby"), []);
+  assert.deepEqual(moversFor("Evropska komisija predlagala nova pravila"), []);
+  assert.deepEqual(moversFor("Tečaj evra je padel"), ["EURUSD=X"]);
+  assert.deepEqual(all.find((s) => /Olimpija/.test(s.title))?.movers ?? [], []);
   const mine = buildStories(rows, prefs); // no BBC, no sport, no Trump
   assert.deepEqual(mine.map((s) => s.title.includes("Kyiv")), [true]);
   const noDw = buildStories(rows, cleanNewsPrefs({ sourcesOff: ["dw"] }));

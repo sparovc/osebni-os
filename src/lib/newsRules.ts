@@ -241,9 +241,47 @@ export type Story = {
   why: string | null;
   reasons: string[];
   ai: boolean;
+  /** What the keyword rules alone gave, and what the AI gave (null until rated). */
+  ruleLevel: number;
+  aiLevel: number | null;
   boosted: boolean;
   also: { source: SourceId; link: string; id: string }[];
+  /** Market symbols the story may move (by keyword), at most three. */
+  movers: string[];
 };
+
+/**
+ * Keyword → Yahoo symbol for "may move" chips. Checked against the title and summary, in this order.
+ * Names stay short because they are shown as chips.
+ */
+export const MOVERS: { re: RegExp; symbol: string; label: string }[] = [
+  { re: /\b(oil|crude|opec|brent|nafta|nafte)\b/i, symbol: "BZ=F", label: "Brent" },
+  { re: /\b(gas prices?|natural gas|plin\w*)\b/i, symbol: "TTF=F", label: "EU gas" },
+  { re: /\b(gold|zlato|zlata)\b/i, symbol: "GC=F", label: "Gold" },
+  { re: /\b(ecb|ecb's|lagarde|euro ?zone|evr(o|a|u|om)|evrsk\w*|ecb-ja)\b/i, symbol: "EURUSD=X", label: "EUR/USD" },
+  { re: /\b(fed|powell|treasury|wall street|s&p|nasdaq|dow jones|tariffs?|carin\w*)\b/i, symbol: "^GSPC", label: "S&P 500" },
+  { re: /\b(dax|bundestag|merz|germany's economy|german economy)\b/i, symbol: "^GDAXI", label: "DAX" },
+  { re: /\b(bitcoin|crypto\w*|kriptovalut\w*)\b/i, symbol: "BTC-USD", label: "Bitcoin" },
+  { re: /\bnvidia\b/i, symbol: "NVDA", label: "NVDA" },
+  { re: /\b(apple|iphone)\b/i, symbol: "AAPL", label: "AAPL" },
+  { re: /\b(microsoft|openai)\b/i, symbol: "MSFT", label: "MSFT" },
+  { re: /\b(google|alphabet|gemini)\b/i, symbol: "GOOGL", label: "GOOGL" },
+  { re: /\b(tesla|musk)\b/i, symbol: "TSLA", label: "TSLA" },
+  { re: /\b(amazon)\b/i, symbol: "AMZN", label: "AMZN" },
+  { re: /\b(meta|facebook|instagram|zuckerberg)\b/i, symbol: "META", label: "META" },
+  { re: /\b(bmw)\b/i, symbol: "BMW.DE", label: "BMW" },
+  { re: /\b(mercedes|daimler)\b/i, symbol: "MBG.DE", label: "Mercedes" },
+  { re: /\b(volkswagen|vw|porsche|audi)\b/i, symbol: "VOW3.DE", label: "VW" },
+  { re: /\b(krka)\b/i, symbol: "KRKG.LJ", label: "Krka" },
+  { re: /\b(petrol d\.?d\.?|nlb)\b/i, symbol: "NLBR.LJ", label: "NLB" },
+];
+
+/** Symbols a headline may move, by keyword; at most three. */
+export function moversFor(text: string): string[] {
+  const out: string[] = [];
+  for (const m of MOVERS) if (m.re.test(text) && !out.includes(m.symbol)) out.push(m.symbol);
+  return out.slice(0, 3);
+}
 
 /**
  * Stories for one reader: gossip and switched-off sources dropped, the same story from several outlets
@@ -269,7 +307,7 @@ export function buildStories(rows: NewsRow[], prefs: NewsPrefs): Story[] {
     if (topicsOff.has(topic)) continue;
     const sources = new Set(g.members.map((m) => m.r.source));
     let level = g.lead.level;
-    const reasons = r.aiLevel != null ? [`AI: level ${r.aiLevel}`] : [...r.reasons];
+    const reasons = [...r.reasons];
     if (sources.size >= 3 && level < 4) {
       level++;
       reasons.push(`${sources.size} outlets +1`);
@@ -292,8 +330,11 @@ export function buildStories(rows: NewsRow[], prefs: NewsPrefs): Story[] {
       why: r.aiWhy,
       reasons,
       ai: r.aiLevel != null,
+      ruleLevel: r.level,
+      aiLevel: r.aiLevel,
       boosted: p.boosted,
       also: g.members.slice(1).filter((m, i, a) => m.r.source !== r.source && a.findIndex((x) => x.r.source === m.r.source) === i).map((m) => ({ source: m.r.source, link: m.r.link, id: m.r.id })),
+      movers: p.level >= 3 ? moversFor(`${r.title} . ${r.summary}`) : [],
     });
   }
   return out;

@@ -34,6 +34,9 @@ const label = (i: Item) => {
  */
 export default function TickerTape({ onOpen }: { onOpen: () => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
+  const [news, setNews] = useState<
+    { id: string; title: string; level: number }[]
+  >([]);
   const row = useRef<HTMLDivElement>(null);
   const [dur, setDur] = useState(60);
 
@@ -44,14 +47,26 @@ export default function TickerTape({ onOpen }: { onOpen: () => void }) {
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => !off && j?.items && setItems(j.items))
         .catch(() => {});
+    // Major news (level 4+) of the last 12 hours rides along.
+    const loadNews = () =>
+      fetch("/api/news?top=1")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => !off && Array.isArray(j?.top) && setNews(j.top))
+        .catch(() => {});
     load();
+    loadNews();
     const t = setInterval(
       () => document.visibilityState === "visible" && load(),
       120_000,
     );
+    const tn = setInterval(
+      () => document.visibilityState === "visible" && loadNews(),
+      300_000,
+    );
     return () => {
       off = true;
       clearInterval(t);
+      clearInterval(tn);
     };
   }, []);
 
@@ -63,7 +78,7 @@ export default function TickerTape({ onOpen }: { onOpen: () => void }) {
   useLayoutEffect(() => {
     const w = row.current?.scrollWidth ?? 0;
     if (w) setDur(Math.max(20, Math.round(w / SPEED)));
-  }, [live.length]);
+  }, [live.length, news.length]);
 
   if (!live.length) return null;
   const list = (hidden: boolean) => (
@@ -72,6 +87,12 @@ export default function TickerTape({ onOpen }: { onOpen: () => void }) {
       ref={hidden ? undefined : row}
       aria-hidden={hidden || undefined}
     >
+      {news.map((n) => (
+        <span key={n.id} className="tape-i tape-n">
+          <b>L{n.level}</b>{" "}
+          {n.title.length > 90 ? `${n.title.slice(0, 88)}…` : n.title}
+        </span>
+      ))}
       {live.map((i) => (
         <span key={i.symbol} className="tape-i">
           <b>{label(i)}</b> {fmt(i.quote.price)}{" "}
@@ -87,7 +108,7 @@ export default function TickerTape({ onOpen }: { onOpen: () => void }) {
     <button
       className="tape"
       onClick={onOpen}
-      aria-label="Watchlist prices today. Open Finance"
+      aria-label={`Watchlist prices today${news.length ? " and major news" : ""}. Open Finance`}
       title="Open Finance"
     >
       <div className="tape-track" style={{ animationDuration: `${dur}s` }}>
