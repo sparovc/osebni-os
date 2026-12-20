@@ -52,11 +52,11 @@ export function initials(name: string) {
 }
 
 /**
- * The briefing's short form: P- (lecture), eP- (e-lecture) or V- (tutorial) + the course initials,
- * e.g. "eP-TO", "P-MIS", "V-OV". The type comes from the title's own marker ("(e-P-)", "- vaje") or
- * from the event's kind; group numbers ("-1. skupina", "(V-2)") are left out. Other titles stay as they are.
+ * A timetable slot's course and type: "Teorije organizacije (e-P-) UNI-redni" → { code: "eP", name:
+ * "Teorije organizacije" }. The type comes from the title's own marker ("(e-P-)", "- vaje") or from the
+ * event's kind; group numbers ("-1. skupina", "(V-2)") are left out. Null for anything that isn't a class.
  */
-export function shortTitle(t: string, kind?: string) {
+export function courseOf(t: string, kind?: string): { code: "P" | "eP" | "V"; name: string } | null {
   const clean = cleanTitle(t);
   // "(e-P-)", "(P-)", "(V-2)", "(e-V-)"
   const m = clean.match(/\(\s*(e-)?([PV])(?:\s*-\s*[\p{L}\p{N}.]*)?\s*\)/iu);
@@ -73,7 +73,7 @@ export function shortTitle(t: string, kind?: string) {
       name = clean.slice(0, s.index);
     } else if (kind === "lecture" || kind === "electure" || kind === "exercise") {
       code = kind === "electure" ? "eP" : kind === "lecture" ? "P" : "V";
-    } else return clean;
+    } else return null;
   }
   // The key has only P-, eP- and V-: an online tutorial is still V-; an online lecture marked only as P.
   if (code === "eV") code = "V";
@@ -84,5 +84,14 @@ export function shortTitle(t: string, kind?: string) {
     .replace(/\s*[-–,]?\s*\(?skupina\s*\d+\)?/i, "")
     .replace(/\s{2,}/g, " ")
     .trim();
-  return name ? `${code}-${initials(name)}` : clean;
+  return name ? { code: code as "P" | "eP" | "V", name } : null;
+}
+
+/**
+ * The briefing's short form: P- (lecture), eP- (e-lecture) or V- (tutorial) + the course initials,
+ * e.g. "eP-TO", "P-MIS", "V-OV". Other titles stay as they are.
+ */
+export function shortTitle(t: string, kind?: string) {
+  const c = courseOf(t, kind);
+  return c ? `${c.code}-${initials(c.name)}` : cleanTitle(t);
 }

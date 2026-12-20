@@ -380,6 +380,39 @@ create table if not exists meal_log (
   unique (user_id, day)
 );
 alter table users add column if not exists meal_prefs jsonb;
+-- Study: courses (ECTS, grade, e-classroom link) and exams / hand-ins with reminders 7 and 1 day before.
+create table if not exists courses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  short text,
+  ects numeric(4,1),
+  year int,
+  status text not null default 'active',
+  grade int,
+  link text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists courses_user on courses (user_id, created_at);
+create table if not exists exams (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  course_id uuid references courses(id) on delete set null,
+  title text not null,
+  kind text not null default 'exam',
+  day date not null,
+  time text,
+  place text,
+  note text,
+  done boolean not null default false,
+  result text,
+  source text,
+  created_at timestamptz not null default now()
+);
+create index if not exists exams_user on exams (user_id, day);
+create unique index if not exists exams_source on exams (user_id, source) where source is not null;
+alter table users add column if not exists study_prefs jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
