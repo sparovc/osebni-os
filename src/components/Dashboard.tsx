@@ -26,6 +26,7 @@ import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
 import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
+import Meals, { MealsCard } from "./Meals";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -87,6 +88,7 @@ const KITCHEN_PARTS = [
   { id: "list", label: "Shopping list" },
   { id: "recipes", label: "Recipes" },
   { id: "ideas", label: "Ideas" },
+  { id: "meals", label: "Student meals" },
 ];
 const OUTSIDE_PARTS = [
   { id: "weather", label: "Weather" },
@@ -1282,6 +1284,7 @@ export default function Dashboard() {
               onMore={() => go("kitchen", "list")}
               refreshKey={shopKey}
             />
+            <MealsCard onMore={() => go("kitchen", "meals")} />
             <News compact onMore={() => go("news")} />
             <Budget compact onMore={() => go("markets", "budget")} />
             <WeatherCard
@@ -1431,7 +1434,11 @@ export default function Dashboard() {
             value={kitPart}
             onChange={(p) => go("kitchen", p)}
           />
-          <Kitchen key={shopKey} part={kitPart} onPart={(p) => go("kitchen", p)} />
+          {kitPart === "meals" ? (
+            <Meals />
+          ) : (
+            <Kitchen key={shopKey} part={kitPart} onPart={(p) => go("kitchen", p)} />
+          )}
         </>
       )}
 
