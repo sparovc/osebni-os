@@ -464,6 +464,37 @@ create table if not exists music_vinyl (
 create index if not exists music_vinyl_user on music_vinyl (user_id, created_at);
 create index if not exists music_vinyl_due on music_vinyl (checked_at) where not got and release_id is not null;
 alter table users add column if not exists music_prefs jsonb;
+-- DIY: practical projects (room, car, builds) on a board: idea → doing → done, with steps and parts with prices.
+create table if not exists diy_projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  title text not null,
+  category text not null default 'other',
+  status text not null default 'idea',
+  budget numeric,
+  note text,
+  link text,
+  due date,
+  started_at timestamptz,
+  done_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists diy_projects_user on diy_projects (user_id, status);
+create table if not exists diy_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  project_id uuid not null references diy_projects(id) on delete cascade,
+  type text not null,
+  text text not null,
+  price numeric,
+  qty numeric not null default 1,
+  link text,
+  done boolean not null default false,
+  done_at timestamptz,
+  from_ai boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists diy_items_project on diy_items (project_id, type, created_at);
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

@@ -123,6 +123,7 @@ import {
   splitArtistTitle,
   vinylAlert,
 } from "../src/lib/music";
+import { cleanPlan, parseLines, parsePrice, projectSums, totals, type DiyItem, type DiyProject } from "../src/lib/diy";
 import { cleanMusicPrefs } from "../src/lib/musicDb";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
@@ -2610,3 +2611,67 @@ console.log("Študij: OK");
   assert.equal(cleanMusicPrefs({ lastfm: "old" }).listenbrainz, null);
 }
 console.log("Glasba: OK");
+
+// DIY projects: money, progress, pasted lists and the AI plan.
+{
+  const item = (type: "step" | "part", text: string, more: Partial<DiyItem> = {}): DiyItem => ({
+    id: text,
+    project_id: "p",
+    type,
+    text,
+    price: null,
+    qty: 1,
+    link: null,
+    done: false,
+    done_at: null,
+    from_ai: false,
+    ...more,
+  });
+  const p: DiyProject = {
+    id: "p",
+    title: "LED behind the desk",
+    category: "room",
+    status: "doing",
+    budget: 40,
+    note: null,
+    link: null,
+    due: null,
+    started_at: null,
+    done_at: null,
+    created_at: "2026-12-01T10:00:00Z",
+    items: [
+      item("step", "Measure", { done: true }),
+      item("step", "Stick the strip"),
+      item("part", "LED strip 5 m", { price: 19.99, qty: 2, done: true, done_at: "2026-12-10T10:00:00Z" }),
+      item("part", "Tape", { price: 4.5 }),
+      item("part", "Cable clips"),
+    ],
+  };
+  const s = projectSums(p);
+  assert.deepEqual(
+    [s.planned, s.spent, s.toBuy, s.unpriced, s.stepsDone, s.steps, s.over, s.next],
+    [44.48, 39.98, 4.5, 1, 1, 2, 4.48, "Stick the strip"],
+  );
+  const done: DiyProject = { ...p, id: "q", status: "done", items: [item("part", "Paint", { price: 12, done: true, done_at: "2026-11-02T10:00:00Z" })] };
+  const idea: DiyProject = { ...p, id: "r", status: "idea", items: [item("part", "Wheels", { price: 400 })] };
+  assert.deepEqual(totals([p, done, idea], "2026-12"), { spentMonth: 39.98, spentAll: 51.98, toBuy: 4.5 });
+  assert.equal(parsePrice("12,50 €"), 12.5);
+  assert.equal(parsePrice("1.299,00"), 1299);
+  assert.equal(parsePrice("€0,99"), 0.99);
+  assert.equal(parsePrice("abc"), null);
+  assert.deepEqual(
+    parseLines("- LED trak 5 m; 19,99 €; 2\nVijaki M4 x10\nSpray paint matte black 7,90 €\n• Plywood 18 mm | 35 | 1\n# skip", "part").map((x) => [x.text, x.price, x.qty]),
+    [
+      ["LED trak 5 m", 19.99, 2],
+      ["Vijaki M4", null, 10],
+      ["Spray paint matte black", 7.9, 1],
+      ["Plywood 18 mm", 35, 1],
+    ],
+  );
+  assert.deepEqual(parseLines("1. Measure the wall\n2) Buy parts\n[ ] Mount", "step").map((x) => x.text), ["Measure the wall", "Buy parts", "Mount"]);
+  assert.deepEqual(cleanPlan({ steps: ["Measure", "measure", "x", 3, "1. Cut boards"], parts: ["LED strip", "Clips"] }, ["led strip"]), {
+    steps: ["Measure", "Cut boards"],
+    parts: ["Clips"],
+  });
+}
+console.log("DIY: OK");
