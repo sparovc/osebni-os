@@ -52,6 +52,8 @@ Napiši po svoje, v angleščini ali slovenščini, tudi več stvari naenkrat, n
    | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | Neobvezno, za povezavo z OneDrive (glej spodaj). Skrivnosti ne deli z nikomer. |
    | `MS_TENANT` | Neobvezno. Privzeto `common`. Če si aplikacijo registriral samo za osebne račune, nastavi `consumers`. |
    | `CRON_SECRET` | Poljubno dolgo naključno besedilo. Vercel ga sam pošlje svojemu dnevnemu časovniku. |
+   | `LASTFM_API_KEY` | Neobvezno, za zavihek Music (kaj poslušaš): brezplačen ključ na last.fm/api/account/create. Vsak uporabnik nato v zavihku vpiše svoje Last.fm uporabniško ime. |
+   | `DISCOGS_TOKEN` | Neobvezno. Osebni žeton z discogs.com/settings/developers: omogoči iskanje plošč po imenu. Cene vinilov delujejo tudi brez njega (prilepiš povezavo do plošče). |
 
    Stare spremenljivke `APP_PASSWORD` in `CAL_*` niso več v uporabi; koledarje vsak poveže sam v Settings. Lahko jih izbrišeš.
 3. **Redeploy**, nato odpri stran, ustvari račun in poveži koledarje.

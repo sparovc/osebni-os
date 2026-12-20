@@ -93,6 +93,28 @@ import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeTe
 import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
 import { average, countdown, courseFromEvent, daysUntil, examKind, examLabel, matchCourse, reminderToday, shortDate, urgency } from "../src/lib/study";
 import { cleanStudyPrefs } from "../src/lib/studyDb";
+import {
+  ago,
+  albumKey,
+  cleanPicks,
+  lastfmError,
+  lastfmImage,
+  parseAlbumInfo,
+  parseDiscogsMaster,
+  parseDiscogsRelease,
+  parseDiscogsSearch,
+  parseDiscogsStats,
+  parseDiscogsUrl,
+  parseRecent,
+  parseTopAlbums,
+  parseTopArtists,
+  parseTopTracks,
+  priceState,
+  sameAlbum,
+  splitArtistTitle,
+  vinylAlert,
+} from "../src/lib/music";
+import { cleanMusicPrefs } from "../src/lib/musicDb";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
@@ -2220,3 +2242,182 @@ console.log("Študentski boni: OK");
 }
 console.log("Študij: OK");
 
+
+// Glasba
+{
+  const img = (h: string) => [
+    { size: "small", "#text": `https://lastfm.freetls.fastly.net/i/u/34s/${h}.png` },
+    { size: "extralarge", "#text": `https://lastfm.freetls.fastly.net/i/u/300x300/${h}.png` },
+  ];
+  assert.equal(lastfmImage(img("abc")), "https://lastfm.freetls.fastly.net/i/u/300x300/abc.png");
+  assert.equal(lastfmImage(img("2a96cbd8b46e442fc41c2b86b821562f")), null);
+  assert.equal(lastfmImage([{ size: "large", "#text": "" }]), null);
+  assert.equal(lastfmImage(undefined), null);
+
+  assert.equal(lastfmError({ error: 6, message: "User not found" }), "Last.fm doesn't know that username.");
+  assert.match(lastfmError({ error: 17, message: "Login: User required to be logged in" })!, /Hide recent listening/);
+  assert.equal(lastfmError({ error: { code: "29", "#text": "Rate limit" } }), "Last.fm says: too many requests. Try again in a minute.");
+  assert.equal(lastfmError({ error: 13, message: "Invalid method signature" }), "Last.fm: Invalid method signature");
+  assert.equal(lastfmError({ recenttracks: {} }), null);
+
+  const recent = parseRecent({
+    recenttracks: {
+      track: [
+        { artist: { "#text": "Nirvana", mbid: "" }, name: "Lithium", album: { "#text": "Nevermind" }, image: img("n1"), url: "https://www.last.fm/music/Nirvana/_/Lithium", "@attr": { nowplaying: "true" } },
+        { artist: { "#text": "Deftones" }, name: "Digital Bath", album: { "#text": "White Pony" }, image: img("d1"), date: { uts: "1766256000", "#text": "20 Dec 2026, 18:40" } },
+        { artist: { "#text": "" }, name: "Broken" },
+      ],
+      "@attr": { user: "x", total: "1234", page: "1", perPage: "12", totalPages: "103" },
+    },
+  });
+  assert.equal(recent.total, 1234);
+  assert.equal(recent.tracks.length, 2);
+  assert.equal(recent.tracks[0].nowPlaying, true);
+  assert.equal(recent.tracks[0].at, null);
+  assert.equal(recent.tracks[1].at, "2025-12-20T18:40:00.000Z");
+  assert.equal(recent.tracks[1].album, "White Pony");
+  // One track comes as an object, none as "".
+  assert.equal(parseRecent({ recenttracks: { track: { artist: { "#text": "A" }, name: "B" }, "@attr": { total: "1" } } }).tracks.length, 1);
+  assert.deepEqual(parseRecent({ recenttracks: { track: "", "@attr": { total: "0" } } }), { total: 0, tracks: [] });
+
+  assert.deepEqual(parseTopArtists({ topartists: { artist: [{ name: "Deftones", playcount: "57", url: "https://www.last.fm/music/Deftones", image: img("2a96cbd8b46e442fc41c2b86b821562f") }] } }), [
+    { name: "Deftones", plays: 57, url: "https://www.last.fm/music/Deftones" },
+  ]);
+  assert.deepEqual(
+    parseTopAlbums({ topalbums: { album: [{ name: "White Pony", playcount: "21", artist: { name: "Deftones" }, image: img("wp"), url: "https://www.last.fm/music/Deftones/White+Pony" }] } }),
+    [{ artist: "Deftones", name: "White Pony", plays: 21, cover: "https://lastfm.freetls.fastly.net/i/u/300x300/wp.png", url: "https://www.last.fm/music/Deftones/White+Pony" }],
+  );
+  assert.equal(parseTopTracks({ toptracks: { track: [{ name: "Change", playcount: "9", artist: { name: "Deftones" } }] } })[0].plays, 9);
+  const info = parseAlbumInfo({ album: { name: "Dirt", artist: "Alice in Chains", image: img("dirt"), url: "https://www.last.fm/music/Alice+in+Chains/Dirt", userplaycount: 14, tags: { tag: [{ name: "Grunge" }] } } });
+  assert.equal(info?.plays, 14);
+  assert.deepEqual(info?.tags, ["grunge"]);
+  assert.equal(parseAlbumInfo({ album: { name: "X", artist: "Y", tags: "" } })?.plays, null);
+  assert.equal(parseAlbumInfo({}), null);
+
+  const now = new Date("2026-12-20T19:00:00Z"); // 20:00 in Ljubljana
+  assert.equal(ago(null, now), "");
+  assert.equal(ago("2026-12-20T18:59:40Z", now), "Just now");
+  assert.equal(ago("2026-12-20T18:35:00Z", now), "25 min ago");
+  assert.equal(ago("2026-12-20T15:30:00Z", now), "3 h ago");
+  assert.equal(ago("2026-12-20T07:05:00Z", now), "Today 08:05");
+  assert.equal(ago("2026-12-19T21:40:00Z", now), "Yesterday 22:40");
+  assert.equal(ago("2026-12-16T13:05:00Z", now), "Wed 14:05");
+  assert.equal(ago("2026-12-03T10:00:00Z", now), "3 Dec");
+
+  assert.deepEqual(splitArtistTitle("Nirvana - Nevermind"), { artist: "Nirvana", title: "Nevermind" });
+  assert.deepEqual(splitArtistTitle("  Bad Religion –  Suffer "), { artist: "Bad Religion", title: "Suffer" });
+  assert.deepEqual(splitArtistTitle("Jagged Little Pill by Alanis Morissette"), { artist: "Alanis Morissette", title: "Jagged Little Pill" });
+  assert.deepEqual(splitArtistTitle("Blink-182 - Enema of the State"), { artist: "Blink-182", title: "Enema of the State" });
+  assert.equal(splitArtistTitle("Nevermind"), null);
+
+  assert.equal(albumKey("Nevermind (Remastered)"), "nevermind");
+  assert.equal(albumKey("In Utero - 20th Anniversary Remaster"), "in utero");
+  assert.equal(albumKey("The Smashing Pumpkins"), "smashing pumpkins");
+  assert.equal(albumKey("Siamese Dream [Deluxe Edition]"), "siamese dream");
+  assert.ok(sameAlbum({ artist: "Beyoncé", title: "Lemonade" }, { artist: "Beyonce", title: "LEMONADE" }));
+  assert.ok(sameAlbum({ artist: "Simon & Garfunkel", title: "Bookends" }, { artist: "Simon and Garfunkel", title: "Bookends" }));
+  assert.ok(!sameAlbum({ artist: "Nirvana", title: "Nevermind" }, { artist: "Nirvana", title: "In Utero" }));
+
+  assert.deepEqual(parseDiscogsUrl("https://www.discogs.com/release/367084-Nirvana-Nevermind"), { kind: "release", id: 367084 });
+  assert.deepEqual(parseDiscogsUrl("https://www.discogs.com/de/master/13814-Nirvana-Nevermind"), { kind: "master", id: 13814 });
+  assert.deepEqual(parseDiscogsUrl("https://www.discogs.com/sell/release/2312417?ev=rb"), { kind: "release", id: 2312417 });
+  assert.deepEqual(parseDiscogsUrl("https://www.discogs.com/Nirvana-Nevermind/release/367084"), { kind: "release", id: 367084 });
+  assert.deepEqual(parseDiscogsUrl("https://www.discogs.com/master/view/13814"), { kind: "master", id: 13814 });
+  assert.equal(parseDiscogsUrl("https://www.discogs.com/artist/125246-Nirvana"), null);
+  assert.equal(parseDiscogsUrl("https://evil.example/release/1"), null);
+  assert.equal(parseDiscogsUrl("not a link"), null);
+
+  const rel = parseDiscogsRelease({
+    id: 367084,
+    title: "Nevermind",
+    artists: [{ name: "Nirvana", anv: "", join: "" }],
+    year: 1991,
+    country: "Europe",
+    formats: [{ name: "Vinyl", qty: "1", descriptions: ["LP", "Album"] }],
+    images: [{ type: "secondary", uri150: "https://i.discogs.com/b.jpg" }, { type: "primary", uri150: "https://i.discogs.com/a.jpg" }],
+    uri: "https://www.discogs.com/release/367084-Nirvana-Nevermind",
+    lowest_price: 21.5,
+    num_for_sale: 140,
+  });
+  assert.equal(rel?.artist, "Nirvana");
+  assert.equal(rel?.format, "Vinyl, LP, Album");
+  assert.equal(rel?.cover, "https://i.discogs.com/a.jpg");
+  assert.equal(rel?.lowest, 21.5);
+  assert.equal(rel?.forSale, 140);
+  const duo = parseDiscogsRelease({
+    id: 1,
+    title: "Collab",
+    artists: [{ name: "Tyler (2)", anv: "", join: "&" }, { name: "Kali*", anv: "", join: "," }],
+    formats: [{ name: "Vinyl", qty: "2", descriptions: ["LP"] }],
+    year: 0,
+    thumb: "",
+  });
+  assert.equal(duo?.artist, "Tyler & Kali");
+  assert.equal(duo?.format, "2×Vinyl, LP");
+  assert.equal(duo?.year, null);
+  assert.equal(duo?.cover, null);
+  assert.equal(duo?.url, "https://www.discogs.com/release/1");
+  const master = parseDiscogsMaster({ id: 13814, title: "Nevermind", artists: [{ name: "Nirvana" }], year: 1991, main_release: 367084, images: [{ type: "primary", uri: "https://i.discogs.com/m.jpg" }] });
+  assert.equal(master?.mainRelease, 367084);
+  assert.equal(master?.cover, "https://i.discogs.com/m.jpg");
+  assert.equal(parseDiscogsRelease({ message: "Release not found." }), null);
+
+  assert.deepEqual(parseDiscogsStats({ lowest_price: { value: 19.99, currency: "EUR" }, num_for_sale: 12, blocked_from_sale: false }), {
+    lowest: 19.99,
+    currency: "EUR",
+    forSale: 12,
+    blocked: false,
+  });
+  assert.deepEqual(parseDiscogsStats({ lowest_price: null, num_for_sale: 0, blocked_from_sale: false }), { lowest: null, currency: null, forSale: 0, blocked: false });
+
+  const found = parseDiscogsSearch({
+    results: [
+      { id: 367084, type: "release", title: "Nirvana (2) - Nevermind", year: "1991", country: "Europe", format: ["Vinyl", "LP", "Album"], thumb: "https://i.discogs.com/t.jpg", uri: "/release/367084-Nirvana-Nevermind" },
+      { id: 5, type: "artist", title: "Nirvana" },
+    ],
+  });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].artist, "Nirvana");
+  assert.equal(found[0].title, "Nevermind");
+  assert.equal(found[0].url, "https://www.discogs.com/release/367084-Nirvana-Nevermind");
+  assert.equal(found[0].format, "Vinyl, LP, Album");
+
+  assert.equal(priceState({ lowest: 20, max_price: 25, for_sale: 3 }), "under");
+  assert.equal(priceState({ lowest: 25, max_price: 25, for_sale: 3 }), "under");
+  assert.equal(priceState({ lowest: 30, max_price: 25, for_sale: 3 }), "over");
+  assert.equal(priceState({ lowest: null, max_price: 25, for_sale: 0 }), "none");
+  assert.equal(priceState({ lowest: 20, max_price: null, for_sale: 3 }), null);
+
+  assert.equal(vinylAlert({ lowest: 20, prev: 30, max: 25 }), true); // newly under
+  assert.equal(vinylAlert({ lowest: 20, prev: null, max: 25 }), true); // first read
+  assert.equal(vinylAlert({ lowest: 20, prev: 22, max: 25 }), true); // under and cheaper still
+  assert.equal(vinylAlert({ lowest: 20, prev: 20, max: 25 }), false); // same as before
+  assert.equal(vinylAlert({ lowest: 22, prev: 20, max: 25 }), false); // went up
+  assert.equal(vinylAlert({ lowest: 30, prev: 40, max: 25 }), false); // still over
+  assert.equal(vinylAlert({ lowest: 20, prev: 30, max: null }), false); // no target
+
+  const picks = cleanPicks(
+    {
+      picks: [
+        { artist: "Alice in Chains", title: "Dirt", year: 1992, why: "If you like Nirvana's heavier side." },
+        { artist: "Nirvana", title: "Nevermind (Remastered)", year: 1991, why: "x" },
+        { artist: "Hole", title: "Live Through This", year: "1994" },
+        { artist: "Alice In Chains", title: "DIRT", year: 1992 },
+        { artist: "", title: "Nothing" },
+        { title: "No artist" },
+      ],
+    },
+    [{ artist: "Nirvana", title: "Nevermind" }],
+  );
+  assert.deepEqual(
+    picks.map((p) => `${p.artist} - ${p.title} (${p.year})`),
+    ["Alice in Chains - Dirt (1992)", "Hole - Live Through This (1994)"],
+  );
+  assert.deepEqual(cleanPicks("nonsense", []), []);
+
+  assert.deepEqual(cleanMusicPrefs(null), { lastfm: null, card: true });
+  assert.deepEqual(cleanMusicPrefs({ lastfm: " rj_99 ", card: false }), { lastfm: "rj_99", card: false });
+  assert.equal(cleanMusicPrefs({ lastfm: "bad name!" }).lastfm, null);
+  assert.equal(cleanMusicPrefs({ lastfm: "9starts" }).lastfm, null);
+}
+console.log("Glasba: OK");

@@ -1084,3 +1084,59 @@ p.rc-warn { margin: 0; }
   .st-sum { grid-template-columns: 80px minmax(0, 1fr); }
   .st-when, .st-code { min-width: 80px; }
 }
+
+/* ---------- Music ---------- */
+.mu-cover { display: block; flex: none; border-radius: 8px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
+.mu-blank { display: grid; place-items: center; font: 800 15px Archivo, sans-serif; color: var(--mut); }
+.mu-list .mu-track, .mu-list .mu-album, .mu-found { display: flex; align-items: center; gap: 12px; }
+.mu-list .mu-album { flex-wrap: wrap; }
+.mu-list .mu-album > .st-t { flex: 1 1 200px; }
+.mu-track.big { padding: 4px 0 8px; }
+.mu-track.big .st-t b { font-size: 22px; }
+.mu-live { color: var(--blue); font-weight: 800; }
+@media (prefers-color-scheme: dark) { .mu-live { color: var(--lime); } }
+.mu-counts { display: flex; gap: 6px 18px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+.mu-counts b { font: 800 20px Archivo, sans-serif; }
+.mu-periods { margin-top: 0; }
+.mu-h3 { font: 700 12px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); margin: 14px 0 6px; }
+.mu-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mu-rank li { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(60px, 32%) 44px; gap: 10px; align-items: center; min-height: 32px; }
+.mu-rank li:not(:has(.mu-bar)) { grid-template-columns: 22px minmax(0, 1fr) 44px; }
+.mu-n { font: 700 13px "Archivo Narrow", sans-serif; color: var(--mut); text-align: right; }
+.mu-name { overflow-wrap: anywhere; font-weight: 600; }
+.mu-name a, .mu-tile a, .mu-track a, .mu-album a { color: inherit; }
+.mu-bar { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.mu-bar i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
+.mu-plays { font: 700 13px "Archivo Narrow", sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+.mu-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 12px; }
+.mu-tile { display: grid; gap: 3px; align-content: start; min-width: 0; }
+.mu-tile .mu-cover { width: 100%; height: auto; aspect-ratio: 1; }
+.mu-tile b { font: 800 14px/1.2 Archivo, sans-serif; overflow-wrap: anywhere; }
+.mu-tile small { overflow-wrap: anywhere; }
+.mu-tile-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.mu-tile-btns .chip { min-height: 32px; padding: 4px 10px; }
+.mu-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.mu-setup p { margin: 6px 0; }
+.mu-note { border-left: 3px solid var(--blue); padding-left: 10px; }
+.mu-inline { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.mu-inline input { flex: 1 1 180px; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.mu-hint { color: var(--blue); font-weight: 700; }
+.mu-stars { display: inline-flex; gap: 2px; }
+.mu-stars button, .mu-stars span { border: 0; background: none; padding: 0 2px; min-width: 30px; min-height: 32px; font-size: 20px; color: var(--line); line-height: 1; }
+.mu-stars .on { color: #f0a500; }
+.mu-picks { margin: 6px 0 14px; padding: 6px 12px 8px; border-radius: 12px; border: 1px dashed var(--line); }
+.mu-good { background: var(--lime); color: #111; border: 1px solid #111; border-radius: 10px; padding: 8px 12px; font-weight: 700; }
+.mu-good-t { color: var(--up, #13824a); font-weight: 800; }
+.mu-list .mu-vinyl { display: block; padding: 10px 0; }
+.mu-sum { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; color: inherit; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+.mu-sum:hover .st-t b { text-decoration: underline; }
+.mu-price { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.mu-chip { border-radius: 8px; padding: 1px 8px; font-weight: 700; border: 1px solid var(--line); }
+.mu-chip.under { background: var(--lime); color: #111; border-color: #111; }
+.mu-form .mu-found { padding: 8px; border-radius: 12px; background: var(--bg); }
+.mu-results { margin-top: 8px; }
+.mu-result { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: inherit; padding: 4px 0; text-align: left; font: inherit; cursor: pointer; }
+.mu-result:hover b { text-decoration: underline; }
+.mu-a { display: inline-flex; align-items: center; text-decoration: none; }
+.mu-card .mu-list li { padding: 8px 0; }
+.music .card > .st-past:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
