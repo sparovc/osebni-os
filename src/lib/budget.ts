@@ -26,14 +26,20 @@ const DATE = /^(date|datum|dan|day|datum transakcije|transaction date)$/;
 const AMOUNT = /^(amount|znesek|vrednost|cena|value|sum|vsota|eur|€|znesek \(?(eur|€)\)?)$/;
 const EXPENSE = /^(expense|expenses|spent|odhodek|odhodki|strosek|stroski|izdatek|izdatki|poraba|odliv)( \(?(eur|€)\)?)?$/;
 const INCOME_COL = /^(income|prihodek|prihodki|priliv|dohodek)( \(?(eur|€)\)?)?$/;
-const CATEGORY = /^(category|kategorija|vrsta|skupina|namen)$/;
+const CATEGORY = /^(category|kategorija|skupina|namen)$/;
+// "Vrsta" is the kind of row (Prihodek / Odhodek / Prenos) when its values say so, else a category.
+const VRSTA = /^(vrsta|kind)$/;
+const TYPE_VALUE = /^(prihodek|prihodki|odhodek|odhodki|prenos|prenosi|income|expense|expenses|transfer|in|out|priliv|odliv)$/;
+const SUB = /^(podkategorija|subcategory|sub-category|sub category)$/;
+const ACCOUNT = /^(racun|account|z racuna|from account)$/;
+const TO_ACCOUNT = /^(na racun|to account)\b/;
 const NOTE = /^(description|opis|note|opomba|komentar|naziv|kaj|trgovina|merchant|payee)$/;
 const TYPE = /^(type|tip|vrsta transakcije|prihodek\/odhodek|in\/out)$/;
 const PLANNED = /^(budget|proracun|limit|plan|planned|nacrtovano|predvideno|mesecni proracun|mesecno|monthly)( \(?(eur|€)\)?)?$/;
 
 const INCOME_WORD = /prihod|placa|stipendij|income|salary|dohod|priliv|honorar|nakazilo prejeto|refund|vracilo/;
 const EXPENSE_WORD = /odhod|strosek|izdat|expense|odliv|poraba|out\b|nakup/;
-const TRANSFER_WORD = /prenos|transfer|varcev|saving|nalozb|invest|med racun|depozit|etf|delnic/;
+const TRANSFER_WORD = /prenos|transfer|varcev|saving|nalozb|invest|vlaganj|med racun|depozit|etf|delnic/;
 // Sheets that hold transactions, and ones that never do (a savings or income plan, holdings, a budget).
 const SPEND_SHEET = /transakc|transaction|odhod|strosk|expens|poraba|izpisek|promet/;
 const OTHER_SHEET = /prihod|income|varcev|saving|nalozb|invest|portfel|portfolio|proracun|budget|plan/;
@@ -50,7 +56,7 @@ export function dayOf(c: Cell): string | null {
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
 }
 
-type Cols = Partial<Record<"date" | "amount" | "expense" | "income" | "category" | "note" | "type" | "planned", number>>;
+type Cols = Partial<Record<"date" | "amount" | "expense" | "income" | "category" | "note" | "type" | "planned" | "vrsta" | "sub" | "account" | "toAccount", number>>;
 function columns(header: Cell[]): Cols {
   const col: Cols = {};
   header.forEach((c, i) => {
@@ -61,6 +67,10 @@ function columns(header: Cell[]): Cols {
     else if (INCOME_COL.test(n)) set("income");
     else if (AMOUNT.test(n)) set("amount");
     else if (CATEGORY.test(n)) set("category");
+    else if (VRSTA.test(n)) set("vrsta");
+    else if (SUB.test(n)) set("sub");
+    else if (TO_ACCOUNT.test(n)) set("toAccount");
+    else if (ACCOUNT.test(n)) set("account");
     else if (TYPE.test(n)) set("type");
     else if (PLANNED.test(n)) set("planned");
     else if (NOTE.test(n)) set("note");
@@ -109,17 +119,23 @@ export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] }
     const col = columns(s.rows[h] ?? []);
     if (col.date === undefined || (col.amount === undefined && col.expense === undefined)) continue;
     const body = s.rows.slice(h + 1);
+    if (col.vrsta !== undefined) {
+      const vals = body.map((r) => norm(r[col.vrsta!])).filter(Boolean);
+      if (col.type === undefined && vals.length && vals.filter((v) => TYPE_VALUE.test(v)).length / vals.length >= 0.6) col.type = col.vrsta;
+      else if (col.category === undefined) col.category = col.vrsta;
+    }
+    const text = (row: Cell[], k: keyof Cols) => (col[k] !== undefined ? String(row[col[k]!] ?? "").trim() : "");
     const signed = col.amount !== undefined && body.some((r) => (num(r[col.amount!]) ?? 0) < 0);
     const items: Spend[] = [];
     body.forEach((row, i) => {
       if (items.length >= 5000) return;
       const day = dayOf(row[col.date!]);
       if (!day) return;
-      const category = col.category !== undefined ? String(row[col.category] ?? "").trim() : "";
-      const note = col.note !== undefined ? String(row[col.note] ?? "").trim() : "";
-      if (TOTAL.test(norm(note || category))) return;
+      const category = text(row, "category");
+      const desc = text(row, "note");
+      if (TOTAL.test(norm(desc || category))) return;
       // The category says what a row is ("Plača", "Hrana", "Varčevanje"); the description only without one.
-      const label = norm(category) || norm(note);
+      const label = norm(category) || norm(desc);
       let amount: number | null = null;
       let kind: Kind | null = null;
       if (col.expense !== undefined) {
@@ -139,6 +155,10 @@ export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] }
         kind = rowKind(col.type !== undefined ? norm(row[col.type]) : "", label, a, signed);
       }
       if (!amount || !kind) return;
+      // Shown under the category: the description and sub-category, and for a transfer where it went.
+      const from = text(row, "account");
+      const to = text(row, "toAccount");
+      const note = [desc, text(row, "sub"), kind === "transfer" && to ? `${from ? `${from} ` : ""}→ ${to}` : ""].filter(Boolean).join(" · ");
       items.push({ id: `plan:${s.name}:${h + 1 + i}`, source: "plan", day, amount: Math.round(amount * 100) / 100, category: category.slice(0, 40), note: note.slice(0, 80), kind });
     });
     if (items.length) return { sheet: s.name, items };
@@ -162,6 +182,51 @@ export function findLimits(sheets: Sheet[]): { sheet: string; limits: Record<str
       limits[name.slice(0, 40)] = (limits[name.slice(0, 40)] ?? 0) + v;
     }
     if (Object.keys(limits).length) return { sheet: s.name, limits };
+  }
+  return null;
+}
+
+const PLAN_COL = /^(nacrt|plan|planned|budget|proracun|limit|nacrtovano|predvideno)( \(?(eur|€)\)?)?$/;
+const SPENT_COL = /^(porabljeno|poraba|spent|dejansko|actual)\b/;
+const CAT_COL = /^(kategorija|category)$/;
+
+/** Whether a cell names a month other than "YYYY-MM": a date, or "november 2026". */
+function otherMonth(c: Cell, month: string): boolean {
+  if (typeof c !== "string" || isMonthCell(c, month)) return false;
+  if (dayOf(c)) return true;
+  const m = norm(c).match(/^([a-z]+)\.?\s+(\d{4})$/);
+  return !!m && MONTHS.some(([sl, en]) => m[1].startsWith(sl) || m[1].startsWith(en));
+}
+
+/**
+ * This month's plan per category from a table like the "Ta mesec" one on an overview sheet: a header with
+ * Kategorija, Načrt and Porabljeno. A month named just above it ("december 2026") must be this month.
+ */
+export function findMonthLimits(sheets: Sheet[], month: string): { sheet: string; limits: Record<string, number> } | null {
+  const ranked = [...sheets].sort((a, b) => Number(OVERVIEW_SHEET.test(norm(b.name))) - Number(OVERVIEW_SHEET.test(norm(a.name))));
+  for (const s of ranked) {
+    const rows = s.rows;
+    for (let r = 0; r < Math.min(rows.length, 400); r++) {
+      const head = rows[r].map(norm);
+      const kc = head.findIndex((x) => CAT_COL.test(x));
+      const pc = head.findIndex((x) => PLAN_COL.test(x));
+      const sc = head.findIndex((x) => SPENT_COL.test(x));
+      if (kc < 0 || pc < 0 || sc < 0) continue;
+      // Only the table's own columns: charts and other tables may sit beside it.
+      const lo = Math.min(kc, pc, sc);
+      const hi = Math.max(kc, pc, sc) + 3;
+      const near = rows.slice(Math.max(0, r - 3), r).flatMap((x) => x.slice(lo, hi + 1));
+      if (near.some((c) => otherMonth(c, month)) && !near.some((c) => isMonthCell(c, month))) continue;
+      const limits: Record<string, number> = {};
+      for (const row of rows.slice(r + 1, r + 80)) {
+        const name = typeof row[kc] === "string" ? String(row[kc]).trim() : "";
+        if (TOTAL.test(norm(name))) break;
+        const v = num(row[pc]);
+        if (!name || v === null || v <= 0 || INCOME_WORD.test(norm(name)) || TRANSFER_WORD.test(norm(name))) continue;
+        limits[name.slice(0, 40)] = (limits[name.slice(0, 40)] ?? 0) + v;
+      }
+      if (Object.keys(limits).length) return { sheet: s.name, limits };
+    }
   }
   return null;
 }
@@ -272,25 +337,48 @@ function besideOf(rows: Cell[][], r: number, c: number): number | null {
   return num(rows[r + 1]?.[c] ?? null);
 }
 
+const FORECAST = /^(napoved stanja ob koncu (tekocega )?meseca|napoved ob koncu meseca|stanje ob koncu meseca \(?napoved|forecast end of month|end of month forecast|projected balance)/;
+const ACCOUNT_COL = /^(racun|racuni|account|accounts)$/;
+
+/** Which month a label like "Začetno stanje (december 2026)" names: this one, another, or none. */
+function labelMonth(label: string, month: string): "this" | "other" | null {
+  const m = label.match(/\b([a-z]{3,})\.?\s+(\d{4})\b/);
+  if (!m) return null;
+  const c = `${m[1]} ${m[2]}`;
+  return isMonthCell(c, month) ? "this" : otherMonth(c, month) ? "other" : null;
+}
+
+export type Balances = {
+  sheet: string;
+  start: number | null;
+  current: number | null;
+  /** the plan's own forecast for the end of the month */
+  forecast?: number;
+  /** each account at the start of the month and now ("Stanje po računih") */
+  accounts?: { name: string; start: number | null; current: number | null }[];
+};
+
 /**
  * The month's start and current balance as the plan states them, from an overview sheet ("Pregled") first:
  * a table by month with columns like "Začetno stanje" / "Končno stanje" (the row of this month), or labels
- * with the amount beside them.
+ * with the amount beside them. Labels that say "now" (current balance, forecast, accounts) count only for the
+ * running month (isNow), and a label naming another month ("Začetno stanje (november 2026)") never counts.
  */
-export function findBalances(sheets: Sheet[], month: string): { sheet: string; start: number | null; current: number | null } | null {
+export function findBalances(sheets: Sheet[], month: string, isNow = true): Balances | null {
   const ranked = sheets
     .map((s, i) => ({ s, i, score: OVERVIEW_SHEET.test(norm(s.name)) ? 1 : SPEND_SHEET.test(norm(s.name)) ? -1 : 0 }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((x) => x.s);
   for (const s of ranked) {
     const rows = s.rows;
-    // A table by month: a header with start/end columns, and a row for this month.
+    // A table by month: a header with start/end columns, and a row for this month named left of them.
     for (let h = 0; h < Math.min(rows.length, 30); h++) {
       const head = rows[h].map(norm);
       const sc = head.findIndex((x) => START.test(x));
       const cc = head.findIndex((x, i) => i !== sc && !START.test(x) && CURRENT.test(x));
       if (sc < 0 && cc < 0) continue;
-      const row = rows.slice(h + 1).find((r) => r.some((c) => isMonthCell(c, month)));
+      const first = Math.min(...[sc, cc].filter((i) => i >= 0));
+      const row = rows.slice(h + 1).find((r) => r.slice(0, first).some((c) => isMonthCell(c, month)));
       if (!row) continue;
       const start = sc >= 0 ? num(row[sc]) : null;
       const current = cc >= 0 ? num(row[cc]) : null;
@@ -299,15 +387,43 @@ export function findBalances(sheets: Sheet[], month: string): { sheet: string; s
     // Labels with the amount beside them.
     let start: number | null = null;
     let current: number | null = null;
+    let forecast: number | null = null;
     rows.slice(0, 200).forEach((r, i) =>
       r.forEach((c, j) => {
         const n = norm(c);
-        if (!n) return;
+        // A label without a month means the running one, so for any other month it must name it.
+        const named = n ? labelMonth(n, month) : null;
+        if (!n || named === "other" || (!isNow && named !== "this")) return;
         if (start === null && START.test(n)) start = besideOf(rows, i, j);
-        else if (current === null && CURRENT.test(n)) current = besideOf(rows, i, j);
+        else if (isNow && current === null && CURRENT.test(n)) current = besideOf(rows, i, j);
+        else if (isNow && forecast === null && FORECAST.test(n)) forecast = besideOf(rows, i, j);
       }),
     );
-    if (start !== null || current !== null) return { sheet: s.name, start, current };
+    if (start !== null || current !== null) {
+      const accounts = isNow ? accountTable(rows) : [];
+      return { sheet: s.name, start, current, ...(forecast !== null ? { forecast } : {}), ...(accounts.length ? { accounts } : {}) };
+    }
   }
   return null;
+}
+
+/** A table of accounts: "Račun | Začetno stanje | Trenutno stanje", rows up to "Skupaj". */
+function accountTable(rows: Cell[][]): NonNullable<Balances["accounts"]> {
+  for (let h = 0; h < Math.min(rows.length, 200); h++) {
+    const head = rows[h].map(norm);
+    const ac = head.findIndex((x) => ACCOUNT_COL.test(x));
+    const sc = head.findIndex((x) => START.test(x));
+    const cc = head.findIndex((x, i) => i !== sc && !START.test(x) && CURRENT.test(x));
+    if (ac < 0 || (sc < 0 && cc < 0)) continue;
+    const out: NonNullable<Balances["accounts"]> = [];
+    for (const r of rows.slice(h + 1, h + 30)) {
+      const name = typeof r[ac] === "string" ? String(r[ac]).trim() : "";
+      if (!name || TOTAL.test(norm(name))) break;
+      const start = sc >= 0 ? num(r[sc]) : null;
+      const current = cc >= 0 ? num(r[cc]) : null;
+      if (start !== null || current !== null) out.push({ name: name.slice(0, 40), start, current });
+    }
+    if (out.length) return out.slice(0, 12);
+  }
+  return [];
 }
