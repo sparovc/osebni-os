@@ -16,6 +16,7 @@ import { shortTitle } from "./titles";
 import { ruleOutfitFor } from "./wardrobe";
 import { loadPortfolio } from "./portfolioLoad";
 import { stories } from "./news";
+import { loadSpin, nearSpin } from "./spin";
 import { cleanPrefs as cleanNewsPrefs, SOURCES } from "./newsRules";
 
 type BriefUser = {
@@ -340,6 +341,20 @@ async function topNewsFor(u: BriefUser) {
   }
 }
 
+/** Major emergencies (storms, floods…) SPIN reports within 30 km in the last 12 hours; none when SPIN is down. */
+async function emergenciesFor(at: { lat: number; lon: number }) {
+  try {
+    const since = Date.now() - 12 * 3600e3;
+    const { major } = nearSpin(await loadSpin(), [at.lat, at.lon], 30, since);
+    return major
+      .filter((m) => !(m.at < since))
+      .slice(0, 3)
+      .map((m) => ({ what: m.what, place: m.place, calls: m.calls }));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Facts the briefing is written from: the day's events, open tasks, weather where the user is now, red
  * ARSO alarms, delays on the user's trips, the portfolio's move and a breaking headline.
@@ -378,13 +393,14 @@ export async function briefFacts(
     where user_id = ${u.id} and not done and (day is null or day <= ${day}::date) order by day nulls last, created_at limit 15`;
   const dayStart = zonedToUtc(day, "00:00").getTime();
   const at = await whereNow(u);
-  const [weather, warnings, traffic, portfolio, topNews] = await Promise.all([
+  const [weather, warnings, traffic, portfolio, topNews, emergencies] = await Promise.all([
     weatherFor(u, day, at, !tmr),
     tmr ? warningsFor(at, dayStart, dayStart + 24 * 3600e3) : warningsFor(at),
     // Live traffic says nothing about tomorrow morning, so the evening briefing leaves it out.
     tmr ? null : clientTraffic?.checked ? clientTraffic : trafficFor(u),
     tmr ? null : portfolioFor(u),
     tmr ? null : topNewsFor(u),
+    tmr ? [] : emergenciesFor(at),
   ]);
   return {
     for: forDay,
@@ -398,6 +414,7 @@ export async function briefFacts(
     place: weather?.place || u.place,
     weather,
     redAlerts: warnings,
+    emergencies,
     traffic: trafficNote(traffic),
     portfolio,
     topNews,
@@ -465,6 +482,12 @@ export function ruleBrief(f: Facts) {
     );
   }
   for (const a of f.redAlerts) parts.push(`Red alert: ${a.warning}.`);
+  if (f.emergencies.length)
+    parts.push(
+      `Emergencies nearby: ${f.emergencies
+        .map((e) => `${e.what.toLowerCase()} in ${e.place}${e.calls ? ` (${e.calls} call${e.calls > 1 ? "s" : ""})` : ""}`)
+        .join(", ")}.`,
+    );
   const tr = f.traffic;
   if (tr?.allOk) parts.push("Traffic: all OK.");
   else if (tr)
@@ -492,6 +515,7 @@ Rules:
 - Order: first event(s) of the day and anything due or overdue; then weather; then the rest.
 - Weather, one sentence for the place in "place": the temperature now (weather.now) and what it feels like (weather.feelsNow), then low and high. Mention wind only if weather.wind is not null, and rain only if weather.rain is not null (then suggest an umbrella). Never mention normal wind or a small chance of rain.
 - redAlerts are red ARSO alarms: if any, state each in a few words. There are no other warnings to mention.
+- emergencies are major events the fire brigades report near the user (storms, floods): if any, one short clause like "Emergencies nearby: strong wind in Bohinj (6 calls)".
 - Traffic: if traffic is null, say nothing about traffic. If traffic.allOk, say traffic is all OK. Otherwise only the delay per trip, like "Work: +15 min delay (accident on A2)"; delayMin 0 means closed. Never driving times.
 - If portfolio is not null, say how much it moved since yesterday in percent (portfolio.dayPct), e.g. "portfolio +0.8 %".
 - If topNews is not null, add it as "Top news: …" in one short clause.
@@ -511,7 +535,7 @@ Rules:
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 /** Version of the briefing rules; a stored briefing from older rules is written again once. */
-const BRIEF_RULES = 2;
+const BRIEF_RULES = 3;
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {

@@ -1,0 +1,8 @@
+{"value":[
+{"wgsLatApprox":46.324,"wgsLonApprox":14.329,"prijavaCas":"2026-12-20T13:48:33.45","obcinaNaziv":"Kranj","intervencijaVrstaNaziv":"Požar, eksplozija","ikona":0,"barva":0,"nastanekCas":"2026-12-20T13:46:05"},
+{"wgsLatApprox":46.37,"wgsLonApprox":14.117,"dogodekNaziv":"Požari v nestanovanjskih stavbah","prijavaCas":"2026-12-20T11:39:53.747","obcinaNaziv":"Bled","besedilo":"Ob 11.38 so na Bledu v industrijskem objektu gorele saje. Gasilci so požar pogasili.","intervencijaVrstaNaziv":"Požar, eksplozija","ikona":4,"barva":1,"nastanekCas":"2026-12-20T11:36:37"},
+{"wgsLatApprox":46.305,"wgsLonApprox":13.956,"dogodekNaziv":"Tehnična in druga pomoč","prijavaCas":"2026-12-20T10:57:22.547","obcinaNaziv":"Bohinj","besedilo":"Ob 10.51 je v občini Bohinj podrto drevo oviralo cestni promet. Gasilci so ga razžagali in odstranili.","intervencijaVrstaNaziv":"Tehnična in druga pomoč","ikona":8,"barva":1,"nastanekCas":"2026-12-20T10:51:39"},
+{"wgsLatApprox":46.31,"wgsLonApprox":13.97,"dogodekNaziv":"Poplave meteorne vode","prijavaCas":"2026-12-20T09:10:00","obcinaNaziv":"Bohinj","intervencijaVrstaNaziv":"Tehnična in druga pomoč","ikona":0,"barva":2,"nastanekCas":"2026-12-20T09:05:00"},
+{"wgsLatApprox":46.553,"wgsLonApprox":15.647,"dogodekNaziv":"Nesreče v cestnem prometu","prijavaCas":"2026-12-20T07:08:55.887","obcinaNaziv":"Maribor","intervencijaVrstaNaziv":"Prometna nesreča","ikona":0,"barva":3,"nastanekCas":"2026-12-20T06:57:16"},
+{"wgsLatApprox":"x","wgsLonApprox":15.0,"prijavaCas":"2026-12-20T07:00:00","obcinaNaziv":"Nikjer","intervencijaVrstaNaziv":"Požar, eksplozija","nastanekCas":"2026-12-20T07:00:00"}
+],"statusCode":200}

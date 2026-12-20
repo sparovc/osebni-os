@@ -87,6 +87,7 @@ import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 import { dayOf, findLimits, findSpending, summarize } from "../src/lib/budget";
+import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -245,6 +246,10 @@ const rb = ruleBrief({
     wind: { kmh: 45, gustsKmh: 70 },
   },
   redAlerts: [{ warning: "Red Wind Warning" }],
+  emergencies: [
+    { what: "Strong wind", place: "Bohinj", calls: 6 },
+    { what: "Floods", place: "Bled", calls: 1 },
+  ],
   traffic: trafficNote({
     checked: true,
     events: [
@@ -282,6 +287,7 @@ for (const part of [
   "Traffic: Work +15 min delay (Zastoj med Kranjem in Ljubljano).",
   "Portfolio +0.8 % since yesterday.",
   "Top news: Big news (BBC).",
+  "Emergencies nearby: strong wind in Bohinj (6 calls), floods in Bled (1 call).",
 ])
   assert.ok(rb.includes(part), `${part} | ${rb}`);
 // Only the delay, never the driving time; a closure off the trips is not mentioned.
@@ -304,6 +310,7 @@ const calm = ruleBrief({
     wind: null,
   },
   redAlerts: [],
+  emergencies: [],
   events: [],
   tasks: [],
   portfolio: null,
@@ -395,6 +402,7 @@ const eve = ruleBrief({
     wind: null,
   },
   redAlerts: [],
+  emergencies: [],
   portfolio: null,
   topNews: null,
   events: [{ time: "08:00–09:30", title: "P-MIS", place: "FOV" }],
@@ -1716,3 +1724,44 @@ console.log("Novice: OK");
   );
 }
 console.log("Delo: OK");
+{
+  // SPIN: call-outs in English, Ljubljana times, distance filter; major events placed by their municipality.
+  const fx = (f: string) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8"));
+  assert.equal(new Date(ljTime("2026-12-20T13:46:05")).toISOString(), "2026-12-20T12:46:05.000Z");
+  assert.equal(new Date(ljTime("2026-07-01T08:00:00.123")).toISOString(), "2026-07-01T06:00:00.000Z");
+  const inc = parseIncidents(fx("spin-lokacija.json"));
+  assert.equal(inc.length, 5); // the one without a position is skipped
+  assert.deepEqual(
+    inc.map((i) => [i.place, i.type, i.what]),
+    [
+      ["Kranj", "Fire", "Fire"],
+      ["Bled", "Fire", "Building fire"],
+      ["Bohinj", "Technical help", "Fallen tree"],
+      ["Bohinj", "Technical help", "Flooding"],
+      ["Maribor", "Road accident", "Road accident"],
+    ],
+  );
+  assert.equal(inc[0].text, null);
+  assert.ok(inc[1].text?.startsWith("Ob 11.38"));
+  const major = parseMajor(fx("spin-vecji.json"));
+  assert.deepEqual(
+    major.map((m) => [m.place, m.what, m.calls]),
+    [
+      ["Bled", "Strong wind", 1],
+      ["Bohinj", "Strong wind", 6],
+      ["Bohinj", "Floods", 2],
+      ["Piran", "Strong wind", 1],
+    ],
+  );
+  assert.deepEqual(parseIncidents({}), []);
+  assert.deepEqual(parseMajor(null), []);
+  // Near Kranj, 35 km: Kranj, Bled, Bohinj (x2); not Maribor. Major: Bohinj first (most calls), Bled; not Piran.
+  const near = nearSpin({ incidents: inc, major }, [46.24, 14.36], 35, 0);
+  assert.deepEqual(near.incidents.map((i) => i.place), ["Kranj", "Bled", "Bohinj", "Bohinj"]);
+  assert.ok(near.incidents.every((i) => i.km <= 35));
+  assert.equal(nearSpin({ incidents: inc, major }, [46.24, 14.36], 20, 0).incidents.length, 1);
+  assert.deepEqual(near.major.map((m) => [m.place, m.what]), [["Bohinj", "Strong wind"], ["Bohinj", "Floods"], ["Bled", "Strong wind"]]);
+  // Older than "since" is left out.
+  assert.equal(nearSpin({ incidents: inc, major }, [46.24, 14.36], 35, ljTime("2026-12-20T11:00:00")).incidents.length, 2);
+}
+console.log("SPIN: OK");
