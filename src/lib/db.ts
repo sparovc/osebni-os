@@ -348,6 +348,38 @@ create table if not exists shopping_items (
 create index if not exists shopping_items_user on shopping_items (user_id, done);
 -- Foods the user doesn't eat, e.g. "apples, red wine": flagged in recipes, left out of ideas.
 alter table users add column if not exists food_avoid text;
+-- Student meals: the restaurants from studentska-prehrana.si (shared, refreshed daily), their page
+-- (hours, today's menu) cached for a few hours, and the user's own meals ("I ate here").
+create table if not exists meal_places (
+  id int primary key,
+  name text not null,
+  address text,
+  city text,
+  lat double precision not null,
+  lon double precision not null,
+  price numeric(6,2),
+  supplement numeric(6,2),
+  services text not null default '',
+  seen_at timestamptz not null default now()
+);
+create table if not exists meal_details (
+  place_id int primary key,
+  day date not null,
+  data jsonb not null,
+  fetched_at timestamptz not null default now()
+);
+create table if not exists meal_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  place_id int,
+  place_name text not null,
+  price numeric(6,2),
+  supplement numeric(6,2),
+  created_at timestamptz not null default now(),
+  unique (user_id, day)
+);
+alter table users add column if not exists meal_prefs jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

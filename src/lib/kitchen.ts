@@ -20,7 +20,7 @@ const NAMED: Record<string, string> = {
 };
 
 /** Text from a page: entities decoded, tags (also escaped ones such as &lt;b&gt;) removed. */
-function decode(s: string) {
+export function decode(s: string) {
   return s
     .replace(/<[^>]+>/g, " ")
     .replace(/&([a-z]+\d*);/gi, (m, n) => NAMED[n] ?? m)
@@ -265,6 +265,65 @@ export function splitItems(text: string): string[] {
  * ("apples", "red wine", "jabolka"); every word of it must start a word in the line, with
  * Slovenian and English endings allowed (jabolka → jabolčni, red wine → red wines).
  */
+// Slovenian word starts (no diacritics) for English food words, so "apples" also finds "jabolko" on a
+// Slovenian menu or recipe. The longest English start that fits the word is used.
+const SL_FOOD: Record<string, string> = {
+  apple: "jabol[kc]",
+  pear: "hrus[kc]",
+  plum: "sliv",
+  cherr: "cesnj",
+  strawberr: "jagod",
+  banana: "banan",
+  orange: "pomaranc",
+  lemon: "limon",
+  fish: "rib(?:a|e|i|o|am|ah|j|ic)\\b|ribj",
+  tuna: "tun(?:a|e|o|in)\\b",
+  salmon: "losos",
+  shrimp: "kozic|rakc",
+  prawn: "kozic|rakc",
+  mushroom: "gob(?:a|e|i|o|ic|ov|n|am|ah)",
+  pork: "svinj",
+  beef: "gove[jd]",
+  chicken: "piscan",
+  lamb: "jagnj",
+  veal: "telet",
+  turkey: "puran",
+  egg: "jaj[cn]",
+  milk: "mle[kc]",
+  cheese: "sir(?!up)",
+  cream: "smetan",
+  butter: "masl",
+  walnut: "oreh|ores",
+  hazelnut: "lesnik",
+  almond: "mandelj|mandlj",
+  peanut: "arasid",
+  nut: "oreh|ores|lesnik|mandelj|mandlj|arasid",
+  tomato: "paradiznik",
+  onion: "cebul",
+  garlic: "cesen|cesn(?!j)",
+  pepper: "paprik",
+  olive: "oliv",
+  spinach: "spinac",
+  cabbage: "zelj",
+  bean: "fizol",
+  lentil: "lec(?:a|e|i|o|in)\\b",
+  corn: "koruz",
+  rice: "riz(?!ling)",
+  potato: "krompir",
+  cucumber: "kumar",
+  wine: "vin(?:o|a|u|om|sk)",
+  red: "rdec",
+  white: "bel(?:o|a|i|e)\\b",
+  beer: "piv(?:o|a|u|om|sk)",
+  coffee: "kav(?:a|e|i|o)\\b",
+  chocolate: "cokolad",
+  coconut: "kokos",
+  spicy: "pekoc",
+  lactose: "laktoz",
+  gluten: "gluten",
+};
+const SL_KEYS = Object.keys(SL_FOOD).sort((a, b) => b.length - a.length);
+
 export function avoidedIn(lines: string[], avoid: string): { food: string; line: string }[] {
   const foods = avoid
     .split(/[,;\n]+/)
@@ -278,9 +337,9 @@ export function avoidedIn(lines: string[], avoid: string): { food: string; line:
       .map((w) => w.replace(/[^a-z0-9]/g, ""))
       .filter(Boolean)
       .map((w) => {
-        if (w.length <= 3) return new RegExp(`\\b${w}(s|es)?\\b`);
-        const stem = w.length >= 6 ? w.slice(0, -2) : w.slice(0, -1);
-        return new RegExp(`\\b${stem}`);
+        const own = w.length <= 3 ? `${w}(s|es)?\\b` : w.length >= 6 ? w.slice(0, -2) : w.slice(0, -1);
+        const key = SL_KEYS.find((k) => w.startsWith(k));
+        return new RegExp(`\\b(?:${own}${key ? `|${SL_FOOD[key]}` : ""})`);
       });
     if (!res.length) continue;
     const hit = lines.find((l) => res.every((re) => re.test(plain(l))));

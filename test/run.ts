@@ -90,6 +90,8 @@ import { dayOf, findBalances, findLimits, findSpending, isMonthCell, summarize }
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
 import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
+import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
+import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
 // Ukazna vrstica
@@ -1986,9 +1988,152 @@ Postopek:
   // Foods the user doesn't eat, with Slovenian endings.
   assert.deepEqual(
     avoidedIn(["2 jabolki", "1 dl rdečega vina", "sol"], "apples, jabolka, rdeče vino, red wine").map((a) => a.food),
-    ["jabolka", "rdeče vino"],
+    ["apples", "jabolka", "rdeče vino", "red wine"],
   );
   assert.deepEqual(avoidedIn(["2 apples, peeled", "a splash of red wine"], "apple, red wine").map((a) => a.food), ["apple", "red wine"]);
   assert.deepEqual(avoidedIn(["shredded cheese", "white wine"], "red wine"), []);
 }
 console.log("Kuhinja: OK");
+
+// Student meals: the restaurant list, hours, menus and "open now", in the site's own markup.
+{
+  const row = (svc: string, attrs: string, heading: string, addr: string) => `
+    <div class="row restaurant-row ${svc}"
+         data-lat="${attrs.split("|")[0]}" data-lon="${attrs.split("|")[1]}"
+         data-naslov="${attrs.split("|")[2]}"
+         data-cena="${attrs.split("|")[3]}" data-doplacilo="${attrs.split("|")[4]}"
+         data-posid="${attrs.split("|")[5]}"
+         data-detailslink="/sl/restaurant/Details/${attrs.split("|")[5]}"
+         data-lokal="${attrs.split("|")[6]}"
+         data-city="${attrs.split("|")[7]}"
+         data-sort-group="65">
+        <div class="col-md-12"  data-distance="" ><h2 class="no-margin color-blue">
+          <a href="/sl/restaurant/Details/${attrs.split("|")[5]}">
+              ${heading}
+          </a></h2>
+          <small>
+              <i>${addr}</i>
+          </small></div></div>`;
+  const list =
+    row("service-1 service-20 service-21", "46.05244723|14.51096893|Trubarjeva cesta 40|9,00|3,81|1478|ABI FALAFEL|LJUBLJANA", "ABI FALAFEL", "Trubarjeva cesta 40, 1000 Ljubljana") +
+    row("service-1 service-8 service-20", "46.23230400|14.36941200|Cesta Bo&#353;tjana Hladnika 7|7,80|2,61|2866|MCDONALD&#39;S RESTAVRACIJA - KRANJ|KRANJ", "McDonald&#39;s restavracija - Kranj", "Cesta Boštjana Hladnika 7, 4000 Kranj") +
+    row("service-20", "46.2|14.3|Glavni trg 1|5,19|0,00|77|MENZA|KOPER/CAPODISTRIA", "MENZA PRI ŠTUDENTIH", "") +
+    row("service-20", "|14.3|Brez|5,00|1,00|78|BREZ LOKACIJE|KRANJ", "X", "");
+  const places = parsePlaces(list);
+  assert.equal(places.length, 3, "a row without a position is skipped");
+  assert.deepEqual(places[0], {
+    id: 1478,
+    name: "Abi Falafel",
+    address: "Trubarjeva cesta 40, 1000 Ljubljana",
+    city: "Ljubljana",
+    lat: 46.05244723,
+    lon: 14.51096893,
+    price: 9,
+    supplement: 3.81,
+    services: [1, 20, 21],
+  });
+  assert.equal(places[1].name, "McDonald's restavracija - Kranj");
+  assert.equal(places[1].city, "Kranj");
+  assert.equal(places[2].name, "Menza pri Študentih");
+  assert.equal(places[2].address, "Glavni trg 1", "no <small> line: the street from data-naslov");
+  assert.equal(places[2].city, "Koper/Capodistria");
+  assert.equal(places[2].supplement, 0);
+  assert.equal(niceName("KITAJSKA RESTAVRACIJA AZIJA"), "Kitajska Restavracija Azija");
+  assert.equal(niceName("Klubar Gastropub"), "Klubar Gastropub");
+  assert.equal(dishName("ČEVAPČIČI, LEPINJA"), "Čevapčiči, lepinja");
+
+  // Distance order, a town, favourites always; towns by size.
+  const at: [number, number] = [46.24, 14.36];
+  const near = pick(places, { at, city: null, favs: [1478] });
+  assert.deepEqual(near.map((p) => p.id), [1478, 2866, 77], "favourite first, then by distance within 30 km (Ljubljana is ~25 km)");
+  assert.ok(near[1].km! < 2 && near[0].km! > 20);
+  assert.deepEqual(pick(places, { at: null, city: "kranj", favs: [] }).map((p) => p.id), [2866]);
+  assert.deepEqual(pick(places, { at: null, city: null, favs: [] }), []);
+  assert.deepEqual(cities(places).map((c) => c.name), ["Koper/Capodistria", "Kranj", "Ljubljana"]);
+  assert.deepEqual(cleanMealPrefs({ favs: [3, "3", -1, 2.5, 9], card: "yes", city: "  " }), { favs: [3, 9], card: false, city: null });
+
+  // Hours: every day listed, "Med tednom" with "Zaprto", the lower box only, past midnight.
+  assert.deepEqual(parseRanges("10:00 - 14:00, 17:00 - 22:00"), [[600, 840], [1020, 1320]]);
+  assert.deepEqual(parseRanges("18.00 - 02.00"), [[1080, 1560]]);
+  assert.deepEqual(parseRanges("Zaprto"), []);
+  assert.equal(parseRanges("po dogovoru"), null);
+  const daily = `<h4>Delovni čas</h4></div><div class="row"><div class="col-md-12 text-bold">
+      Ponedeljek : <br />  11:00 - 22:00
+       <br /> Torek :<br />  11:00 - 22:00
+      <br />Sreda : <br />  11:00 - 22:00
+      <br />Četrtek : <br />  11:00 - 22:00
+      <br />Petek : <br /> 11:00 - 23:00
+      <br /><br />Sobota : <br />  11:00 - 01:00
+      <br /><br />Nedelja : <br /> Zaprto
+    </div></div><div class="col col-md-8" id="menu-list">`;
+  const week = parseHours(daily)!;
+  assert.deepEqual(week, [[[660, 1320]], [[660, 1320]], [[660, 1320]], [[660, 1320]], [[660, 1380]], [[660, 1500]], []]);
+  assert.deepEqual(
+    parseHours(`<h4>Delovni čas</h4><div>Med tednom : <br /> 10:00 - 18:00 <br />Sobota : <br /> 10:00 - 18:00<br />Nedelja : <br /> Zaprto</div><div id="menu-list">`),
+    [[[600, 1080]], [[600, 1080]], [[600, 1080]], [[600, 1080]], [[600, 1080]], [[600, 1080]], []],
+  );
+  const box = `<div class="headline"> <h2>Delovni čas</h2> </div> <div class="row">
+    <div class="col-md-3 text-right text-bold"> <p>Med tednom :</p> <p>Sobota :</p> <p>Nedelja and Prazniki :</p> </div>
+    <div class="col-md-9"> <p> 10:00 - 19:00 </p> <p> 15:00 - 19:00 </p> <p> Zaprto </p> </div> </div>`;
+  assert.deepEqual(parseHours(box), [[[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[900, 1140]], []]);
+  assert.equal(parseHours("<p>nothing</p>"), null);
+
+  // Open now, in Slovenian time (CET = UTC+1 in winter, CEST = UTC+2 in summer).
+  const t = (iso: string) => openState(week, new Date(iso)).text;
+  assert.equal(t("2026-12-21T10:30:00Z"), "Open · until 22:00", "Monday 11:30");
+  assert.equal(t("2026-12-21T08:00:00Z"), "Closed · opens 11:00", "Monday 09:00");
+  assert.equal(t("2026-12-21T20:30:00Z"), "Closes soon · 22:00", "Monday 21:30");
+  assert.equal(t("2026-12-20T09:00:00Z"), "Closed · opens tomorrow 11:00", "closed on Sunday");
+  assert.equal(t("2026-12-19T23:30:00Z"), "Open · until 01:00", "Saturday night runs past midnight into Sunday");
+  assert.equal(t("2026-12-25T11:00:00Z"), "Closed · opens Mon 11:00", "Christmas and 26 Dec keep Sunday hours (closed), Sunday too");
+  assert.equal(t("2026-06-25T10:00:00Z"), "Closed · opens tomorrow 11:00", "Statehood Day (summer time)");
+  assert.deepEqual(openState(null, new Date()), { open: null, text: "Hours unknown" });
+  assert.ok(isHoliday(2026, 4, 6), "Easter Monday 2026");
+  assert.ok(isHoliday(2027, 3, 29), "Easter Monday 2027");
+  assert.ok(isHoliday(2026, 2, 8) && !isHoliday(2026, 2, 9));
+
+  // Menu: dish, then soup, salad and dessert; empty lines and stray numbers left out.
+  const dish = (n: number, name: string, li: string[], icon: string) => `
+    <div class="shadow-wrapper"><div class="bg-light rounded box-shadow shadow-effect-2"><div class="row"><div class="col col-md-8 margin-left-10">
+      <p class="text-bold color-blue"><h5><strong class=" color-blue">${n} &nbsp;  ${name}</strong></h5></p>
+      <ul class="list-unstyled">${li.map((x, i) => `<li><i class="text-bold color-dark${i ? "" : " icon-food-090"}">${x}</i> &nbsp;&nbsp;</li>`).join("")}</ul>
+    </div><div class="col-md-3 pull-right"><img class="pull-right" src="/Images/${icon}" alt="x" title="x" /></div></div></div></div>`;
+  const page = `<p>Trubarjeva cesta 40, 1000 Ljubljana (041 640 166)</p><p>Doplačilo : 3,81 EUR</p>${daily}
+    ${dish(1, "FALAFEL SENDVI&#268;", ["", "mešana", "jabolko"], "icnvegetarian.png")}
+    ${dish(2, "PIŠČANČJI ŠIŠKEBAB, PRILOGA", ["tarhana juha", "solata", "1"], "icnmeat.png")}
+    ${dish(3, "PIZZA", ["juha", "solata"], "icnspoon.png")}
+    </div><div class="tab-pane" id="information">`;
+  const d = parseDetails(page);
+  assert.equal(d.phone, "041 640 166");
+  assert.deepEqual(d.hours, week);
+  assert.deepEqual(d.menu, [
+    { name: "Falafel sendvič", soup: null, salad: "mešana", dessert: "jabolko", extra: [], tags: ["Vegetarian"] },
+    { name: "Piščančji šiškebab, priloga", soup: "tarhana juha", salad: "solata", dessert: null, extra: [], tags: ["Meat"] },
+    { name: "Pizza", soup: null, salad: null, dessert: null, extra: ["juha", "solata"], tags: [] },
+  ]);
+  assert.equal(d.noMenu, false);
+  assert.deepEqual(
+    parseMenu(`<div id="menu-list"><div class="shadow-wrapper"><div> Lokal nima vpisanih menijev. </div></div></div><div id="information">`),
+    { menu: [], noMenu: true },
+  );
+
+  // Foods the user doesn't eat are found in Slovenian menus too.
+  assert.deepEqual(avoidedIn(["Falafel sendvič", "Dessert: jabolko"], "apples").map((a) => a.line), ["Dessert: jabolko"]);
+  assert.deepEqual(avoidedIn(["kozarec rdečega vina"], "red wine").map((a) => a.food), ["red wine"]);
+  assert.deepEqual(avoidedIn(["belo vino"], "red wine"), []);
+  assert.deepEqual(avoidedIn(["češnje", "sirup"], "garlic, cheese"), []);
+  assert.deepEqual(avoidedIn(["2 stroka česna"], "garlic").length, 1);
+  assert.deepEqual(avoidedIn(["ribana skuta"], "fish"), []);
+  assert.deepEqual(avoidedIn(["Ribji file na žaru"], "fish").length, 1);
+  assert.deepEqual(avoidedIn(["Rižota z gobami"], "mushrooms").length, 1);
+
+  assert.equal(fmtKm(0.34), "350 m");
+  assert.equal(fmtKm(0.01), "50 m");
+  assert.equal(fmtKm(0.98), "1.0 km");
+  assert.equal(fmtKm(2.345), "2.3 km");
+  assert.equal(fmtKm(14.6), "15 km");
+  assert.equal(eur(3.81), "3.81 €");
+  assert.equal(eur(0), "Free");
+}
+console.log("Študentski boni: OK");
+
