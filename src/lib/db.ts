@@ -254,6 +254,67 @@ create table if not exists work_hours (
   hours numeric(4,2) not null,
   primary key (user_id, day)
 );
+-- Garage: cars the user wants (or owns), ads for them with their price history, and a service book.
+create table if not exists garage_cars (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  years text,
+  target_price numeric(10,2),
+  fuel text not null default 'petrol',
+  consumption numeric(5,2),
+  engine_cc int,
+  costs jsonb not null default '{}'::jsonb,
+  owned boolean not null default false,
+  bought_price numeric(10,2),
+  bought_on date,
+  bought_km int,
+  km_now int,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists garage_cars_user on garage_cars (user_id);
+create table if not exists garage_ads (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  car_id uuid not null references garage_cars(id) on delete cascade,
+  url text,
+  title text not null,
+  price numeric(10,2),
+  year int,
+  km int,
+  fuel text,
+  power_kw int,
+  location text,
+  image text,
+  status text not null default 'active',
+  auto_ok boolean not null default false,
+  checked_at timestamptz,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists garage_ads_car on garage_ads (car_id);
+create table if not exists garage_prices (
+  ad_id uuid not null references garage_ads(id) on delete cascade,
+  at timestamptz not null default now(),
+  price numeric(10,2) not null
+);
+create index if not exists garage_prices_ad on garage_prices (ad_id, at);
+create table if not exists garage_service (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  car_id uuid not null references garage_cars(id) on delete cascade,
+  day date not null,
+  km int,
+  what text not null,
+  cost numeric(10,2),
+  next_day date,
+  next_km int,
+  created_at timestamptz not null default now()
+);
+create index if not exists garage_service_car on garage_service (car_id, day);
+-- Garage settings: km a year and the user's own fuel prices.
+alter table users add column if not exists garage_prefs jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

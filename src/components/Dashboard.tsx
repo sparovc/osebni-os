@@ -24,6 +24,7 @@ import EventReminder from "./EventReminder";
 import DayPlan from "./DayPlan";
 import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
+import Garage from "./Garage";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -49,7 +50,8 @@ type View =
   | "notes"
   | "markets"
   | "news"
-  | "outside";
+  | "outside"
+  | "garage";
 type Draft = {
   id?: string;
   title: string;
@@ -69,6 +71,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "markets", label: "Finance" },
   { id: "news", label: "News" },
   { id: "outside", label: "Outside" },
+  { id: "garage", label: "Garage" },
 ];
 
 const FINANCE_PARTS = [
@@ -1386,6 +1389,8 @@ export default function Dashboard() {
           )}
         </>
       )}
+
+      {view === "garage" && <Garage today={today} />}
 
       {view === "notes" && (
         <div className="single">

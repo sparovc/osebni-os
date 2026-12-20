@@ -71,7 +71,7 @@ export async function GET(req: Request) {
       total: data.incidents.length,
       map: SPIN_MAP,
     });
-  } catch (e) {
+  } catch {
     return Response.json(
       {
         error: BLOCKED,
