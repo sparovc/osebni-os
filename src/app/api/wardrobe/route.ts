@@ -12,7 +12,7 @@ export async function GET() {
   return Response.json(await loadWardrobe(u.id));
 }
 
-/** Add one piece { name, kind, warmth, rain } or several { items: [...] }. Up to 150 pieces. */
+/** Add one piece { name, kind, warmth, rain, color? } or several { items: [...] }. Up to 150 pieces. */
 export async function POST(req: Request) {
   const u = await requireUser();
   if (u instanceof Response) return u;
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [b]
   )
     .slice(0, 50)
-    .map(cleanItem);
+    .map((x) => cleanItem(x));
   if (list.some((x) => !x))
     return bad("Each piece needs a name, a kind and a warmth (1–3).");
   const sql = await db();
@@ -29,9 +29,32 @@ export async function POST(req: Request) {
     { n: number }[]
   >`select count(*)::int as n from wardrobe_items where user_id = ${u.id}`;
   if (n + list.length > 150) return bad("Your wardrobe is full (150 pieces).");
-  const rows = list.map((x) => ({ ...x!, user_id: u.id }));
+  const rows = list.map((x) => ({
+    user_id: u.id,
+    name: x!.name as string,
+    kind: x!.kind as string,
+    warmth: x!.warmth as number,
+    rain: x!.rain as boolean,
+    color: (x!.color as string | null | undefined) ?? null,
+  }));
   if (rows.length)
-    await sql`insert into wardrobe_items ${sql(rows, "user_id", "name", "kind", "warmth", "rain")}`;
+    await sql`insert into wardrobe_items ${sql(rows, "user_id", "name", "kind", "warmth", "rain", "color")}`;
+  await forgetOutfits(u.id);
+  return Response.json(await loadWardrobe(u.id));
+}
+
+/** { id, ...fields }: edit a piece (name, kind, warmth, rain, color, pattern, fav, away = in the wash). */
+export async function PATCH(req: Request) {
+  const u = await requireUser();
+  if (u instanceof Response) return u;
+  const b = await body(req);
+  if (typeof b.id !== "string" || !/^[0-9a-f-]{36}$/i.test(b.id)) return bad("Unknown piece.");
+  const f = cleanItem(b, true);
+  if (!f) return bad("Check the piece: a name, a kind, warmth 1–3 and a known colour.");
+  if (!Object.keys(f).length) return bad("Nothing to change.");
+  const sql = await db();
+  const r = await sql`update wardrobe_items set ${sql(f)} where id = ${b.id} and user_id = ${u.id} returning id`;
+  if (!r.length) return bad("Unknown piece.", 404);
   await forgetOutfits(u.id);
   return Response.json(await loadWardrobe(u.id));
 }

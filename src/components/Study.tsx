@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EXAM_KINDS, countdown, examLabel, shortDate, urgency, type Course, type Exam, type ExamKind } from "@/lib/study";
+import { EXAM_KINDS, countdown, courseKeyOf, examLabel, parseCourseList, shortDate, urgency, type Course, type Exam, type ExamKind } from "@/lib/study";
 import type { CourseSuggestion, Deadline, ExamSuggestion, NextClass, StudyPrefs } from "@/lib/studyDb";
 
 type Avg = { count: number; plain: number; weighted: number | null; ects: number; missingEcts: number } | null;
@@ -400,7 +400,8 @@ function Courses({ data, act }: { data: Data; act: Act }) {
     ["Passed", data.courses.filter((c) => c.status === "passed")],
     ["Other", data.courses.filter((c) => c.status === "other")],
   ];
-  const sugg = data.suggestions.courses;
+  const coming = data.suggestions.courses.filter((s) => s.slots > 0);
+  const over = data.suggestions.courses.filter((s) => s.slots === 0);
   return (
     <section className="card st-courses">
       <div className="st-head">
@@ -434,11 +435,11 @@ function Courses({ data, act }: { data: Data; act: Act }) {
           }}
         />
       )}
-      {sugg.length > 0 && (
+      {coming.length > 0 && (
         <div className="st-sugg">
           <h3>From your timetable</h3>
           <ul className="list">
-            {sugg.map((s) => (
+            {coming.map((s) => (
               <li key={s.name}>
                 <span className="st-t">
                   <b>{s.name}</b>
@@ -457,13 +458,54 @@ function Courses({ data, act }: { data: Data; act: Act }) {
               </li>
             ))}
           </ul>
-          {sugg.length > 1 && (
-            <button className="link" onClick={async () => setMsg(await act("POST", { type: "courses", names: sugg.map((s) => s.name) }))}>
-              Add all {sugg.length}
+          {coming.length > 1 && (
+            <button className="link" onClick={async () => setMsg(await act("POST", { type: "courses", names: coming.map((s) => s.name) }))}>
+              Add all {coming.length}
             </button>
           )}
         </div>
       )}
+      {over.length > 0 && (
+        <div className="st-sugg">
+          <h3>Classes already over</h3>
+          <p className="muted small">Courses from your timetable whose classes have ended. Pick the grade if you passed, or add it to wait for the exam.</p>
+          <ul className="list">
+            {over.map((s) => (
+              <li key={s.name}>
+                <span className="st-t">
+                  <b>{s.name}</b>
+                  <small className="muted">
+                    {s.short} · last class {s.last ? shortDate(s.last) : "earlier"}
+                  </small>
+                </span>
+                <span className="row-btns">
+                  <select
+                    aria-label={`Grade for ${s.name}`}
+                    value=""
+                    onChange={async (e) =>
+                      setMsg(await act("POST", { type: "course", name: s.name, grade: Number(e.target.value), status: "passed" }))
+                    }
+                  >
+                    <option value="">Passed with…</option>
+                    {[10, 9, 8, 7, 6].map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn ghost" onClick={async () => setMsg(await act("POST", { type: "courses", names: [s.name] }))}>
+                    Exam to come
+                  </button>
+                  <button className="btn ghost" onClick={async () => setMsg(await act("PUT", { ignore: s.name }))}>
+                    Hide
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <PasteCourses courses={data.courses} act={act} />
       {msg && <p className="err">{msg}</p>}
       {groups.map(([label, list]) =>
         list.length ? (
@@ -488,6 +530,66 @@ function Courses({ data, act }: { data: Data; act: Act }) {
       )}
       {data.calendarError && <p className="muted small">Calendar: {data.calendarError}</p>}
     </section>
+  );
+}
+
+/** Passed courses from a pasted list ("Course; ECTS; grade"), e.g. copied from the student portal. */
+function PasteCourses({ courses, act }: { courses: Course[]; act: Act }) {
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState("");
+  const parsed = text.trim() ? parseCourseList(text) : null;
+  const have = new Map(courses.map((c) => [courseKeyOf(c.name), c]));
+  const items = parsed?.items ?? [];
+  const fresh = items.filter((i) => !have.has(courseKeyOf(i.name)));
+  const fills = items.filter((i) => have.has(courseKeyOf(i.name)));
+  return (
+    <details className="st-paste">
+      <summary>Add passed courses from a list</summary>
+      <p className="small muted">
+        One course per line: <code>Course; ECTS; grade</code>. Only the name is needed. A table copied from the student portal (AIPS) works
+        too: dates and codes are skipped. A course you already have gets the ECTS and grade it lacks.
+      </p>
+      <textarea
+        aria-label="Passed courses"
+        rows={5}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={"Statistika; 6; 9\nOrganizacijsko vedenje; 6; 8\nPravo v organizaciji; 5; 10"}
+      />
+      {parsed && (
+        <div className="small" role="status">
+          {fresh.length > 0 && (
+            <p>
+              {fresh.length} new:{" "}
+              {fresh
+                .slice(0, 6)
+                .map((i) => {
+                  const facts = [i.ects ? `${i.ects} ECTS` : null, i.grade ? `grade ${i.grade}` : null].filter(Boolean).join(", ");
+                  return facts ? `${i.name} (${facts})` : i.name;
+                })
+                .join(" · ")}
+              {fresh.length > 6 ? ` and ${fresh.length - 6} more` : ""}
+            </p>
+          )}
+          {fills.length > 0 && <p className="muted">{fills.length} already in your courses: their missing ECTS and grade are filled in.</p>}
+          {parsed.bad.length > 0 && (
+            <p className="err">Not understood: {parsed.bad.map((b) => `line ${b.line}: ${b.text}`).join(" · ")}</p>
+          )}
+        </div>
+      )}
+      <button
+        className="btn"
+        disabled={!items.length}
+        onClick={async () => {
+          const e = await act("POST", { type: "courses", items });
+          setMsg(e);
+          if (!e) setText(parsed!.bad.map((b) => b.text).join("\n"));
+        }}
+      >
+        Add {items.length || ""} as passed
+      </button>
+      {msg && <p className="err">{msg}</p>}
+    </details>
   );
 }
 

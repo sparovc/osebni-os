@@ -16,7 +16,101 @@ export type WearItem = {
   kind: WearKind;
   warmth: 1 | 2 | 3;
   rain: boolean;
+  /** Main colour; null = guessed from the name. */
+  color?: Color | null;
+  /** Patterned (plaid, camo, graphic…); null = guessed from the name. */
+  pattern?: boolean | null;
+  /** A favourite: picked a bit more often. */
+  fav?: boolean;
+  /** In the wash or lent out: not picked until it's back. */
+  away?: boolean;
 };
+
+export const COLORS = [
+  "black",
+  "white",
+  "grey",
+  "navy",
+  "denim",
+  "beige",
+  "brown",
+  "olive",
+  "blue",
+  "green",
+  "red",
+  "burgundy",
+  "pink",
+  "purple",
+  "yellow",
+  "orange",
+  "multi",
+] as const;
+export type Color = (typeof COLORS)[number];
+/** Colours that go with anything; the rest are accents (one accent colour per outfit looks intentional). */
+export const NEUTRALS = new Set<Color>(["black", "white", "grey", "navy", "denim", "beige", "brown", "olive"]);
+export const COLOR_HEX: Record<Color, string> = {
+  black: "#111111",
+  white: "#f4f4f0",
+  grey: "#8c8c8c",
+  navy: "#1f2a4a",
+  denim: "#4a6a94",
+  beige: "#d8c7a6",
+  brown: "#6b4a2f",
+  olive: "#6b6b3a",
+  blue: "#2f6fd6",
+  green: "#2f8f4e",
+  red: "#c8312c",
+  burgundy: "#6e1f2e",
+  pink: "#e889b5",
+  purple: "#7a4cc2",
+  yellow: "#e8c62e",
+  orange: "#e8792e",
+  multi: "conic-gradient(#c8312c, #e8c62e, #2f8f4e, #2f6fd6, #7a4cc2, #c8312c)",
+};
+
+// Colour words in English and Slovene (without diacritics, any ending), checked in this order.
+const COLOR_WORDS: [Color, RegExp][] = [
+  ["multi", /\b(tie-?dye|rainbow|multi-?colou?r\w*|pisan\w*|mavri\w*)\b/],
+  ["navy", /\b(navy|(dark|temno)[ -]?(blue|modr\w*)|mornarsk\w*)\b/],
+  ["burgundy", /\b(burgundy|bordo|maroon|wine|vinsk\w*)\b/],
+  ["olive", /\b(olive|olivn\w*|army|khaki green|camo|maskirn\w*)\b/],
+  ["black", /\b(black|crn\w*)\b/],
+  ["white", /\b(white|off-?white|bel[aeiou]?|belo)\b/],
+  ["grey", /\b(grey|gray|siv\w*|charcoal|antracit\w*|heather)\b/],
+  ["beige", /\b(beige|bez|krem\w*|cream|ecru|sand|camel|tan|khaki)\b/],
+  ["brown", /\b(brown|rjav\w*|chocolate|mocha|coffee)\b/],
+  ["blue", /\b(blue|modr\w*|moder|turkiz\w*|teal|cyan|light ?blue)\b/],
+  ["green", /\b(green|zelen\w*|forest|mint|lime)\b/],
+  ["red", /\b(red|rdec\w*)\b/],
+  ["pink", /\b(pink|roza|rozn\w*|rose)\b/],
+  ["purple", /\b(purple|vijolic\w*|lila|lilac|violet)\b/],
+  ["yellow", /\b(yellow|rumen\w*|mustard|gorcic\w*)\b/],
+  ["orange", /\b(orange|oranzn\w*)\b/],
+  ["denim", /\b(denim|jeans?|kavbojk\w*|jean jacket)\b/],
+];
+const PATTERN_WORDS =
+  /\b(flannel|flanel\w*|plaid|karo|kariran\w*|checked|check|tartan|camo|maskirn\w*|stripe[sd]?|crtast\w*|graphic|print(ed)?|potisk\w*|band (tee|t-?shirt|majic\w*)|tie-?dye|argyle|leopard|zebra|floral|cvetlic\w*|paisley|all-?over)\b/;
+const SPORT_WORDS =
+  /\b(jogger\w*|trenirk\w*|sweat ?pants|track ?(suit|pants|jacket|top)|trackies|running|tekask\w*|football|nogomet\w*|jersey|dres|slides|leggings|pajkic\w*|gym)\b/;
+const DRESSY_WORDS =
+  /\b(blazer|suknjic\w*|srajc\w*|button[- ]?(up|down)|dress shirt|oxford|chinos?|loafers?|mokasin\w*|derby|brogues?|chelsea|trench|overcoat|plasc\w*|elegant\w*|pleated)\b/;
+
+/** "Black cargo pants" → "black", "Kavbojke" → "denim"; null when the name says no colour. */
+export function guessColor(name: string): Color | null {
+  const n = fold(name);
+  return COLOR_WORDS.find(([, re]) => re.test(n))?.[0] ?? null;
+}
+export const guessPattern = (name: string) => PATTERN_WORDS.test(fold(name));
+export const colorOf = (i: Pick<WearItem, "name" | "color">) => i.color ?? guessColor(i.name);
+export const patternOf = (i: Pick<WearItem, "name" | "pattern">) => i.pattern ?? guessPattern(i.name);
+/** Sporty (joggers, jersey) or dressy (shirt, blazer, loafers): the two don't mix well. */
+export function vibeOf(name: string): "sport" | "dressy" | null {
+  const n = fold(name);
+  return SPORT_WORDS.test(n) ? "sport" : DRESSY_WORDS.test(n) ? "dressy" : null;
+}
+/** Plans that call for looking a bit sharper (exam, presentation, interview, wedding…). */
+export const DRESSY_PLANS =
+  /\b(izpit\w*|exam\w*|zagovor\w*|predstavitev\w*|presentation|interview|intervju\w*|razgovor\w*|poroka|wedding|pogreb\w*|funeral|gala|formal\w*|sestan\w*|meeting|obleka)\b/;
 
 export const KIND_LABEL: Record<WearKind, string> = {
   outer: "Jacket",
@@ -72,7 +166,7 @@ const RAIN_WORD = /^(rain|rainproof|waterproof|wp|yes|y|da|dez|vodoodporn[aeio]?
 const DRY_WORD = /^(no|n|ne|dry|-)$/;
 
 /**
- * Pieces from a pasted list, one per line: "Name; kind; warmth 1–3; waterproof".
+ * Pieces from a pasted list, one per line: "Name; kind; warmth 1–3; waterproof; colour".
  * Only the name is required: the kind and warmth are guessed from it when left out.
  * Fields may also be separated by "|", a tab or commas; lines starting with # are skipped.
  */
@@ -88,6 +182,7 @@ export function parseWardrobeList(text: string): {
     let kind: WearKind | null = null;
     let warmth: 1 | 2 | 3 | null = null;
     let rain: boolean | null = null;
+    let color: Color | null = null;
     for (const f of fields.slice(1).map(fold).filter(Boolean)) {
       const w = WARMTH_WORDS.find(([, re]) => re.test(f.replace(/^warmth\s*|^toplota\s*/, "")))?.[0];
       if (w && warmth === null) warmth = w;
@@ -95,6 +190,7 @@ export function parseWardrobeList(text: string): {
       else if (DRY_WORD.test(f) && rain === null) rain = false;
       else if ((KINDS as readonly string[]).includes(f) && !kind) kind = f as WearKind;
       else if (kindOf(f) && !kind) kind = kindOf(f);
+      else if (!color && /^((dark|light|temno|svetlo)[ -]?)?[a-z-]+$/.test(f) && guessColor(f)) color = guessColor(f);
       else return null;
     }
     kind ??= kindOf(name);
@@ -106,7 +202,7 @@ export function parseWardrobeList(text: string): {
         ? 1
         : 2;
     rain ??= /\b(rain|dezn|gore-?tex|waterproof|vodoodporn|nepremocljiv)/.test(n);
-    return { name, kind, warmth, rain };
+    return { name, kind, warmth, rain, ...(color ? { color } : {}) };
   };
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, "").trim();
@@ -261,7 +357,7 @@ export function needs(c: Conditions): {
   return { need, extras, tips };
 }
 
-export type OutfitPiece = { kind: WearKind; name: string; id: string | null };
+export type OutfitPiece = { kind: WearKind; name: string; id: string | null; color?: Color | null };
 export type Outfit = {
   pieces: OutfitPiece[];
   extras: string[];
@@ -270,35 +366,153 @@ export type Outfit = {
   ai: boolean;
 };
 
-/** Picks pieces from the wardrobe by kind and warmth (rain-proof first when wet); `seed` varies ties day to day. */
-export function ruleOutfit(c: Conditions, items: WearItem[], seed = 0): Outfit {
+/** What else the pick takes into account: pieces worn the last days, pieces swapped out, the day's plans. */
+export type PickContext = {
+  /** id → how recently worn: 1 yesterday, 0.6 two days ago, 0.3 three days ago. */
+  recent?: Record<string, number>;
+  /** Pieces the user swapped out for this day. */
+  skip?: string[];
+  /** Titles of the day's events. */
+  plans?: string[];
+};
+
+/** Upper-body warmth (jacket + layer + top, each 1–3) that feels right at a "feels like" temperature. */
+export function targetWarmth(feels: number) {
+  return feels <= -5 ? 8 : feels <= 0 ? 7 : feels <= 4 ? 6 : feels <= 8 ? 5 : feels <= 12 ? 4 : feels <= 16 ? 3 : feels <= 21 ? 2 : 1;
+}
+
+type Slot = { kind: WearKind; item: WearItem | null; name: string; warmth: number; rain: boolean };
+type Combo = { slots: Slot[]; score: number };
+
+const RECENT_WEIGHT: Partial<Record<WearKind, number>> = { top: 3, bottom: 2, layer: 1.5, outer: 0.5, shoes: 0.5 };
+
+/** A small, stable number from a seed and ids, to vary ties from day to day. */
+function jitter(seed: number, ids: string) {
+  let h = seed | 0;
+  for (let i = 0; i < ids.length; i++) h = (Math.imul(h, 31) + ids.charCodeAt(i)) | 0;
+  return ((h >>> 0) % 1000) / 2000;
+}
+
+/**
+ * Whole outfits ranked best first. Instead of picking each piece on its own, it scores combinations: the
+ * layers together give the right warmth for the day (a puffer needs less underneath), waterproof on top and
+ * on the feet when it rains, at most one accent colour and one patterned piece, no sporty and dressy mix,
+ * something sharper on exam or presentation days, and not the same top and bottoms as the last days.
+ * The list keeps only outfits that differ from the better ones in at least two pieces ("Another idea").
+ */
+export function rankOutfits(c: Conditions, items: WearItem[], seed = 0, ctx: PickContext = {}): Combo[] {
+  const { need } = needs(c);
+  const f = c.feels;
+  const skip = new Set(ctx.skip ?? []);
+  const recent = ctx.recent ?? {};
+  const dressyDay = (ctx.plans ?? []).some((p) => DRESSY_PLANS.test(fold(p)));
+  const usable = items.filter((i) => !i.away && !skip.has(i.id));
+  const needOf = (k: WearKind) => need.find((n) => n.kind === k);
+  const solo = (i: WearItem, k: WearKind) => {
+    const n = needOf(k);
+    return (
+      (n ? Math.abs(i.warmth - n.warmth) : i.warmth - 1) +
+      (c.wet && n?.rain && !i.rain ? 2 : 0) +
+      (recent[i.id] ?? 0) * (RECENT_WEIGHT[k] ?? 0) -
+      (i.fav ? 0.5 : 0)
+    );
+  };
+  const pool = (k: WearKind, optional: boolean): Slot[] => {
+    const own = usable
+      .filter((i) => i.kind === k)
+      .sort((a, b) => solo(a, k) - solo(b, k))
+      .slice(0, 7)
+      .map((i) => ({ kind: k, item: i, name: i.name, warmth: i.warmth, rain: i.rain }));
+    const n = needOf(k);
+    const generic = n ? [{ kind: k, item: null, name: n.generic, warmth: n.warmth, rain: !!n.rain }] : [];
+    const list: Slot[] = own.length ? own : generic;
+    return optional ? [...list, { kind: k, item: null, name: "", warmth: 0, rain: false }] : list;
+  };
+  const outers = pool("outer", true);
+  const layers = pool("layer", true);
+  const tops = pool("top", false);
+  const bottoms = pool("bottom", false);
+  const shoes = pool("shoes", false);
+  const target = targetWarmth(f);
+  const tb = f <= 0 ? 3 : f >= 24 ? 1 : 2;
+
+  const score = (o: Slot, l: Slot, t: Slot, b: Slot, sh: Slot) => {
+    const hasO = !!o.name;
+    const hasL = !!l.name;
+    const upper = o.warmth + l.warmth + t.warmth;
+    let s = upper < target ? 3 * (target - upper) : 2 * (upper - target);
+    // A jacket to go out in the cold; none when it's warm (a rain jacket in warm rain is fine).
+    if (!hasO && f <= 8) s += 6;
+    if (!hasO && !hasL && f <= 12) s += 3;
+    if (hasO && f >= 18 && !(c.wet && o.rain)) s += 4;
+    if (hasO && o.warmth >= 3 && f > 8) s += f > 12 ? 6 : 3;
+    // In real cold the jacket itself should be warm, not a denim jacket over a thick sweater.
+    if (hasO && f <= 4 && o.warmth < 3) s += 2 * (3 - o.warmth);
+    else if (hasO && f <= 8 && o.warmth < 2) s += 2;
+    if (c.wet) {
+      if (!hasO && f < 18) s += 5;
+      if (hasO && !o.rain) s += 3;
+      if (!sh.rain) s += 3;
+    }
+    if (f <= 3 && sh.warmth <= 1) s += 2;
+    if (f >= 20 && sh.warmth >= 3) s += 3;
+    s += Math.abs(b.warmth - tb) * 2;
+    if (b.warmth <= 1 && f < 18) s += 6;
+    const worn = [o, l, t, b, sh].filter((x) => x.item);
+    const accents = new Set(worn.map((x) => colorOf(x.item!)).filter((col): col is Color => !!col && !NEUTRALS.has(col)));
+    if (accents.size > 1) s += 3 * (accents.size - 1);
+    const patterns = worn.filter((x) => patternOf(x.item!)).length;
+    if (patterns > 1) s += 4 * (patterns - 1);
+    const vibes = worn.map((x) => vibeOf(x.item!.name));
+    if (vibes.includes("sport") && vibes.includes("dressy")) s += 3;
+    if (dressyDay) s += 2 * vibes.filter((v) => v === "sport").length;
+    for (const x of worn) {
+      s += (recent[x.item!.id] ?? 0) * (RECENT_WEIGHT[x.kind] ?? 0);
+      if (x.item!.fav) s -= 0.6;
+    }
+    return s + jitter(seed, worn.map((x) => x.item!.id).join());
+  };
+
+  const all: Combo[] = [];
+  for (const o of outers)
+    for (const l of layers)
+      for (const t of tops)
+        for (const b of bottoms)
+          for (const sh of shoes) all.push({ slots: [o, l, t, b, sh], score: score(o, l, t, b, sh) });
+  all.sort((a, b) => a.score - b.score);
+  const ids = (x: Combo) => x.slots.map((s) => s.item?.id ?? `-${s.kind}${s.name ? "g" : ""}`);
+  const differs = (a: Combo, b: Combo) => ids(a).filter((id, i) => id !== ids(b)[i]).length;
+  for (const minDiff of [2, 1]) {
+    const out: Combo[] = [];
+    for (const x of all) {
+      if (out.length >= 6) break;
+      if (out.every((y) => differs(x, y) >= minDiff)) out.push(x);
+    }
+    if (out.length >= 3 || minDiff === 1) return out;
+  }
+  return all.slice(0, 1);
+}
+
+/** An outfit from a ranked combination, with the extras and tips for the weather. */
+export function outfitFrom(c: Conditions, items: WearItem[], combo: Combo | undefined): Outfit {
   const { need, extras, tips } = needs(c);
-  const pieces: OutfitPiece[] = need.map((n) => {
-    const cands = items
-      .filter((i) => i.kind === n.kind)
-      .map((i) => ({
-        i,
-        score: Math.abs(i.warmth - n.warmth) * 2 + (n.rain && !i.rain ? 3 : 0),
-      }))
-      .sort((a, b) => a.score - b.score);
-    const best = cands.filter((x) => x.score === cands[0]?.score);
-    const pick = best.length ? best[seed % best.length].i : null;
-    return {
-      kind: n.kind,
-      name: pick?.name ?? n.generic,
-      id: pick?.id ?? null,
-    };
-  });
+  const pieces: OutfitPiece[] = combo
+    ? combo.slots
+        .filter((s) => s.name)
+        .map((s) => ({ kind: s.kind, name: s.name, id: s.item?.id ?? null, color: s.item ? colorOf(s.item) : null }))
+    : need.map((n) => ({ kind: n.kind, name: n.generic, id: null, color: null }));
   // Extras the wardrobe has (beanie, gloves…) by name; the rest stay generic.
   const ex = extras.map(
     (e) =>
-      items.find(
-        (i) =>
-          i.kind === "extra" &&
-          e.split(" or ").some((w) => i.name.toLowerCase().includes(w)),
-      )?.name ?? e,
+      items.find((i) => i.kind === "extra" && !i.away && e.split(" or ").some((w) => fold(i.name).includes(w)))?.name ?? e,
   );
   return { pieces, extras: ex, tips, note: null, ai: false };
+}
+
+/** The rule's outfit: the best combination, or the `pick`-th different one for "Another idea". */
+export function ruleOutfit(c: Conditions, items: WearItem[], seed = 0, ctx: PickContext = {}, pick = 0): Outfit {
+  const ranked = rankOutfits(c, items, seed, ctx);
+  return outfitFrom(c, items, ranked[ranked.length ? pick % ranked.length : 0]);
 }
 
 /** One line for the briefing, e.g. "warm jacket, hoodie, beanie and umbrella". */
@@ -315,51 +529,15 @@ export function outfitLine(o: Outfit) {
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** Keeps only what the AI may return: pieces from the wardrobe (one per kind, extras up to 3) and a short note. */
-export function cleanAiOutfit(
-  raw: unknown,
-  items: WearItem[],
-  base: Outfit,
-): Outfit | null {
+/**
+ * The AI only chooses among the rule's best outfits (so warmth and rain stay right) and writes the note:
+ * { pick: 1..n, note }. Null when the answer is unusable.
+ */
+export function cleanAiPick(raw: unknown, options: Outfit[]): Outfit | null {
   if (!raw || typeof raw !== "object") return null;
-  const o = raw as { items?: unknown; note?: unknown };
-  const ids = Array.isArray(o.items)
-    ? o.items.filter((x): x is string => typeof x === "string")
-    : [];
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const seen = new Set<WearKind>();
-  const chosen: WearItem[] = [];
-  for (const id of ids) {
-    const it = byId.get(id);
-    if (!it) continue;
-    if (it.kind !== "extra" && seen.has(it.kind)) continue;
-    seen.add(it.kind);
-    chosen.push(it);
-  }
-  const wearables = chosen.filter((i) => i.kind !== "extra");
-  if (
-    !wearables.some((i) => i.kind === "top") &&
-    !wearables.some((i) => i.kind === "layer")
-  )
-    return null;
-  // Kinds the weather needs but the AI left out keep the rule's pick.
-  const pieces: OutfitPiece[] = base.pieces.map((p) => {
-    const it = wearables.find((i) => i.kind === p.kind);
-    return it ? { kind: it.kind, name: it.name, id: it.id } : p;
-  });
-  for (const it of wearables)
-    if (!pieces.some((p) => p.kind === it.kind))
-      pieces.push({ kind: it.kind, name: it.name, id: it.id });
-  const extraNames = chosen
-    .filter((i) => i.kind === "extra")
-    .slice(0, 3)
-    .map((i) => i.name);
-  const extras = [
-    ...new Set([...extraNames, ...base.extras.filter((e) => e === "umbrella")]),
-  ];
-  const note =
-    typeof o.note === "string" ? o.note.trim().slice(0, 300) || null : null;
-  const order = KINDS as readonly WearKind[];
-  pieces.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  return { pieces, extras, tips: base.tips, note, ai: true };
+  const o = raw as { pick?: unknown; note?: unknown };
+  const n = Number(o.pick);
+  if (!Number.isInteger(n) || n < 1 || n > options.length) return null;
+  const note = typeof o.note === "string" ? o.note.replace(/\s+/g, " ").trim().slice(0, 300) || null : null;
+  return { ...options[n - 1], note, ai: true };
 }

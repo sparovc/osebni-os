@@ -3,12 +3,19 @@ import { groqChat } from "./groq";
 import { loadUserEvents, TZ } from "./calendars";
 import { userWeather } from "./weather";
 import {
-  cleanAiOutfit,
+  cleanAiPick,
+  colorOf,
+  COLORS,
   conditions,
   KINDS,
+  outfitFrom,
+  patternOf,
+  rankOutfits,
   ruleOutfit,
+  type Color,
   type Conditions,
   type Outfit,
+  type PickContext,
   type WearItem,
   type WearKind,
 } from "./outfit";
@@ -20,7 +27,8 @@ export async function loadWardrobe(
 ): Promise<{ items: WearItem[]; style: string }> {
   const sql = await db();
   const items = await sql<WearItem[]>`
-    select id, name, kind, warmth, rain from wardrobe_items where user_id = ${userId} order by kind, warmth desc, created_at`;
+    select id, name, kind, warmth, rain, color, pattern, fav, away from wardrobe_items
+    where user_id = ${userId} order by kind, warmth desc, created_at`;
   const [u] = await sql<
     { wear_style: string }[]
   >`select wear_style from users where id = ${userId}`;
@@ -30,17 +38,31 @@ export async function loadWardrobe(
   };
 }
 
-/** Validates one wardrobe piece from a request body. */
-export function cleanItem(
-  b: Record<string, unknown>,
-): Omit<WearItem, "id"> | null {
-  const name = typeof b.name === "string" ? b.name.trim().slice(0, 60) : "";
-  const kind = KINDS.includes(b.kind as WearKind) ? (b.kind as WearKind) : null;
-  const warmth = [1, 2, 3].includes(Number(b.warmth))
-    ? (Number(b.warmth) as 1 | 2 | 3)
-    : null;
-  if (!name || !kind || !warmth) return null;
-  return { name, kind, warmth, rain: b.rain === true };
+/** Validates one wardrobe piece from a request body; `partial` checks only the fields that are there (edits). */
+export function cleanItem(b: Record<string, unknown>, partial = false): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  if (!partial || "name" in b) {
+    const name = typeof b.name === "string" ? b.name.trim().slice(0, 60) : "";
+    if (!name) return null;
+    out.name = name;
+  }
+  if (!partial || "kind" in b) {
+    if (!KINDS.includes(b.kind as WearKind)) return null;
+    out.kind = b.kind;
+  }
+  if (!partial || "warmth" in b) {
+    if (![1, 2, 3].includes(Number(b.warmth))) return null;
+    out.warmth = Number(b.warmth);
+  }
+  if (!partial || "rain" in b) out.rain = b.rain === true;
+  if ("color" in b) {
+    if (b.color != null && b.color !== "" && !COLORS.includes(b.color as Color)) return null;
+    out.color = b.color || null;
+  }
+  if ("pattern" in b) out.pattern = typeof b.pattern === "boolean" ? b.pattern : null;
+  if ("fav" in b) out.fav = b.fav === true;
+  if ("away" in b) out.away = b.away === true;
+  return out;
 }
 
 const dayAfter = (day: string) =>
@@ -50,44 +72,41 @@ const dayAfter = (day: string) =>
 const todayStr = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 
-const SYSTEM = `You pick an outfit from the user's own wardrobe for the weather of one day. Reply with JSON only:
-{"items": ["<id>", ...], "note": "<one or two short sentences in English>"}
+const SYSTEM = `You help pick today's outfit. The options were put together from the user's own wardrobe and already fit the weather (warmth, rain). Reply with JSON only:
+{"pick": <number of the option>, "note": "<one or two short sentences in English>"}
 Rules:
-- Use ONLY ids from the wardrobe list. At most one piece per kind (outer, layer, top, bottom, shoes); up to 3 extras.
-- Dress for "feels" (what it feels like while out, °C), the low/high, wind and rain ("wet"). Follow "suggested" for how warm each kind should be; leave out a jacket or layer only if suggested leaves it out.
-- When wet, prefer pieces with rain=true for jacket and shoes.
-- Match the user's style (if given) and keep the colours and pieces going together. Consider the day's plans (events) without inventing any.
-- The note says why this works today (weather) and one styling tip. No emojis, no markdown.`;
+- Pick the option that fits the user's style best (if given) and looks most put together: colours and pieces that go well, a good silhouette. Consider the day's plans (events) without inventing any.
+- The note says why it works today (weather or plans) and gives one concrete styling tip for these pieces (e.g. how to wear or layer them). No emojis, no markdown.`;
 
-/** AI pick from the wardrobe; null when AI is not set up, the wardrobe is too small, or the answer is unusable. */
-async function aiOutfit(
-  c: Conditions,
-  items: WearItem[],
-  style: string,
-  plans: string[],
-  base: Outfit,
-) {
-  if (items.filter((i) => i.kind !== "extra").length < 3) return null;
+/** The AI chooses among the rule's best outfits and writes the note; null when AI is not set up or the answer is unusable. */
+async function aiOutfit(c: Conditions, options: Outfit[], items: WearItem[], style: string, plans: string[]) {
+  if (options.length < 2 || items.filter((i) => i.kind !== "extra").length < 3) return null;
+  const byId = new Map(items.map((i) => [i.id, i]));
   const text = await groqChat(
     [
       { role: "system", content: SYSTEM },
       {
         role: "user",
         content: JSON.stringify({
-          weather: c,
-          suggested: base.pieces.map((p) => ({ kind: p.kind, like: p.name })),
-          extrasSuggested: base.extras,
+          weather: { feels: c.feels, low: c.low, high: c.high, wet: c.wet, wind: c.wind, text: c.text },
           style: style || null,
           plans,
-          wardrobe: items,
+          options: options.map((o, n) => ({
+            option: n + 1,
+            pieces: o.pieces.map((p) => {
+              const it = p.id ? byId.get(p.id) : null;
+              return { kind: p.kind, name: p.name, colour: it ? colorOf(it) : null, patterned: it ? patternOf(it) : null };
+            }),
+            extras: o.extras,
+          })),
         }),
       },
     ],
-    { json: true, temperature: 0.7, maxTokens: 500 },
+    { json: true, temperature: 0.4, maxTokens: 300 },
   );
   if (!text) return null;
   try {
-    return cleanAiOutfit(JSON.parse(text), items, base);
+    return cleanAiPick(JSON.parse(text), options);
   } catch {
     return null;
   }
@@ -98,65 +117,68 @@ export type OutfitResult = {
   conditions: Conditions | null;
   outfit: Outfit | null;
   at: string;
+  /** Pieces swapped out for this day. */
+  skip?: string[];
 };
 
+const ID_RE = /^[0-9a-f-]{36}$/i;
+
+/** Pieces worn on the three days before `day` (from the stored outfits): id → 1, 0.6 or 0.3. */
+async function recentlyWorn(userId: string, day: string) {
+  const sql = await db();
+  const rows = await sql<{ back: number; data: OutfitResult }[]>`
+    select (${day}::date - day)::int as back, data from outfits
+    where user_id = ${userId} and day between ${day}::date - 3 and ${day}::date - 1`;
+  const out: Record<string, number> = {};
+  for (const r of rows)
+    for (const p of r.data?.outfit?.pieces ?? [])
+      if (p.id) out[p.id] = Math.max(out[p.id] ?? 0, r.back === 1 ? 1 : r.back === 2 ? 0.6 : 0.3);
+  return out;
+}
+
 /**
- * Today's or tomorrow's outfit: stored one, or a new one (AI from the wardrobe if possible, else by rule).
- * `refresh` asks for another idea (a different rule pick too).
+ * Today's or tomorrow's outfit: the stored one, or a new one. The rule ranks whole outfits; the AI (when set
+ * up) picks among the best three and says why. `refresh` asks for another idea, `swap` leaves a piece out
+ * for that day.
  */
 export async function getOutfit(
   u: U,
   forDay: "today" | "tomorrow",
-  opts: { refresh?: boolean } = {},
+  opts: { refresh?: boolean; swap?: string } = {},
 ): Promise<OutfitResult> {
   const sql = await db();
   const day = forDay === "tomorrow" ? dayAfter(todayStr()) : todayStr();
   type Row = { data: OutfitResult; created_at: Date; tries: number };
-  const [row] = await sql<
-    Row[]
-  >`select data, created_at, tries from outfits where user_id = ${u.id} and day = ${day}::date`;
-  if (row && !opts.refresh) return row.data;
-  if (row && opts.refresh && Date.now() - row.created_at.getTime() < 20_000)
-    return row.data;
-  const tries = (row?.tries ?? 0) + (opts.refresh ? 1 : 0);
-  const [w, wardrobe, ev] = await Promise.all([
+  const [row] = await sql<Row[]>`select data, created_at, tries from outfits where user_id = ${u.id} and day = ${day}::date`;
+  const swap = opts.swap && ID_RE.test(opts.swap) ? opts.swap : null;
+  if (row && !opts.refresh && !swap) return row.data;
+  if (row && opts.refresh && !swap && Date.now() - row.created_at.getTime() < 3_000) return row.data;
+  const skip = [...new Set([...(row?.data.skip ?? []), ...(swap ? [swap] : [])])].slice(-30);
+  const tries = swap ? 0 : (row?.tries ?? 0) + (opts.refresh ? 1 : 0);
+  const [w, wardrobe, ev, recent] = await Promise.all([
     userWeather(u.lat, u.lon, u.place),
     loadWardrobe(u.id),
     loadUserEvents(u.id, 3).catch(() => ({
       events: [] as { title: string; start: string; allDay?: boolean }[],
     })),
+    recentlyWorn(u.id, day).catch(() => ({})),
   ]);
   const c = conditions(w, day);
-  if (!c)
-    return {
-      day,
-      conditions: null,
-      outfit: null,
-      at: new Date().toISOString(),
-    };
-  const base = ruleOutfit(
-    c,
-    wardrobe.items,
-    Number(day.replaceAll("-", "")) + tries,
-  );
+  if (!c) return { day, conditions: null, outfit: null, at: new Date().toISOString() };
   const plans = ev.events
     .filter((e) =>
-      e.allDay
-        ? e.start === day
-        : new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(
-            new Date(e.start),
-          ) === day,
+      e.allDay ? e.start === day : new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(e.start)) === day,
     )
     .slice(0, 6)
     .map((e) => e.title);
-  const outfit =
-    (await aiOutfit(c, wardrobe.items, wardrobe.style, plans, base)) ?? base;
-  const data: OutfitResult = {
-    day,
-    conditions: c,
-    outfit,
-    at: new Date().toISOString(),
-  };
+  const ctx: PickContext = { recent, skip, plans };
+  const ranked = rankOutfits(c, wardrobe.items, Number(day.replaceAll("-", "")), ctx);
+  const options = ranked.map((combo) => outfitFrom(c, wardrobe.items, combo));
+  // "Another idea" moves on through the list; the AI sees three options from there.
+  const start = options.length ? tries % options.length : 0;
+  const shown = [...options.slice(start), ...options.slice(0, start)].slice(0, 3);
+  const outfit = (await aiOutfit(c, shown, wardrobe.items, wardrobe.style, plans)) ?? shown[0] ?? outfitFrom(c, wardrobe.items, undefined);
+  const data: OutfitResult = { day, conditions: c, outfit, at: new Date().toISOString(), skip };
   await sql`
     insert into outfits (user_id, day, data, tries) values (${u.id}, ${day}::date, ${sql.json(data)}, ${tries})
     on conflict (user_id, day) do update set data = excluded.data, tries = excluded.tries, created_at = now()`;
@@ -177,8 +199,8 @@ export async function ruleOutfitFor(
   return ruleOutfit(c, items, Number(day.replaceAll("-", "")));
 }
 
-/** A wardrobe change makes stored outfits stale. */
+/** A wardrobe change makes today's and later outfits stale; earlier ones stay as "worn" history. */
 export async function forgetOutfits(userId: string) {
   const sql = await db();
-  await sql`delete from outfits where user_id = ${userId}`;
+  await sql`delete from outfits where user_id = ${userId} and day >= ${todayStr()}::date`;
 }

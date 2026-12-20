@@ -120,6 +120,11 @@ create table if not exists wardrobe_items (
 );
 create index if not exists wardrobe_items_user on wardrobe_items (user_id);
 alter table users add column if not exists wear_style text not null default '';
+-- Colour and pattern (null = guessed from the name), favourites, and pieces in the wash.
+alter table wardrobe_items add column if not exists color text;
+alter table wardrobe_items add column if not exists pattern boolean;
+alter table wardrobe_items add column if not exists fav boolean not null default false;
+alter table wardrobe_items add column if not exists away boolean not null default false;
 -- Portfolio holdings entered by hand (ones in the financial plan are read from it).
 create table if not exists holdings (
   id uuid primary key default gen_random_uuid(),
