@@ -3,7 +3,10 @@
 import { useEffect, useRef } from "react";
 import SettingsPanel from "./SettingsPanel";
 
-/** Settings in a panel that slides over the page from the right; Esc, × or a click outside closes it. */
+/**
+ * Settings in a panel that slides over the page from the right. Esc, the Close
+ * buttons (top and bottom, for thumbs on a phone) or a tap outside close it.
+ */
 export default function SettingsDrawer({
   at,
   onClose,
@@ -45,13 +48,18 @@ export default function SettingsDrawer({
       >
         <header className="drawer-head">
           <h2 id="drawer-h">Settings</h2>
-          <button className="x" aria-label="Close settings" onClick={onClose}>
-            ×
+          <button className="drawer-x" aria-label="Close settings" onClick={onClose}>
+            <span aria-hidden="true">✕</span> Close
           </button>
         </header>
         <div className="drawer-body">
           <SettingsPanel at={at} />
         </div>
+        <footer className="drawer-foot">
+          <button className="btn" onClick={onClose}>
+            Done
+          </button>
+        </footer>
       </aside>
     </div>
   );
