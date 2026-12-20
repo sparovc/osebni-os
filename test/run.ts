@@ -41,6 +41,7 @@ import {
   conditions,
   needs,
   outfitLine,
+  parseWardrobeList,
   ruleOutfit,
   type WearItem,
 } from "../src/lib/outfit";
@@ -223,34 +224,24 @@ for (const ip of [
 for (const ip of ["8.8.8.8", "142.250.0.1", "2a00:1450::1"])
   assert.ok(!privateAddress(ip), ip);
 
-// Briefing brez AI
+// Briefing brez AI: short, temperature now + feels like, wind and rain only when they matter.
 const rb = ruleBrief({
   for: "today",
   name: "Aljaž",
   date: "sreda, 16. december",
   place: "Kranj",
   weather: {
+    place: "Kranj",
     wear: null,
     text: "rain",
+    now: 3,
+    feelsNow: -1,
     low: 2,
     high: 6,
-    rainChancePct: 80,
-    rainMm: 8,
-    windKmh: 25,
-    gustsKmh: 50,
-    now: 3,
-    feelsLow: -3,
-    feelsHigh: 4,
-    feelsNow: -1,
-    source: "ARSO",
+    rain: { chancePct: 80, mm: 8 },
+    wind: { kmh: 45, gustsKmh: 70 },
   },
-  weatherWarnings: [
-    {
-      warning: "Moderate Wind Warning (Degree 2/4)",
-      from: "Thu 03:00",
-      until: "Thu 21:59",
-    },
-  ],
+  redAlerts: [{ warning: "Red Wind Warning" }],
   traffic: trafficNote({
     checked: true,
     events: [
@@ -260,6 +251,7 @@ const rb = ruleBrief({
         title: "Zastoj med Kranjem in Ljubljano",
         delayMin: 15,
       },
+      { road: "R2-411", what: "closed", title: "Zapora ceste", delayMin: null },
     ],
     trips: [
       {
@@ -271,40 +263,48 @@ const rb = ruleBrief({
       },
     ],
   }),
-  events: [
-    {
-      time: "10:00–11:30",
-      title: "Kolokvij PIS",
-      place: null,
-      calendar: "FOV",
-    },
-  ],
+  portfolio: { dayPct: 0.8, dayEur: 12 },
+  topNews: { title: "Big news", source: "BBC" },
+  events: [{ time: "10:00–11:30", title: "P-MIS", place: null }],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, due: false }],
 });
 for (const part of [
   "Aljaž",
-  "10:00–11:30 Kolokvij PIS",
-  "Open tasks: 1, 1 overdue",
-  "take an umbrella",
-  "ARSO warning: Moderate Wind Warning (Degree 2/4) from Thu 03:00",
+  "10:00–11:30 P-MIS",
+  "1 overdue task",
+  "Kranj: 3 °C, feels like -1 °C; low 2, high 6 °C",
+  "windy, up to 45 km/h (gusts 70)",
+  "rain likely (80 %), take an umbrella",
+  "Red alert: Red Wind Warning.",
   "Traffic: Work +15 min delay (Zastoj med Kranjem in Ljubljano).",
-  "high 6 °C, low 2 °C, feels like -3 to 4 °C",
-  "80 % chance of rain",
-  "wind up to 25 km/h (gusts 50)",
+  "Portfolio +0.8 % since yesterday.",
+  "Top news: Big news (BBC).",
 ])
   assert.ok(rb.includes(part), `${part} | ${rb}`);
-// Only the delay, never the driving time; the same jam is not named twice.
+// Only the delay, never the driving time; a closure off the trips is not mentioned.
 assert.ok(!/\d+ min\b(?! delay)/.test(rb.replace("+15 min delay", "")), rb);
-assert.equal(rb.split("Zastoj").length, 2, rb);
-const clear = ruleBrief({
+assert.ok(!rb.includes("Zapora"), rb);
+const calm = ruleBrief({
   for: "today",
   name: "A",
   date: "d",
-  place: "Kranj",
-  weather: null,
-  weatherWarnings: [],
+  place: "Duplje",
+  weather: {
+    place: "Duplje",
+    wear: null,
+    text: "clear",
+    now: 1,
+    feelsNow: 1,
+    low: -2,
+    high: 5,
+    rain: null,
+    wind: null,
+  },
+  redAlerts: [],
   events: [],
   tasks: [],
+  portfolio: null,
+  topNews: null,
   traffic: trafficNote({
     checked: true,
     events: [],
@@ -313,45 +313,41 @@ const clear = ruleBrief({
     ],
   }),
 });
-assert.ok(
-  clear.includes("Traffic: all OK.") && !clear.includes("30 min"),
-  clear,
-);
-const unknown = ruleBrief({
-  for: "today",
-  name: "A",
-  date: "d",
-  place: "Kranj",
-  weather: null,
-  weatherWarnings: [],
-  events: [],
-  tasks: [],
-  traffic: trafficNote({
+assert.ok(calm.includes("Duplje: 1 °C; low -2, high 5 °C."), calm);
+assert.ok(!/wind|rain|feels/i.test(calm), calm);
+assert.ok(calm.includes("Traffic: all OK.") && !calm.includes("30 min"), calm);
+// promet.si not checked, or no trip set: say nothing about traffic rather than guess.
+assert.equal(
+  trafficNote({
     checked: false,
     events: [],
-    trips: [
-      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
-    ],
+    trips: [{ name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] }],
   }),
-});
-// promet.si not checked: say nothing about traffic rather than guess.
-assert.ok(
-  !unknown.includes("Traffic") && !unknown.includes("30 min"),
-  unknown,
+  null,
 );
-// A closure on a watched road that is not on a trip counts too.
+assert.equal(
+  trafficNote({
+    checked: true,
+    events: [{ road: "R2-411", what: "closed", title: "Zapora ceste", delayMin: null }],
+    trips: [],
+  }),
+  null,
+);
+// A closure on the way of a trip counts even without a delay; one elsewhere does not.
 assert.deepEqual(
   trafficNote({
     checked: true,
     events: [
       { road: "R2-411", what: "closed", title: "Zapora ceste", delayMin: null },
-      { road: "A2", what: "roadworks", title: "Dela", delayMin: null },
+      { road: "G1-4", what: "closed", title: "Drugje zaprto", delayMin: null },
     ],
-    trips: [{ name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] }],
+    trips: [
+      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: ["Zapora ceste"] },
+    ],
   }),
   {
     allOk: false,
-    delays: [{ where: "R2-411", delayMin: 0, cause: "Zapora ceste" }],
+    delays: [{ where: "Work", delayMin: 0, cause: "Zapora ceste" }],
   },
 );
 // Feels like: wind chill when cold, heat index when hot and humid.
@@ -385,48 +381,32 @@ const eve = ruleBrief({
   date: "Thursday 17 December",
   place: "Kranj",
   weather: {
+    place: "Kranj",
     wear: "Puffer jacket, Hoodie and umbrella",
     text: "light rain",
+    now: null,
+    feelsNow: null,
     low: 1,
     high: 5,
-    rainChancePct: 70,
-    rainMm: 3,
-    windKmh: 20,
-    gustsKmh: null,
-    now: null,
-    feelsLow: null,
-    feelsHigh: null,
-    feelsNow: null,
-    source: "ARSO",
+    rain: { chancePct: 70, mm: 3 },
+    wind: null,
   },
-  weatherWarnings: [],
-  events: [
-    {
-      time: "08:00–09:30",
-      title: "Predavanje MIS",
-      place: "FOV",
-      calendar: "FOV",
-    },
-  ],
+  redAlerts: [],
+  portfolio: null,
+  topNews: null,
+  events: [{ time: "08:00–09:30", title: "P-MIS", place: "FOV" }],
   tasks: [
     { title: "Oddaj poročilo", overdue: false, due: true },
     { title: "Staro", overdue: true, due: false },
   ],
-  traffic: trafficNote({
-    checked: false,
-    events: [],
-    trips: [
-      { name: "Work", km: 31, typicalMin: 30, delayMin: 0, onTheWay: [] },
-    ],
-  }),
+  traffic: null,
 });
 for (const part of [
   "Good evening, A.",
-  "Tomorrow: 08:00–09:30 Predavanje MIS",
+  "Tomorrow: 08:00–09:30 P-MIS",
   "Due tomorrow: Oddaj poročilo",
   "1 overdue task",
-  "Tomorrow in Kranj: light rain, high 5 °C, low 1 °C, 70 % chance of rain",
-  "take an umbrella",
+  "Tomorrow in Kranj: low 1, high 5 °C, rain likely (70 %), take an umbrella",
   "Wear: Puffer jacket, Hoodie and umbrella.",
 ])
   assert.ok(eve.includes(part), `${part} | ${eve}`);
@@ -1220,6 +1200,47 @@ readSheets(
   assert.equal(cleanAiOutfit({ items: ["e"] }, items, o), null);
   assert.equal(cleanAiOutfit("x", items, o), null);
 }
+{
+  // Pasted list: "Name; kind; warmth; waterproof", only the name is required.
+  const r = parseWardrobeList(
+    [
+      "# my wardrobe",
+      "Puffer jacket; jacket; 3; rain",
+      "- Black cargo pants",
+      "Hoodie, layer, 2",
+      "Kratke hlače",
+      "Zimska bunda | Jakna | toplo",
+      "Nike Dunk Low; shoes; light",
+      "Nike Dunk Low",
+      "Gore-tex boots",
+      "Vintage band tee; top; warmth 1; no",
+      "Thing; spaceship",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    r.items.map((i) => [i.name, i.kind, i.warmth, i.rain]),
+    [
+      ["Puffer jacket", "outer", 3, true],
+      ["Black cargo pants", "bottom", 2, false],
+      ["Hoodie", "layer", 2, false],
+      ["Kratke hlače", "bottom", 1, false],
+      ["Zimska bunda", "outer", 3, false],
+      ["Nike Dunk Low", "shoes", 1, false],
+      ["Gore-tex boots", "shoes", 3, true],
+      ["Vintage band tee", "top", 1, false],
+    ],
+  );
+  assert.deepEqual(
+    r.bad.map((b) => b.line),
+    [8, 11],
+  );
+  // A comma inside the name: the whole line is the name.
+  assert.deepEqual(
+    parseWardrobeList("Hoodie, black oversized").items.map((i) => [i.name, i.kind]),
+    [["Hoodie, black oversized", "layer"]],
+  );
+}
 console.log("Kaj obleči: OK");
 
 // Krajši naslovi predavanj
@@ -1233,16 +1254,21 @@ console.log("Kaj obleči: OK");
     "Management kadrovskih virov (P-)",
   );
   assert.equal(cleanTitle("Kava z Majo"), "Kava z Majo");
-  assert.equal(shortTitle("Teorije organizacije (e-P-) UNI-redni"), "e-P TO");
+  assert.equal(shortTitle("Teorije organizacije (e-P-) UNI-redni"), "eP-TO");
   assert.equal(
     shortTitle("Management informacijskih sistemov (P-) UNI-redni"),
-    "P MIS",
+    "P-MIS",
   );
-  assert.equal(shortTitle("Organizacijsko vedenje (V-2) UNI-redni"), "V2 OV");
-  assert.equal(shortTitle("Organizacijsko vedenje (e-V-)"), "e-V OV");
-  assert.equal(shortTitle("Uvod v programiranje - vaje"), "V UP");
-  assert.equal(shortTitle("Statistika (P-)"), "P Statistika");
-  assert.equal(shortTitle("Razvoj IS (P-)"), "P RIS");
+  assert.equal(shortTitle("Organizacijsko vedenje (V-2) UNI-redni"), "V-OV");
+  assert.equal(shortTitle("Organizacijsko vedenje (e-V-)"), "V-OV");
+  assert.equal(shortTitle("Uvod v programiranje - vaje"), "V-UP");
+  assert.equal(shortTitle("Statistika (P-)"), "P-Statistika");
+  assert.equal(shortTitle("Razvoj IS (P-)"), "P-RIS");
+  assert.equal(shortTitle("Organizacijsko vedenje-1. skupina", "exercise"), "V-OV");
+  assert.equal(shortTitle("Teorije organizacije in managementa", "lecture"), "P-TOM");
+  assert.equal(shortTitle("Teorije organizacije in managementa", "electure"), "eP-TOM");
+  assert.equal(shortTitle("Vaje: Organizacijsko vedenje-1. skupina", "exercise"), "V-OV");
+  assert.equal(shortTitle("Kava z Majo", "personal"), "Kava z Majo");
   assert.equal(shortTitle("Kava z Majo"), "Kava z Majo");
   assert.equal(initials("Matematika 2"), "M2");
   // A series hidden with the old title (with UNI-redni) stays hidden.
@@ -1452,7 +1478,11 @@ console.log("Portfelj: OK");
   const sp = findSpending(sheets as never)!;
   assert.equal(sp.sheet, "Transakcije");
   assert.deepEqual(
-    sp.items.map((x) => [x.day, x.amount, x.category]),
+    sp.items.filter((x) => x.kind === "income").map((x) => [x.day, x.amount]),
+    [["2026-12-01", 1200]],
+  );
+  assert.deepEqual(
+    sp.items.filter((x) => x.kind === "expense").map((x) => [x.day, x.amount, x.category]),
     [
       ["2026-12-03", 54.2, "Hrana"],
       ["2026-12-05", 3.6, "Hrana"],
@@ -1478,6 +1508,7 @@ console.log("Portfelj: OK");
   assert.equal(v.limitSource, "plan");
   assert.deepEqual(v.categories[0], { name: "Hrana", spent: 72.3, limit: 200 });
   assert.equal(v.recent[0].note, "Pica");
+  assert.equal(v.income, 1200);
   // Over the limit, a manual limit wins, an earlier month has no days left.
   const o = summarize(sp.items, "2026-12-31", { limit: 50 });
   assert.equal(o.left, -19.8);
@@ -1495,19 +1526,45 @@ console.log("Portfelj: OK");
       ],
     },
   ] as never)!;
-  assert.deepEqual(pos.items.map((x) => x.amount), [10]);
+  assert.deepEqual(pos.items.filter((x) => x.kind === "expense").map((x) => x.amount), [10]);
   // A type column decides.
   const typed = findSpending([
     {
       name: "S",
       rows: [
-        ["Datum", "Tip", "Znesek"],
-        ["2026-12-02", "Odhodek", 10],
-        ["2026-12-03", "Prihodek", 50],
+        ["Datum", "Tip", "Kategorija", "Znesek"],
+        ["2026-12-02", "Odhodek", "Hrana", 10],
+        ["2026-12-03", "Prihodek", "Plača", 500],
+        ["2026-12-04", "Prenos", "Na varčevalni račun", 100],
+        ["2026-12-05", "Odhodek", "Varčevanje", 20],
       ],
     },
   ] as never)!;
-  assert.deepEqual(typed.items.map((x) => x.amount), [10]);
+  assert.deepEqual(
+    typed.items.map((x) => [x.kind, x.amount]),
+    [
+      ["expense", 10],
+      ["income", 500],
+      ["transfer", 100],
+      ["transfer", 20],
+    ],
+  );
+  // No budget set: the month's income less transfers is the budget; transfers are not spending.
+  const inc = summarize(typed.items, "2026-12-10");
+  assert.equal(inc.spent, 10);
+  assert.equal(inc.income, 500);
+  assert.equal(inc.transfers, 120);
+  assert.equal(inc.limitSource, "income");
+  assert.equal(inc.limit, 380);
+  assert.equal(inc.left, 370);
+  // More moved than earned: no budget from income.
+  assert.equal(summarize(typed.items.filter((x) => x.amount !== 500), "2026-12-10").limit, null);
+  // The transactions sheet wins over an earlier savings sheet with dates.
+  const pick = findSpending([
+    { name: "Varčevanje", rows: [["Datum", "Znesek"], ["2026-12-01", 100]] },
+    { name: "Transakcije", rows: [["Datum", "Znesek"], ["2026-12-02", -5]] },
+  ] as never)!;
+  assert.equal(pick.sheet, "Transakcije");
   assert.equal(dayOf("3. 12. 2026"), "2026-12-03");
   assert.equal(dayOf("x"), null);
 }

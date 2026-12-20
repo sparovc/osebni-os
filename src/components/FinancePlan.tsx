@@ -39,7 +39,7 @@ const NOTICE: Record<string, { text: string; err?: boolean }> = {
 export default function FinancePlan() {
   const [plan, setPlan] = useState<Plan | null | undefined>(undefined);
   const [link, setLink] = useState<Link | null>(null);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(-1); // -1: the transactions sheet if there is one, else the first
   const [col, setCol] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
@@ -70,7 +70,7 @@ export default function FinancePlan() {
   }, []);
 
   const linked = Boolean(link?.connected && link.file && !link.needsFile);
-  const si = Math.min(tab, (plan?.sheets.length ?? 1) - 1);
+  const si = Math.min(tab >= 0 ? tab : Math.max(0, plan?.sheets.findIndex((s) => /transakc|transaction/i.test(s.name)) ?? 0), (plan?.sheets.length ?? 1) - 1);
   const sheet = plan?.sheets[si];
   const rows = useMemo(() => sheet?.rows ?? [], [sheet]);
   const formulas = useMemo(() => new Set((sheet?.formulas ?? []).map(([r, c]) => `${r}:${c}`)), [sheet]);
@@ -238,7 +238,7 @@ export default function FinancePlan() {
       if (l.error) setMsg({ text: l.error, err: true });
       else setPicker(null);
       await load();
-      setTab(0);
+      setTab(-1);
     } finally {
       setBusy(false);
     }
@@ -273,7 +273,7 @@ export default function FinancePlan() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Upload failed.");
       setPlan(j);
-      setTab(0);
+      setTab(-1);
       setAdding(null);
       setMsg({ text: `Loaded ${f.name}: ${j.sheets.length} sheet${j.sheets.length === 1 ? "" : "s"}.` });
     } catch (e) {

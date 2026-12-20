@@ -5,6 +5,7 @@ import {
   BASICS,
   KIND_LABEL,
   KINDS,
+  parseWardrobeList,
   type Outfit,
   type WearItem,
   type WearKind,
@@ -195,6 +196,7 @@ function WardrobeEditor({
   const [warmth, setWarmth] = useState<1 | 2 | 3>(2);
   const [rain, setRain] = useState(false);
   const [msg, setMsg] = useState("");
+  const [list, setList] = useState("");
 
   useEffect(() => {
     call<Wardrobe>("/api/wardrobe")
@@ -217,6 +219,32 @@ function WardrobeEditor({
   };
   const have = new Set((w?.items ?? []).map((i) => i.name.toLowerCase()));
   const basics = BASICS.filter((b) => !have.has(b.name.toLowerCase()));
+  const parsed = list.trim() ? parseWardrobeList(list) : null;
+  const fresh = (parsed?.items ?? []).filter(
+    (i, n, all) =>
+      !have.has(i.name.toLowerCase()) &&
+      all.findIndex((j) => j.name.toLowerCase() === i.name.toLowerCase()) === n,
+  );
+  const addList = async () => {
+    // The server takes up to 50 pieces at a time.
+    let last: Wardrobe | null = null;
+    try {
+      for (let i = 0; i < fresh.length; i += 50)
+        last = await call<Wardrobe>("/api/wardrobe", "POST", {
+          items: fresh.slice(i, i + 50),
+        });
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    if (last) {
+      setW(last);
+      onChange(last);
+      setMsg(`Added ${fresh.length} piece${fresh.length === 1 ? "" : "s"}.`);
+      setList(
+        parsed!.bad.map((b) => b.text).join("\n"), // keep the lines that need fixing
+      );
+    }
+  };
 
   return (
     <div className="tr-set wardrobe">
@@ -324,6 +352,57 @@ function WardrobeEditor({
             Add
           </button>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>Paste a list</legend>
+        <p className="small muted wear-format">
+          One piece per line: <code>Name; kind; warmth; waterproof</code>. Only
+          the name is needed, the rest is guessed from it.
+          <br />
+          Kind: jacket, layer, top, bottom, shoes or extra. Warmth: 1 light, 2
+          medium, 3 warm. Waterproof: rain (or leave out).
+        </p>
+        <textarea
+          aria-label="Wardrobe list"
+          rows={5}
+          value={list}
+          onChange={(e) => setList(e.target.value)}
+          placeholder={
+            "Puffer jacket; jacket; 3; rain\nBlack baggy jeans; bottom; 2\nVintage band tee; top; 1\nGore-tex boots; shoes; 3; rain\nBeanie"
+          }
+        />
+        {parsed && (
+          <div className="wear-preview small" role="status">
+            {fresh.length > 0 && (
+              <p>
+                {fresh.length} new piece{fresh.length === 1 ? "" : "s"}:{" "}
+                {fresh
+                  .slice(0, 6)
+                  .map(
+                    (i) =>
+                      `${i.name} (${KIND_LABEL[i.kind].toLowerCase()}, ${WARMTH[i.warmth].toLowerCase()}${i.rain ? ", waterproof" : ""})`,
+                  )
+                  .join(" · ")}
+                {fresh.length > 6 ? ` and ${fresh.length - 6} more` : ""}
+              </p>
+            )}
+            {parsed.items.length > fresh.length && (
+              <p className="muted">
+                {parsed.items.length - fresh.length} already in your wardrobe or
+                listed twice.
+              </p>
+            )}
+            {parsed.bad.length > 0 && (
+              <p className="err">
+                Not understood (add the kind, e.g. &ldquo;; shoes&rdquo;):{" "}
+                {parsed.bad.map((b) => `line ${b.line}: ${b.text}`).join(" · ")}
+              </p>
+            )}
+          </div>
+        )}
+        <button className="btn" disabled={fresh.length === 0} onClick={addList}>
+          Add {fresh.length || ""} piece{fresh.length === 1 ? "" : "s"}
+        </button>
       </fieldset>
       {w && w.items.length > 0 && (
         <ul className="list wear-items">

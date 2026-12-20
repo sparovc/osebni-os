@@ -12,6 +12,7 @@ import Outside, {
   type Weather,
 } from "./Outside";
 import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
+import { useHere } from "@/lib/useHere";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import FinancePlan from "./FinancePlan";
@@ -19,6 +20,7 @@ import Portfolio from "./Portfolio";
 import TickerTape from "./TickerTape";
 import Budget from "./Budget";
 import News from "./News";
+import EventReminder from "./EventReminder";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -184,6 +186,21 @@ export default function Dashboard() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [peek, setPeek] = useState<CalEvent | null>(null);
+  // Where the device is now: the briefing's weather is for this place, not only the home one.
+  const here = useHere();
+  useEffect(() => {
+    if (!here) return;
+    try {
+      const last = Number(sessionStorage.getItem("oos-here-sent") || 0);
+      if (Date.now() - last < 30 * 60e3) return;
+      sessionStorage.setItem("oos-here-sent", String(Date.now()));
+    } catch {}
+    fetch("/api/here", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lat: here.at[0], lon: here.at[1] }),
+    }).catch(() => {});
+  }, [here]);
   const [peekErr, setPeekErr] = useState("");
   const [draftErr, setDraftErr] = useState("");
   const [aiBrief, setAiBrief] = useState<{ text: string; ai: boolean } | null>(
@@ -421,15 +438,27 @@ export default function Dashboard() {
       parts.push(
         `Open tasks: ${dueNow.length}${overdue.length ? `, ${overdue.length} overdue` : ""}.`,
       );
+    // Shown until the server's briefing arrives; same rules: short, red alerts only.
     if (weather?.now && weather.now.temp !== null) {
-      const rain = weather.days?.[0]?.rain ?? 0;
+      const d = weather.days?.[0];
+      const t = Math.round(weather.now.temp);
+      const feels =
+        weather.now.feels != null && weather.now.feels !== t
+          ? `, feels like ${weather.now.feels} °C`
+          : "";
+      const range =
+        d && d.min != null && d.max != null
+          ? `; low ${Math.round(d.min)}, high ${Math.round(d.max)} °C`
+          : "";
+      const rain = d?.rain ?? 0;
       parts.push(
-        `Outside ${Math.round(weather.now.temp)} °C, ${weather.now.text.toLowerCase()}${rain >= 2 ? `, about ${Math.round(rain)} mm of rain today, take an umbrella` : ""}.`,
+        `${weather.place || "Outside"}: ${t} °C${feels}${range}${rain >= 2 ? `, about ${Math.round(rain)} mm of rain, take an umbrella` : ""}.`,
       );
     }
-    if (weather?.warnings?.length)
+    const red = weather?.warnings?.find((w) => w.level >= 4);
+    if (red)
       parts.push(
-        `ARSO warning: ${weather.warnings[0].headline.replace(/\s*-\s*Slovenia.*$/, "")}.`,
+        `Red alert: ${red.headline.replace(/\s*-\s*Slovenia.*$/, "")}.`,
       );
     return parts.join(" ");
   }, [now, me, cal, today, dueNow.length, overdue.length, weather]);
@@ -1416,6 +1445,9 @@ export default function Dashboard() {
               onChange={(e) => setDraft({ ...draft, place: e.target.value })}
               maxLength={200}
             />
+            {draft.id && draft.startTime && (
+              <EventReminder eventId={`own:${draft.id}`} />
+            )}
             {draftErr && (
               <p className="err" role="alert">
                 {draftErr}
@@ -1478,6 +1510,7 @@ export default function Dashboard() {
                 : `${dayLabel(eventDay(peek), today)}, ${timeFmt.format(new Date(peek.start))}${peek.end ? `–${timeFmt.format(new Date(peek.end))}` : ""}`}
             </p>
             {peek.location && <p>{peek.location}</p>}
+            <EventReminder eventId={peek.id} allDay={peek.allDay} />
             <p className="small muted">
               From your calendar “{peek.cal}”. Change it there; here you can
               hide it, e.g. another group’s classes.

@@ -11,6 +11,7 @@ type State = {
   eveningPush: boolean;
   eveningHour: number;
   remindMinutes: number | null;
+  taskRemindMinutes: number | null;
 };
 
 async function post(data: unknown): Promise<State> {
@@ -118,6 +119,7 @@ export default function Obvestila() {
           eveningPush: next.eveningPush,
           eveningHour: next.eveningHour,
           remindMinutes: next.remindMinutes,
+          taskRemindMinutes: next.taskRemindMinutes,
         }),
       );
       setMsg({ text: "Saved." });
@@ -236,14 +238,50 @@ export default function Obvestila() {
         disabled={busy}
       >
         <option value="">Off</option>
-        {[5, 10, 15, 30, 60].map((m) => (
-          <option key={m} value={m}>{`${m} min before`}</option>
+        {[5, 10, 15, 30, 60, 120, 1440].map((m) => (
+          <option key={m} value={m}>
+            {m >= 1440
+              ? "1 day before"
+              : m >= 60
+                ? `${m / 60} h before`
+                : `${m} min before`}
+          </option>
         ))}
       </select>
       <p className="small muted">
+        You can also set a reminder for one event: open it in the calendar.
+      </p>
+      <label htmlFor="task-remind">Reminder before tasks</label>
+      <select
+        id="task-remind"
+        value={st.taskRemindMinutes ?? ""}
+        onChange={(e) =>
+          save({
+            taskRemindMinutes:
+              e.target.value === "" ? null : Number(e.target.value),
+          })
+        }
+        disabled={busy}
+      >
+        <option value="">Off</option>
+        {[15, 30, 60, 180, 1440].map((m) => (
+          <option key={m} value={m}>
+            {m >= 1440
+              ? "1 day before"
+              : m >= 60
+                ? `${m / 60} h before`
+                : `${m} min before`}
+          </option>
+        ))}
+      </select>
+      <p className="small muted">
+        A task with a time is reminded before it; one with only a date at 09:00
+        that day (the day before for “1 day”).
+      </p>
+      <p className="small muted">
         On free Vercel the server checks once a day, so without an outside timer
         the briefing arrives early, between 6 and 9. The exact hour, the evening
-        briefing and event reminders need the outside timer (see README).
+        briefing and reminders need the outside timer (see README).
       </p>
       {msg && (
         <p className={msg.err ? "err" : "ok"} role="status">

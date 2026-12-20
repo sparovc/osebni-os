@@ -694,3 +694,15 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .nw-warn { color: #ec4647; }
 .nw-compact .nw-item { padding: 7px 2px 7px 8px; }
 .nw-compact .nw-list { margin: 6px 0 4px; }
+.ev-rem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; font-size: 14px; }
+.ev-rem select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
+.bd-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0 4px; }
+.bd-flow div { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.bd-flow dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
+.bd-flow dd { margin: 2px 0 0; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .bd-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wardrobe textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.wear-format { margin: 0 0 6px; }
+.wear-format code { font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.wear-preview p { margin: 6px 0; }
+.wardrobe fieldset > .btn { margin-top: 6px; }

@@ -9,9 +9,11 @@ export type Spend = {
   id: string;
   source: "manual" | "plan";
   day: string; // YYYY-MM-DD
-  amount: number; // spent, always positive
+  amount: number; // always positive
   category: string;
   note: string;
+  /** expense (default), income, or a transfer (to savings, investments, another account): not spending. */
+  kind?: "expense" | "income" | "transfer";
 };
 
 const norm = (c: Cell) =>
@@ -31,6 +33,10 @@ const PLANNED = /^(budget|proracun|limit|plan|planned|nacrtovano|predvideno|mese
 
 const INCOME_WORD = /prihod|placa|stipendij|income|salary|dohod|priliv|honorar|nakazilo prejeto|refund|vracilo/;
 const EXPENSE_WORD = /odhod|strosek|izdat|expense|odliv|poraba|out\b|nakup/;
+const TRANSFER_WORD = /prenos|transfer|varcev|saving|nalozb|invest|med racun|depozit|etf|delnic/;
+// Sheets that hold transactions, and ones that never do (a savings or income plan, holdings, a budget).
+const SPEND_SHEET = /transakc|transaction|odhod|strosk|expens|poraba|izpisek|promet/;
+const OTHER_SHEET = /prihod|income|varcev|saving|nalozb|invest|portfel|portfolio|proracun|budget|plan/;
 const TOTAL = /^(skupaj|total|sum|vsota|sestevek)\b/;
 
 const num = (c: Cell): number | null => (typeof c === "number" && Number.isFinite(c) ? c : null);
@@ -62,18 +68,48 @@ function columns(header: Cell[]): Cols {
   return col;
 }
 
+type Kind = NonNullable<Spend["kind"]>;
+
+/** What a row is: the type column decides ("Odhodek", "Prihodek", "Prenos"), else the sign, else words. */
+function rowKind(type: string, label: string, a: number, signed: boolean): Kind | null {
+  let k: Kind | null;
+  if (type)
+    k = TRANSFER_WORD.test(type)
+      ? "transfer"
+      : EXPENSE_WORD.test(type)
+        ? "expense"
+        : INCOME_WORD.test(type)
+          ? "income"
+          : a < 0
+            ? "expense"
+            : null;
+  else if (signed) k = a < 0 ? "expense" : "income";
+  else k = INCOME_WORD.test(label) ? "income" : "expense";
+  // Money put into savings or investments is moved, not spent.
+  if (k === "expense" && TRANSFER_WORD.test(label)) k = "transfer";
+  return k;
+}
+
 /**
- * Spending in the plan: the first sheet with a date column and an amount (or expense) column.
- * Which rows are spending: a type column ("odhodek"/"prihodek") decides; else negative amounts are
- * spending when there are any; else every row is, except ones that look like income (plača, štipendija…).
+ * Transactions in the plan: the sheet with a date column and an amount (or expense) column, preferring one
+ * called like "Transakcije" and never a savings, income or budget sheet. Each row is an expense, income or
+ * transfer: a type column decides; else the sign when amounts are signed; else words like "plača" or
+ * "varčevanje" in the category or description.
  */
 export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] } | null {
-  for (const s of sheets) {
+  const ranked = sheets
+    .map((s, i) => {
+      const n = norm(s.name);
+      return { s, i, score: SPEND_SHEET.test(n) ? 2 : OTHER_SHEET.test(n) ? -1 : 0 };
+    })
+    .filter((x) => x.score >= 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+  for (const { s } of ranked) {
     const h = headerRow(s.rows);
     const col = columns(s.rows[h] ?? []);
     if (col.date === undefined || (col.amount === undefined && col.expense === undefined)) continue;
     const body = s.rows.slice(h + 1);
-    const hasNegative = col.amount !== undefined && body.some((r) => (num(r[col.amount!]) ?? 0) < 0);
+    const signed = col.amount !== undefined && body.some((r) => (num(r[col.amount!]) ?? 0) < 0);
     const items: Spend[] = [];
     body.forEach((row, i) => {
       if (items.length >= 5000) return;
@@ -82,20 +118,27 @@ export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] }
       const category = col.category !== undefined ? String(row[col.category] ?? "").trim() : "";
       const note = col.note !== undefined ? String(row[col.note] ?? "").trim() : "";
       if (TOTAL.test(norm(note || category))) return;
-      let spent: number | null = null;
+      const label = `${norm(category)} ${norm(note)}`;
+      let amount: number | null = null;
+      let kind: Kind | null = null;
       if (col.expense !== undefined) {
         const e = num(row[col.expense]);
-        spent = e ? Math.abs(e) : null;
+        const inc = col.income !== undefined ? num(row[col.income]) : null;
+        if (e) {
+          amount = Math.abs(e);
+          kind = TRANSFER_WORD.test(label) ? "transfer" : "expense";
+        } else if (inc) {
+          amount = Math.abs(inc);
+          kind = "income";
+        }
       } else {
         const a = num(row[col.amount!]);
         if (a === null || a === 0) return;
-        const type = col.type !== undefined ? norm(row[col.type]) : "";
-        if (type) spent = EXPENSE_WORD.test(type) ? Math.abs(a) : INCOME_WORD.test(type) ? null : a < 0 ? -a : null;
-        else if (hasNegative) spent = a < 0 ? -a : null;
-        else spent = INCOME_WORD.test(norm(category)) || INCOME_WORD.test(norm(note)) ? null : a;
+        amount = Math.abs(a);
+        kind = rowKind(col.type !== undefined ? norm(row[col.type]) : "", label, a, signed);
       }
-      if (!spent) return;
-      items.push({ id: `plan:${s.name}:${h + 1 + i}`, source: "plan", day, amount: Math.round(spent * 100) / 100, category: category.slice(0, 40), note: note.slice(0, 80) });
+      if (!amount || !kind) return;
+      items.push({ id: `plan:${s.name}:${h + 1 + i}`, source: "plan", day, amount: Math.round(amount * 100) / 100, category: category.slice(0, 40), note: note.slice(0, 80), kind });
     });
     if (items.length) return { sheet: s.name, items };
   }
@@ -125,7 +168,7 @@ export function findLimits(sheets: Sheet[]): { sheet: string; limits: Record<str
 export type BudgetView = {
   month: string; // YYYY-MM
   limit: number | null;
-  limitSource: "manual" | "plan" | null;
+  limitSource: "manual" | "plan" | "income" | null;
   spent: number;
   left: number | null;
   daysLeft: number; // including today
@@ -133,6 +176,8 @@ export type BudgetView = {
   categories: { name: string; spent: number; limit: number | null }[];
   recent: Spend[];
   planSheet: string | null;
+  income: number;
+  transfers: number;
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -144,10 +189,17 @@ export function summarize(
   opts: { month?: string; limit?: number | null; limits?: Record<string, number>; limitSource?: "manual" | "plan" | null; planSheet?: string | null } = {},
 ): BudgetView {
   const month = opts.month ?? today.slice(0, 7);
-  const inMonth = items.filter((s) => s.day.startsWith(month));
+  const all = items.filter((s) => s.day.startsWith(month));
+  const inMonth = all.filter((s) => (s.kind ?? "expense") === "expense");
+  const sum = (k: Spend["kind"]) => round(all.filter((s) => s.kind === k).reduce((a, s) => a + s.amount, 0));
+  const income = sum("income");
+  const transfers = sum("transfer");
   const spent = round(inMonth.reduce((a, s) => a + s.amount, 0));
   const limits = opts.limits ?? {};
-  const limit = opts.limit ?? (Object.keys(limits).length ? round(Object.values(limits).reduce((a, b) => a + b, 0)) : null);
+  const set = opts.limit ?? (Object.keys(limits).length ? round(Object.values(limits).reduce((a, b) => a + b, 0)) : null);
+  // Without a budget, the month's income less what was moved to savings is what there is to spend.
+  const fromIncome = set === null && income - transfers > 0;
+  const limit = fromIncome ? round(income - transfers) : set;
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const daysLeft = today.startsWith(month) ? daysInMonth - Number(today.slice(8, 10)) + 1 : month > today ? daysInMonth : 0;
@@ -168,13 +220,15 @@ export function summarize(
   return {
     month,
     limit,
-    limitSource: limit === null ? null : opts.limitSource ?? (opts.limit != null ? "manual" : "plan"),
+    limitSource: limit === null ? null : fromIncome ? "income" : opts.limitSource ?? (opts.limit != null ? "manual" : "plan"),
     spent,
     left,
     daysLeft,
     perDay: left !== null && daysLeft > 0 ? round(Math.max(0, left) / daysLeft) : null,
     categories,
-    recent: [...inMonth].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8),
+    recent: [...all].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8),
     planSheet: opts.planSheet ?? null,
+    income,
+    transfers,
   };
 }
