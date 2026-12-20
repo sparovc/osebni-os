@@ -96,16 +96,19 @@ import { cleanStudyPrefs } from "../src/lib/studyDb";
 import {
   ago,
   albumKey,
+  bestAlbum,
+  caaCover,
   cleanPicks,
-  lastfmError,
-  lastfmImage,
-  parseAlbumInfo,
+  lbError,
+  mbQuery,
   parseDiscogsMaster,
   parseDiscogsRelease,
   parseDiscogsSearch,
   parseDiscogsStats,
   parseDiscogsUrl,
-  parseRecent,
+  parseListens,
+  parseMbReleaseGroups,
+  parsePlayingNow,
   parseTopAlbums,
   parseTopArtists,
   parseTopTracks,
@@ -2245,54 +2248,87 @@ console.log("Študij: OK");
 
 // Glasba
 {
-  const img = (h: string) => [
-    { size: "small", "#text": `https://lastfm.freetls.fastly.net/i/u/34s/${h}.png` },
-    { size: "extralarge", "#text": `https://lastfm.freetls.fastly.net/i/u/300x300/${h}.png` },
-  ];
-  assert.equal(lastfmImage(img("abc")), "https://lastfm.freetls.fastly.net/i/u/300x300/abc.png");
-  assert.equal(lastfmImage(img("2a96cbd8b46e442fc41c2b86b821562f")), null);
-  assert.equal(lastfmImage([{ size: "large", "#text": "" }]), null);
-  assert.equal(lastfmImage(undefined), null);
+  const REL = "a1b2c3d4-0000-4000-8000-000000000001";
+  const REC = "a1b2c3d4-0000-4000-8000-000000000002";
+  const RG = "a1b2c3d4-0000-4000-8000-000000000003";
+  const ART = "a1b2c3d4-0000-4000-8000-000000000004";
+  assert.equal(caaCover({ caa_release_mbid: REL, caa_id: 12345 }), `https://coverartarchive.org/release/${REL}/12345-250.jpg`);
+  assert.equal(caaCover({ caa_release_mbid: REL, caa_id: null }), null);
+  assert.equal(caaCover({ caa_release_mbid: "../../x", caa_id: 1 }), null);
+  assert.equal(caaCover(undefined), null);
 
-  assert.equal(lastfmError({ error: 6, message: "User not found" }), "Last.fm doesn't know that username.");
-  assert.match(lastfmError({ error: 17, message: "Login: User required to be logged in" })!, /Hide recent listening/);
-  assert.equal(lastfmError({ error: { code: "29", "#text": "Rate limit" } }), "Last.fm says: too many requests. Try again in a minute.");
-  assert.equal(lastfmError({ error: 13, message: "Invalid method signature" }), "Last.fm: Invalid method signature");
-  assert.equal(lastfmError({ recenttracks: {} }), null);
+  assert.equal(lbError(200, {}), null);
+  assert.equal(lbError(404, { code: 404, error: "Cannot find user: x" }), "ListenBrainz doesn't know that username.");
+  assert.equal(lbError(429, {}), "ListenBrainz says: too many requests. Try again in a minute.");
+  assert.equal(lbError(400, { code: 400, error: "Bad range" }), "ListenBrainz: Bad range");
+  assert.equal(lbError(503, null), "ListenBrainz is having trouble right now. Try again later.");
 
-  const recent = parseRecent({
-    recenttracks: {
-      track: [
-        { artist: { "#text": "Nirvana", mbid: "" }, name: "Lithium", album: { "#text": "Nevermind" }, image: img("n1"), url: "https://www.last.fm/music/Nirvana/_/Lithium", "@attr": { nowplaying: "true" } },
-        { artist: { "#text": "Deftones" }, name: "Digital Bath", album: { "#text": "White Pony" }, image: img("d1"), date: { uts: "1766256000", "#text": "20 Dec 2026, 18:40" } },
-        { artist: { "#text": "" }, name: "Broken" },
+  const listens = parseListens({
+    payload: {
+      count: 3,
+      user_id: "x",
+      listens: [
+        {
+          listened_at: 1766256000,
+          track_metadata: {
+            artist_name: "Deftones",
+            track_name: "Digital Bath",
+            release_name: "White Pony",
+            additional_info: { recording_mbid: REC },
+            mbid_mapping: { recording_mbid: REC, release_mbid: REL, caa_id: 99, caa_release_mbid: REL, artist_mbids: [ART] },
+          },
+        },
+        { listened_at: 1766255000, track_metadata: { artist_name: "Unmapped", track_name: "Song", additional_info: {} } },
+        { listened_at: 1766254000, track_metadata: { artist_name: "", track_name: "Broken" } },
       ],
-      "@attr": { user: "x", total: "1234", page: "1", perPage: "12", totalPages: "103" },
     },
   });
-  assert.equal(recent.total, 1234);
-  assert.equal(recent.tracks.length, 2);
-  assert.equal(recent.tracks[0].nowPlaying, true);
-  assert.equal(recent.tracks[0].at, null);
-  assert.equal(recent.tracks[1].at, "2025-12-20T18:40:00.000Z");
-  assert.equal(recent.tracks[1].album, "White Pony");
-  // One track comes as an object, none as "".
-  assert.equal(parseRecent({ recenttracks: { track: { artist: { "#text": "A" }, name: "B" }, "@attr": { total: "1" } } }).tracks.length, 1);
-  assert.deepEqual(parseRecent({ recenttracks: { track: "", "@attr": { total: "0" } } }), { total: 0, tracks: [] });
+  assert.equal(listens.length, 2);
+  assert.deepEqual(listens[0], {
+    artist: "Deftones",
+    name: "Digital Bath",
+    album: "White Pony",
+    cover: `https://coverartarchive.org/release/${REL}/99-250.jpg`,
+    url: `https://musicbrainz.org/recording/${REC}`,
+    nowPlaying: false,
+    at: "2025-12-20T18:40:00.000Z",
+  });
+  assert.equal(listens[1].cover, null);
+  assert.equal(listens[1].url, null);
+  assert.deepEqual(parseListens({ payload: { count: 0, listens: [] } }), []);
+  assert.deepEqual(parseListens(null), []);
+  const playing = parsePlayingNow({ payload: { count: 1, playing_now: true, listens: [{ playing_now: true, track_metadata: { artist_name: "Nirvana", track_name: "Lithium", release_name: "Nevermind" } }] } });
+  assert.equal(playing?.nowPlaying, true);
+  assert.equal(playing?.at, null);
+  assert.equal(parsePlayingNow({ payload: { count: 0, playing_now: true, listens: [] } }), null);
 
-  assert.deepEqual(parseTopArtists({ topartists: { artist: [{ name: "Deftones", playcount: "57", url: "https://www.last.fm/music/Deftones", image: img("2a96cbd8b46e442fc41c2b86b821562f") }] } }), [
-    { name: "Deftones", plays: 57, url: "https://www.last.fm/music/Deftones" },
+  assert.deepEqual(parseTopArtists({ payload: { artists: [{ artist_mbid: ART, artist_name: "Deftones", listen_count: 57 }, { artist_mbids: [], artist_name: "Nirvana", listen_count: 44 }], range: "this_week" } }), [
+    { name: "Deftones", plays: 57, url: `https://musicbrainz.org/artist/${ART}` },
+    { name: "Nirvana", plays: 44, url: null },
   ]);
+  assert.deepEqual(parseTopArtists(null), []); // 204: not worked out yet
   assert.deepEqual(
-    parseTopAlbums({ topalbums: { album: [{ name: "White Pony", playcount: "21", artist: { name: "Deftones" }, image: img("wp"), url: "https://www.last.fm/music/Deftones/White+Pony" }] } }),
-    [{ artist: "Deftones", name: "White Pony", plays: 21, cover: "https://lastfm.freetls.fastly.net/i/u/300x300/wp.png", url: "https://www.last.fm/music/Deftones/White+Pony" }],
+    parseTopAlbums({ payload: { release_groups: [{ artist_name: "Deftones", release_group_name: "White Pony", release_group_mbid: RG, listen_count: 21, caa_id: 7, caa_release_mbid: REL }] } }),
+    [{ artist: "Deftones", name: "White Pony", plays: 21, cover: `https://coverartarchive.org/release/${REL}/7-250.jpg`, url: `https://musicbrainz.org/release-group/${RG}` }],
   );
-  assert.equal(parseTopTracks({ toptracks: { track: [{ name: "Change", playcount: "9", artist: { name: "Deftones" } }] } })[0].plays, 9);
-  const info = parseAlbumInfo({ album: { name: "Dirt", artist: "Alice in Chains", image: img("dirt"), url: "https://www.last.fm/music/Alice+in+Chains/Dirt", userplaycount: 14, tags: { tag: [{ name: "Grunge" }] } } });
-  assert.equal(info?.plays, 14);
-  assert.deepEqual(info?.tags, ["grunge"]);
-  assert.equal(parseAlbumInfo({ album: { name: "X", artist: "Y", tags: "" } })?.plays, null);
-  assert.equal(parseAlbumInfo({}), null);
+  assert.equal(parseTopTracks({ payload: { recordings: [{ track_name: "Change", artist_name: "Deftones", listen_count: 9, recording_mbid: REC }] } })[0].plays, 9);
+
+  const mb = parseMbReleaseGroups({
+    "release-groups": [
+      { id: RG, score: 100, title: "Dirt", "primary-type": "Album", "first-release-date": "1992-09-29", "artist-credit": [{ name: "Alice in Chains", joinphrase: "" }] },
+      { id: REL, score: 90, title: "Dirt", "primary-type": "Single", "first-release-date": "1993", "artist-credit": [{ name: "Alice in Chains" }] },
+      { id: ART, score: 80, title: "Collab", "primary-type": "Album", "artist-credit": [{ name: "Simon", joinphrase: " & " }, { name: "Garfunkel", joinphrase: "" }] },
+      { id: "nope", title: "Bad id" },
+    ],
+  });
+  assert.equal(mb.length, 3);
+  assert.deepEqual(mb[0], { id: RG, artist: "Alice in Chains", title: "Dirt", year: 1992, type: "Album", score: 100, cover: `https://coverartarchive.org/release-group/${RG}/front-250`, url: `https://musicbrainz.org/release-group/${RG}` });
+  assert.equal(mb[2].artist, "Simon & Garfunkel");
+  assert.equal(bestAlbum(mb, { artist: "alice in chains", title: "DIRT" })?.type, "Album");
+  assert.equal(bestAlbum(mb, { artist: "Alice in Chains", title: "Facelift" }), null);
+  assert.equal(bestAlbum(mb, { artist: "Pearl Jam", title: "Dirt" }), null);
+  assert.equal(bestAlbum([{ ...mb[0], score: 40 }], { artist: "Alice in Chains", title: "Dirt" }), null);
+  assert.equal(mbQuery('AC/DC', 'Back "in" Black'), 'releasegroup:"Back \\"in\\" Black" AND artist:"AC/DC"');
 
   const now = new Date("2026-12-20T19:00:00Z"); // 20:00 in Ljubljana
   assert.equal(ago(null, now), "");
@@ -2415,9 +2451,11 @@ console.log("Študij: OK");
   );
   assert.deepEqual(cleanPicks("nonsense", []), []);
 
-  assert.deepEqual(cleanMusicPrefs(null), { lastfm: null, card: true });
-  assert.deepEqual(cleanMusicPrefs({ lastfm: " rj_99 ", card: false }), { lastfm: "rj_99", card: false });
-  assert.equal(cleanMusicPrefs({ lastfm: "bad name!" }).lastfm, null);
-  assert.equal(cleanMusicPrefs({ lastfm: "9starts" }).lastfm, null);
+  assert.deepEqual(cleanMusicPrefs(null), { listenbrainz: null, card: true });
+  assert.deepEqual(cleanMusicPrefs({ listenbrainz: " rj_99 ", card: false }), { listenbrainz: "rj_99", card: false });
+  assert.equal(cleanMusicPrefs({ listenbrainz: "Ana Novak" }).listenbrainz, "Ana Novak");
+  assert.equal(cleanMusicPrefs({ listenbrainz: "a/b" }).listenbrainz, null);
+  assert.equal(cleanMusicPrefs({ listenbrainz: "x".repeat(65) }).listenbrainz, null);
+  assert.equal(cleanMusicPrefs({ lastfm: "old" }).listenbrainz, null);
 }
 console.log("Glasba: OK");
