@@ -55,7 +55,24 @@ export type Feature = {
   properties?: Record<string, unknown>;
 };
 
+/**
+ * promet.si refuses data centres (also through the Frankfurt relay), and the browser fills traffic in
+ * itself. After a failure the server waits 30 minutes before trying again and logs it once, not per call.
+ */
+let down: { at: number } | null = null;
+const DOWN_MS = 30 * 60e3;
+function failed(why: string) {
+  if (!down || Date.now() - down.at >= DOWN_MS)
+    console.warn(
+      `promet.si not reachable from the server (${why}); the browser fills traffic in. Next try in 30 min.`,
+    );
+  down = { at: Date.now() };
+  return new Error("promet.si is not reachable right now.");
+}
+
 async function feed(name: string): Promise<Feature[]> {
+  if (down && Date.now() - down.at < DOWN_MS)
+    throw new Error("promet.si is not reachable right now.");
   let r: Response;
   try {
     r = await fetch(feedUrl(name), {
@@ -69,25 +86,21 @@ async function feed(name: string): Promise<Feature[]> {
   } catch (e) {
     const cause =
       (e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name;
-    console.error(
-      `promet.si ${name} failed (region ${process.env.VERCEL_REGION ?? "local"}): ${cause}`,
+    throw failed(
+      `${name}: ${cause}, region ${process.env.VERCEL_REGION ?? "local"}`,
     );
-    throw new Error("promet.si is not reachable right now.");
   }
   if (!r.ok) {
     const why = (await r.json().catch(() => null)) as {
       error?: string;
       region?: string;
     } | null;
-    console.error(
-      `promet.si ${name}: HTTP ${r.status}${why?.error ? ` (${why.error}, relay region ${why.region})` : ""}`,
-    );
-    throw new Error(
-      r.status === 502 && why?.error
-        ? "promet.si is not reachable right now."
-        : `promet.si answered HTTP ${r.status}.`,
-    );
+    if (r.status === 502 && why?.error)
+      throw failed(`${name}: ${why.error}, relay region ${why.region}`);
+    console.warn(`promet.si ${name}: HTTP ${r.status}`);
+    throw new Error(`promet.si answered HTTP ${r.status}.`);
   }
+  down = null;
   const j = (await r.json().catch(() => null)) as {
     features?: Feature[];
   } | null;
