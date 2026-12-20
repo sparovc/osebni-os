@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { body } from "@/lib/http";
 import { groqConfigured } from "@/lib/groq";
-import { classifyNews, newsMeta, refreshNews, stories } from "@/lib/news";
+import { classifyNews, loadSaved, newsMeta, refreshNews, stories } from "@/lib/news";
 import { getQuote } from "@/lib/markets";
 import {
   cleanPrefs,
@@ -61,16 +61,18 @@ async function moves(list: Story[]) {
 
 async function view(userId: string) {
   const prefs = await prefsOf(userId);
-  const [list, meta, pending] = await Promise.all([
+  const [list, meta, pending, saved] = await Promise.all([
     stories(prefs),
     newsMeta(),
     aiPending(),
+    loadSaved(userId),
   ]);
   list.sort((a, b) => b.level - a.level || b.published - a.published);
   const top = list.slice(0, 500);
   return {
     stories: top,
     moves: await moves(top),
+    saved,
     prefs,
     updatedAt: meta.updatedAt,
     status: meta.status,

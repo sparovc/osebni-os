@@ -51,6 +51,10 @@ export async function mergeCourses(sql: Sql, userId: string, list: Course[]) {
       patch.name = name;
       if (!keep.short || keep.short === initials(keep.name).slice(0, 16)) patch.short = initials(name).slice(0, 16);
     }
+    // A short code never carries a form either: "eP-TO" → "TO".
+    const short = (patch.short as string | undefined) ?? keep.short;
+    const bare = short?.replace(/^\s*(?:e\s*-?\s*)?(?:P|V)\s*-\s*(?=\S)/i, "");
+    if (short && bare && bare !== short) patch.short = bare;
     for (const r of rest)
       for (const f of ["ects", "year", "grade", "link", "note"] as const)
         if (keep[f] == null && patch[f] == null && r[f] != null) patch[f] = r[f];

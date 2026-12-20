@@ -392,7 +392,7 @@ export async function briefFacts(
       time: e.allDay
         ? "all day"
         : `${hm(e.start)}${e.end ? `–${hm(e.end)}` : ""}`,
-      // Classes in the user's key, e.g. "eP-TO" (e-lecture, Teorije organizacije).
+      // Classes as the user's course initials, e.g. "TO" (Teorije organizacije), never with a form prefix.
       title: shortTitle(e.title, e.kind),
       place: e.location ?? null,
     }));
@@ -540,7 +540,7 @@ const SYSTEM = `You are a personal assistant writing a short, dense morning brie
 Rules:
 - At most 5 short sentences, friendly but to the point, address the user by name once. No filler.
 - Write ONLY in English, even when event titles, places or task names are in Slovenian. Quote them exactly; never translate.
-- Class titles like "eP-TO", "P-MIS" or "V-OV" are the user's own shorthand (eP- e-lecture, P- lecture, V- tutorial + course initials): write them exactly like that, never expand them.
+- Class titles like "TO", "MIS" or "OV" are the user's own shorthand (course initials): write them exactly like that, never expand them and never add "lecture", "tutorial" or a prefix like P-, eP- or V-.
 - Use ONLY the data in the JSON. Never invent events, times, places, weather, traffic, prices or news.
 - Order: first event(s) of the day and anything due or overdue; then weather; then the rest.
 - exams are the user's colloquia, exams and hand-ins in the coming week (inDays from today: 0 today, 1 tomorrow): if any, one short clause like "Colloquium · PIS in 3 days". Quote the titles exactly.
@@ -557,7 +557,7 @@ const EVENING = `You are a personal assistant writing a short, dense evening bri
 Rules:
 - At most 4 short sentences. Start with "Good evening" and the user's name.
 - Write ONLY in English, even when event titles, places or task names are in Slovenian. Quote them exactly; never translate.
-- Class titles like "eP-TO", "P-MIS" or "V-OV" are the user's own shorthand (eP- e-lecture, P- lecture, V- tutorial + course initials): write them exactly like that, never expand them.
+- Class titles like "TO", "MIS" or "OV" are the user's own shorthand (course initials): write them exactly like that, never expand them and never add "lecture", "tutorial" or a prefix like P-, eP- or V-.
 - Use ONLY the data in the JSON. Never invent anything.
 - First: tomorrow's first event (time and place) and anything due tomorrow (due=true) or overdue, so the user can prepare tonight.
 - exams are colloquia, exams and hand-ins in the coming week (inDays from today: 1 = tomorrow): if any, one short clause with when; stress one that is tomorrow.

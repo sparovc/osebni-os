@@ -1,9 +1,12 @@
 /**
  * Timetable titles, e.g. "Teorije organizacije (e-P-) UNI-redni".
- * cleanTitle drops the study-mode suffix everywhere; shortTitle makes the briefing's
- * "eP-TO" form: type code (eP- e-lecture, P- lecture, V- tutorial) + course initials.
+ * cleanTitle drops the study-mode suffix everywhere; courseName drops every form marker (P-, eP-, V-, eV-),
+ * which are forms of one course; shortTitle gives the briefing's course initials ("TO"), without a form.
  */
 const MODE = /\s*[-–,/]?\s*\(?\bUNI[\s-]*redni\b\)?/gi;
+
+/** Without the study mode, but with a trailing "-" kept, since it can be part of a form ("… e-V-"). */
+const unmoded = (t: string) => t.replace(MODE, "").replace(/\s{2,}/g, " ").trim();
 
 export function cleanTitle(t: string) {
   const out = t
@@ -51,11 +54,16 @@ export function initials(name: string) {
     .join("");
 }
 
-// A class form in brackets, as the timetable writes it: "(e-P-)", "(P-)", "(V-2)", "(e-V-)", and looser
-// spellings like "(eP)", "(eV-1)", "(RV-2)" or "(SV)". P/PR is a lecture; the rest (V, AV, RV, LV, SV) are tutorials.
-const FORM = /\(\s*(e\s*-?\s*)?(PR|SEM|AV|RV|LV|SV|P|V)\s*(?:-\s*[\p{L}\p{N}.]*)?\s*\)/iu;
-// The same at the start of a title: "eP - Teorije organizacije", "V-2: Statistika".
-const LEAD = /^\s*(e\s*-?\s*)?(PR|AV|RV|LV|SV|P|V)(?:\s*-\s*\d+)?\s*[:–-]\s+/iu;
+// A class form in brackets, as the timetable writes it: "(e-P-)", "(P-)", "(V-2)", "(e-V-)", "[eV-1]", and looser
+// spellings like "(eP)", "(RV-2)" or "(SV)". P/PR is a lecture; the rest (V, AV, RV, LV, SV) are tutorials.
+const FORM = /[([]\s*(e\s*-?\s*)?(PR|SEM|AV|RV|LV|SV|P|V)\s*(?:-\s*[\p{L}\p{N}.]*)?\s*[)\]]/iu;
+// Without brackets the letters must be capitals and carry a hyphen ("e-P-", "P-1", "eV-", "E-V-2") or an
+// e ("eP", "eV"), so "Uvod v programiranje" or "e-Poslovanje" are left alone.
+const LOOSE = /(?<![\p{L}\p{N}])([eE]\s*-?\s*)?(PR|SEM|AV|RV|LV|SV|P|V)\s*-\s*\d*(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(e)\s*(P|V)(?![\p{L}\p{N}])/u;
+// At the start, glued to the name or with a colon: "e-P-Teorije organizacije", "V-2: Statistika", "eP - TO".
+const LEAD = /^\s*([eE]\s*-?\s*)?(PR|AV|RV|LV|SV|P|V)(?:\s*-\s*\d+)?\s*[:–-]\s*(?=\p{L})/u;
+// At the end after a dash: "Teorije organizacije - P", "Statistika – eV2".
+const TAIL = /\s+[-–]\s*([eE]\s*-?\s*)?(PR|SEM|AV|RV|LV|SV|P|V)\s*\d*\s*$/u;
 // "… - vaje", "… - e-predavanja", "… - seminarske vaje", "… (vaje)".
 const WORDS =
   /\s*(?:[-–:,]\s*|\(\s*)(e-?)?(?:(?:seminarske|laboratorijske|računalniške|racunalniske|avditorne)\s+)?(vaje|predavanj[aeu]?)\s*\)?\s*$/iu;
@@ -66,55 +74,65 @@ const MODE_ANY =
 type Code = "P" | "eP" | "V";
 const codeOf = (e: string | undefined, t: string): Code => (/^p/i.test(t) ? (e ? "eP" : "P") : "V");
 
+/** The first form marker in a title, wherever and however it is written. */
+function findForm(t: string): { code: Code; index: number; length: number } | null {
+  const hits = [FORM, LEAD, LOOSE, TAIL]
+    .map((re) => {
+      const m = t.match(re);
+      if (!m) return null;
+      const e = m[1] ?? m[3];
+      const letters = m[2] ?? m[4];
+      return { code: codeOf(e, letters), index: m.index!, length: m[0].length };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  return hits.sort((a, b) => a.index - b.index)[0] ?? null;
+}
+
 /**
  * A timetable slot's course and form: "Teorije organizacije (e-P-) UNI-redni" → { code: "eP", name:
  * "Teorije organizacije" }. P-, eP-, V- and eV- are only forms of one course, so every form gives the same
- * name: the text before the form's marker, without study mode or group. The form comes from the title's own
- * marker ("(e-P-)", "- vaje") or from the event's kind (an online tutorial counts as V). Null for anything
- * that isn't a class.
+ * name: the course without any form marker, study mode or group. The form comes from the title's own
+ * marker ("(e-P-)", "V-2", "- vaje") or from the event's kind (an online tutorial counts as V). Null for
+ * anything that isn't a class.
  */
 export function courseOf(t: string, kind?: string): { code: Code; name: string } | null {
-  const clean = cleanTitle(t);
+  const clean = unmoded(t);
   let code: Code | null = null;
-  let name = clean;
-  const m = clean.match(FORM);
-  const lead = clean.match(LEAD);
-  if (m) {
-    code = codeOf(m[1], m[2]);
-    const before = clean.slice(0, m.index).trim();
-    // The marker ends the course name; what follows is mode and group ("UNI-redni, VS-redni", "2. skupina").
-    name = /\p{L}{2}/u.test(before) ? before : clean.slice(m.index! + m[0].length);
-  } else if (lead) {
-    code = codeOf(lead[1], lead[2]);
-    name = clean.slice(lead[0].length);
-  } else {
+  const f = findForm(clean);
+  if (f) code = f.code;
+  else {
     const s = clean.match(WORDS);
-    if (s) {
-      code = codeOf(s[1], s[2]);
-      name = clean.slice(0, s.index);
-    } else if (kind === "lecture" || kind === "electure" || kind === "exercise") {
-      code = kind === "electure" ? "eP" : kind === "lecture" ? "P" : "V";
-    } else return null;
+    if (s) code = codeOf(s[1], s[2]);
+    else if (kind === "lecture" || kind === "electure" || kind === "exercise") code = kind === "electure" ? "eP" : kind === "lecture" ? "P" : "V";
+    else return null;
   }
   // An online lecture marked only as P (the place says e-classroom) is still an e-lecture.
   if (kind === "electure" && code === "P") code = "eP";
-  name = courseName(name);
+  const name = courseName(clean);
   return name ? { code, name } : null;
 }
 
 /**
- * The course's own name, without a form marker, study mode or group, so that "Teorije organizacije (eV-)" and
- * "Teorije organizacije, VS-redni" are the same course as "Teorije organizacije".
+ * The course's own name, without any form marker (P-, eP-, e-P-, V-, eV-, e-V-, in brackets or not, before or
+ * after the name), study mode or group, so that "Teorije organizacije (eV-)", "e-P- Teorije organizacije" and
+ * "Teorije organizacije, VS-redni" are all "Teorije organizacije".
  */
 export function courseName(s: string): string {
-  let name = cleanTitle(s);
+  let name = unmoded(s);
+  // A marker in brackets ends the name; what follows is mode and group ("UNI-redni, VS-redni", "2. skupina").
   const m = name.match(FORM);
   if (m) {
     const before = name.slice(0, m.index).trim();
     name = /\p{L}{2}/u.test(before) ? before : name.slice(m.index! + m[0].length);
   }
-  const lead = name.match(LEAD);
-  if (lead && /\p{L}{3}/u.test(name.slice(lead[0].length))) name = name.slice(lead[0].length);
+  // Every other marker, wherever it is.
+  for (let i = 0; i < 4; i++) {
+    const f = findForm(name);
+    if (!f) break;
+    const rest = name.slice(0, f.index) + " " + name.slice(f.index + f.length);
+    if (!/\p{L}{3}/u.test(rest)) break;
+    name = rest;
+  }
   const w = name.match(WORDS);
   if (w && /\p{L}{3}/u.test(name.slice(0, w.index))) name = name.slice(0, w.index);
   return name
@@ -122,16 +140,18 @@ export function courseName(s: string): string {
     .replace(/\s*[-–,]?\s*\(?\d+\s*\.?\s*skupina\)?.*$/i, "")
     .replace(/\s*[-–,]?\s*\(?skupina\s*\d+\)?/i, "")
     .replace(MODE_ANY, "")
+    .replace(/\(\s*\)|\[\s*\]/g, "")
     .replace(/\s{2,}/g, " ")
-    .replace(/^[\s,;/–-]+|[\s,;/–-]+$/g, "")
+    .replace(/^[\s,;:/–-]+|[\s,;:/–-]+$/g, "")
     .trim();
 }
 
 /**
- * The briefing's short form: P- (lecture), eP- (e-lecture) or V- (tutorial) + the course initials,
- * e.g. "eP-TO", "P-MIS", "V-OV". Other titles stay as they are.
+ * The briefing's short form of a class: the course initials only, never the form (the user's wish):
+ * "Teorije organizacije (e-P-)" → "TO", "Management informacijskih sistemov (P-)" → "MIS". Other titles
+ * stay as they are.
  */
 export function shortTitle(t: string, kind?: string) {
   const c = courseOf(t, kind);
-  return c ? `${c.code}-${initials(c.name)}` : cleanTitle(t);
+  return c ? initials(c.name) : cleanTitle(t);
 }

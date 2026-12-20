@@ -8,10 +8,29 @@ import type {
   Topic,
   Region,
 } from "@/lib/newsRules";
+import type { SavedStory } from "@/lib/news";
+import {
+  byLevel,
+  byTime,
+  cleanFilters,
+  DEFAULT_FILTERS,
+  HOURS,
+  inSet,
+  isNew,
+  narrowed,
+  passes,
+  remember,
+  searchWords,
+  storyIds,
+  fold,
+  type FilterContext,
+  type NewsFilters,
+} from "@/lib/newsFilter";
 
 type Data = {
   stories: Story[];
   moves?: Record<string, { label: string; pct: number | null }>;
+  saved?: SavedStory[];
   prefs: NewsPrefs;
   updatedAt: string | null;
   status: Record<
@@ -51,14 +70,69 @@ function ago(t: number, now: number) {
   return `${Math.round(h / 24)} d ago`;
 }
 
-const fold = (s: string) =>
-  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const HOUR_LABEL: Record<number, string> = { 6: "6 h", 24: "24 h", 72: "3 days" };
 
-const HOURS = [
-  { h: 6, label: "6 h" },
-  { h: 24, label: "24 h" },
-  { h: 72, label: "3 days" },
-];
+const F_KEY = "oos-news-filters";
+const VISIT_KEY = "oos-news-visit";
+const READ_KEY = "oos-news-read";
+const HIDDEN_KEY = "oos-news-hidden";
+
+function readJSON(key: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+function writeJSON(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {}
+}
+const readIds = (key: string) => {
+  const v = readJSON(key);
+  return Array.isArray(v)
+    ? v.filter((x): x is string => typeof x === "string").slice(-400)
+    : [];
+};
+
+/**
+ * When the last visit began. A visit is a stretch of looking at the news; a gap of more than 30 minutes
+ * starts a new one, so reloading the page keeps the "New" marks.
+ */
+function visitSince(now: number): number | null {
+  const v = readJSON(VISIT_KEY) as { prev?: number; last?: number } | null;
+  const last = typeof v?.last === "number" ? v.last : 0;
+  const prev = typeof v?.prev === "number" ? v.prev : null;
+  const next =
+    now - last > 30 * 60e3
+      ? { prev: last || null, last: now }
+      : { prev, last: now };
+  writeJSON(VISIT_KEY, next);
+  return next.prev;
+}
+
+/** A saved story that has left the feed, drawn like the others. */
+const asStory = (x: SavedStory): Story => ({
+  id: x.id,
+  title: x.title,
+  summary: x.summary,
+  link: x.link,
+  source: x.source,
+  published: x.published,
+  seen: x.savedAt,
+  topic: x.topic,
+  region: x.region as Region,
+  level: x.level,
+  why: null,
+  reasons: [],
+  ai: false,
+  ruleLevel: x.level,
+  aiLevel: null,
+  boosted: false,
+  also: [],
+  movers: [],
+});
 
 /** The rules' score and the AI's verdict in one line, e.g. "severe +2.5 · watch +1.5 · AI agrees L3". */
 function scoreLine(s: Story) {
@@ -79,11 +153,28 @@ function Item({
   d,
   now,
   short,
+  fresh,
+  read,
+  saved,
+  archived,
+  onOpen,
+  onSave,
+  onHide,
 }: {
   s: Story;
   d: Data;
   now: number;
   short?: boolean;
+  /** First read after the last visit. */
+  fresh?: boolean;
+  /** Opened before: drawn quieter. */
+  read?: boolean;
+  saved?: boolean;
+  /** A saved copy that has left the feed: no score. */
+  archived?: boolean;
+  onOpen?: () => void;
+  onSave?: () => void;
+  onHide?: () => void;
 }) {
   const src = (id: SourceId) => d.sources.find((x) => x.id === id)?.name ?? id;
   const lv = d.levels.find((l) => l.level === s.level);
@@ -92,7 +183,9 @@ function Item({
     .map((m) => ({ sym: m, ...(d.moves?.[m] ?? { label: m, pct: null }) }))
     .slice(0, 3);
   return (
-    <li className={`nw-item l${s.level}`}>
+    <li
+      className={`nw-item l${s.level}${read ? " read" : ""}${onSave || onHide ? " has-act" : ""}`}
+    >
       <div
         className="nw-lvl"
         title={`Level ${s.level} · ${lv?.name ?? ""}`}
@@ -120,12 +213,15 @@ function Item({
           </b>{" "}
           · {ago(s.published, now)}
           {!short && region ? ` · ${region}` : ""}
+          {fresh && <span className="nw-new">New</span>}
         </p>
         <a
           className="nw-t"
           href={s.link}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={onOpen}
+          onAuxClick={onOpen}
         >
           {s.title}
         </a>
@@ -147,8 +243,35 @@ function Item({
         )}
         {!short && s.summary && <p className="nw-sum">{s.summary}</p>}
         {s.why && <p className="nw-why">{s.why}</p>}
-        {!short && <p className="nw-score">Score: {scoreLine(s)}</p>}
+        {!short && !archived && (
+          <p className="nw-score">Score: {scoreLine(s)}</p>
+        )}
       </div>
+      {(onSave || onHide) && (
+        <div className="nw-act">
+          {onSave && (
+            <button
+              className={`nw-ab ${saved ? "on" : ""}`}
+              onClick={onSave}
+              aria-pressed={saved}
+              aria-label={saved ? "Remove from saved" : "Save for later"}
+              title={saved ? "Remove from saved" : "Save for later"}
+            >
+              {saved ? "★" : "☆"}
+            </button>
+          )}
+          {onHide && (
+            <button
+              className="nw-ab"
+              onClick={onHide}
+              aria-label="Hide this story"
+              title="Hide this story"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -362,6 +485,39 @@ export function openSettings(section: string) {
   window.dispatchEvent(new CustomEvent("oos:settings", { detail: section }));
 }
 
+
+/** One row of chips with a label; scrolls sideways on a phone instead of wrapping. */
+function ChipRow<T extends string>({
+  label,
+  items,
+  value,
+  onPick,
+}: {
+  label: string;
+  items: { id: T; name: string; n?: number }[];
+  value: T;
+  onPick: (id: T) => void;
+}) {
+  return (
+    <div className="nw-row" role="group" aria-label={label}>
+      <span className="nw-row-h">{label}</span>
+      <div className="nw-scroll">
+        {items.map((x) => (
+          <button
+            key={x.id}
+            className={`chip ${value === x.id ? "on" : ""}`}
+            aria-pressed={value === x.id}
+            onClick={() => onPick(x.id)}
+          >
+            {x.name}
+            {x.n != null && <small>{x.n}</small>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function News({
   compact,
   onMore,
@@ -373,15 +529,15 @@ export default function News({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [minLevel, setMinLevel] = useState<number | null>(null);
-  const [topic, setTopic] = useState<Topic | "all">("all");
-  const [region, setRegion] = useState<Region | "all">("all");
-  const [source, setSource] = useState<SourceId | "all">("all");
-  const [hours, setHours] = useState(24);
-  const [sort, setSort] = useState<"level" | "new">("level");
+  const [f, setF] = useState<NewsFilters>(DEFAULT_FILTERS);
+  const [fReady, setFReady] = useState(false);
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(40);
-  const [tidy, setTidy] = useState(true);
+  const [since, setSince] = useState<number | null>(null);
+  const [read, setRead] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [lastHidden, setLastHidden] = useState<string[] | null>(null);
+  const [note, setNote] = useState("");
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     try {
@@ -390,24 +546,62 @@ export default function News({
   }, []);
   const polls = useRef(0);
 
-  const load = useCallback(async (refresh = false) => {
-    try {
-      const j = await call<Data>(`/api/news${refresh ? "?refresh=1" : ""}`);
-      setD(j);
-      setNow(Date.now());
-      setErr("");
-      setMinLevel((m) => m ?? j.prefs.minLevel);
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }, []);
+  // The full News tab remembers its visit, what was opened and hidden; the Today card does not.
+  useEffect(() => {
+    if (compact) return;
+    setSince(visitSince(Date.now()));
+    setRead(readIds(READ_KEY));
+    setHidden(readIds(HIDDEN_KEY));
+    const back = () => {
+      if (document.visibilityState === "visible")
+        setSince(visitSince(Date.now()));
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [compact]);
 
-  // Settings saved in the drawer come back here.
+  const load = useCallback(
+    async (refresh = false) => {
+      try {
+        const j = await call<Data>(`/api/news${refresh ? "?refresh=1" : ""}`);
+        setD(j);
+        setNow(Date.now());
+        setErr("");
+        if (!compact) visitSince(Date.now());
+      } catch (e) {
+        setErr((e as Error).message);
+      }
+    },
+    [compact],
+  );
+
+  // Filters from the last visit, once the lists they refer to are known.
+  useEffect(() => {
+    if (!d || fReady || compact) return;
+    setF(
+      cleanFilters(readJSON(F_KEY), {
+        topics: d.topics.map((t) => t.id),
+        regions: d.regions.map((r) => r.id),
+        sources: d.sources.map((x) => x.id),
+      }),
+    );
+    setFReady(true);
+  }, [d, fReady, compact]);
+  useEffect(() => {
+    if (fReady) writeJSON(F_KEY, { ...f, view: "all" });
+  }, [f, fReady]);
+
+  const set = (patch: Partial<NewsFilters>) => {
+    setF((x) => ({ ...x, ...patch }));
+    setShown(40);
+  };
+
+  // Settings saved in the drawer come back here; their level becomes the one shown.
   useEffect(() => {
     const on = (e: Event) => {
       const j = (e as CustomEvent<Data>).detail;
-      setD(j);
-      setMinLevel(j.prefs.minLevel);
+      setD((old) => ({ ...j, saved: j.saved ?? old?.saved }));
+      setF((x) => ({ ...x, min: null }));
     };
     addEventListener("oos:news", on);
     return () => removeEventListener("oos:news", on);
@@ -440,49 +634,84 @@ export default function News({
     setBusy(false);
   }
 
-  const inTime = useMemo(
-    () =>
-      d ? d.stories.filter((s) => s.published > now - hours * 3600e3) : [],
-    [d, now, hours],
+  const readSet = useMemo(() => new Set(read), [read]);
+  const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
+  const savedList = useMemo(() => d?.saved ?? [], [d]);
+  const savedSet = useMemo(
+    () => new Set(savedList.map((x) => x.id)),
+    [savedList],
   );
-  const base = useMemo(() => {
-    const words = fold(q.trim());
-    return inTime.filter(
-      (s) =>
-        (topic === "all" || s.topic === topic) &&
-        (region === "all" || s.region === region) &&
-        (source === "all" ||
-          s.source === source ||
-          s.also.some((a) => a.source === source)) &&
-        (!words || fold(`${s.title} ${s.summary}`).includes(words)) &&
-        // "Hide irrelevant": what the rules call irrelevant, and level 1.
-        (!tidy ||
-          (s.level > 1 && !s.reasons.some((r) => r.startsWith("irrelevant")))),
-    );
-  }, [inTime, topic, region, source, q, tidy]);
-  const bySource = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const s of inTime)
-      for (const id of new Set([s.source, ...s.also.map((a) => a.source)]))
-        c.set(id, (c.get(id) ?? 0) + 1);
-    return c;
-  }, [inTime]);
-  const min = minLevel ?? 2;
-  const list = useMemo(
-    () =>
-      base
-        .filter((s) => s.level >= min)
-        .sort((a, b) =>
-          sort === "level"
-            ? b.level - a.level || b.published - a.published
-            : b.published - a.published,
-        ),
-    [base, min, sort],
+  const min = f.min ?? d?.prefs.minLevel ?? 2;
+  const words = useMemo(() => searchWords(q), [q]);
+  const ctx = useMemo<FilterContext>(
+    () => ({
+      now,
+      since,
+      hidden: hiddenSet,
+      words,
+      sourceName: (id) => d?.sources.find((x) => x.id === id)?.name ?? id,
+    }),
+    [now, since, hiddenSet, words, d],
   );
-  const counts = useMemo(
-    () => [1, 2, 3, 4, 5].map((n) => base.filter((s) => s.level >= n).length),
-    [base],
-  );
+
+  const facets = useMemo(() => {
+    const out = {
+      level: [0, 0, 0, 0, 0],
+      topic: new Map<string, number>(),
+      region: new Map<string, number>(),
+      source: new Map<string, number>(),
+      sourceAll: 0,
+      fresh: 0,
+      total: 0,
+    };
+    if (!d) return out;
+    const all = { ...f, view: "all" as const };
+    for (const s of d.stories) {
+      if (passes(s, all, min, ctx, "level"))
+        for (let n = 1; n <= s.level; n++) out.level[n - 1]++;
+      if (passes(s, f, min, ctx, "topic"))
+        out.topic.set(s.topic, (out.topic.get(s.topic) ?? 0) + 1);
+      if (passes(s, f, min, ctx, "region"))
+        out.region.set(s.region, (out.region.get(s.region) ?? 0) + 1);
+      if (passes(s, f, min, ctx, "source")) {
+        out.sourceAll++;
+        for (const id of new Set([s.source, ...s.also.map((a) => a.source)]))
+          out.source.set(id, (out.source.get(id) ?? 0) + 1);
+      }
+      if (isNew(s, since) && passes(s, all, min, ctx)) out.fresh++;
+      if (
+        s.published > now - f.hours * 3600e3 &&
+        !inSet(hiddenSet, s) &&
+        s.level >= min
+      )
+        out.total++;
+    }
+    return out;
+  }, [d, f, min, ctx, since, now, hiddenSet]);
+
+  const list = useMemo(() => {
+    if (!d) return [];
+    if (f.view === "saved") {
+      // Saved stories: the live one while it is still in the feed, else the kept copy. Only search applies.
+      return savedList
+        .map((x) => {
+          const live = d.stories.find((s) => inSet(new Set([x.id]), s));
+          return { s: live ?? asStory(x), archived: !live };
+        })
+        .filter(
+          ({ s }) =>
+            !words.length ||
+            words.every((w) =>
+              fold(`${s.title} ${s.summary} ${ctx.sourceName(s.source)}`).includes(w),
+            ),
+        );
+    }
+    return d.stories
+      .filter((s) => passes(s, f, min, ctx))
+      .sort(f.sort === "level" ? byLevel : byTime)
+      .map((s) => ({ s, archived: false }));
+  }, [d, f, min, ctx, savedList, words]);
+
   // The newest major story of the last 12 hours, until it is put away.
   const alert = useMemo(
     () =>
@@ -495,14 +724,47 @@ export default function News({
   );
   const th = useMemo(() => threat(d?.stories ?? [], now), [d, now]);
 
+  function open(s: Story) {
+    const next = remember(read, storyIds(s));
+    setRead(next);
+    writeJSON(READ_KEY, next);
+  }
+  function hide(s: Story) {
+    const ids = storyIds(s);
+    const next = remember(hidden, ids);
+    setHidden(next);
+    writeJSON(HIDDEN_KEY, next);
+    setLastHidden(ids);
+  }
+  function unhide(ids: string[] | "all") {
+    const next = ids === "all" ? [] : hidden.filter((x) => !ids.includes(x));
+    setHidden(next);
+    writeJSON(HIDDEN_KEY, next);
+    setLastHidden(null);
+  }
+  async function toggleSave(s: Story) {
+    setNote("");
+    const on = inSet(savedSet, s);
+    try {
+      const j = await call<{ saved: SavedStory[] }>(
+        on
+          ? `/api/news/saved?id=${encodeURIComponent(storyIds(s).find((id) => savedSet.has(id)) ?? s.id)}`
+          : "/api/news/saved",
+        on ? "DELETE" : "POST",
+        on ? undefined : { id: s.id },
+      );
+      setD((old) => (old ? { ...old, saved: j.saved } : old));
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+  }
+
   if (compact) {
     // Overview of the last 24 hours: level, where it happens, what about, then the top stories.
     const day = d
       ? d.stories.filter((s) => s.published > now - 24 * 3600e3 && s.level >= 3)
       : [];
-    const top = [...day]
-      .sort((a, b) => b.level - a.level || b.published - a.published)
-      .slice(0, 4);
+    const top = [...day].sort(byLevel).slice(0, 4);
     const regions = (d?.regions ?? []).map((r) => {
       const list = day.filter((s) => s.region === r.id);
       return {
@@ -582,6 +844,9 @@ export default function News({
     );
   }
 
+  const savedView = f.view === "saved";
+  const isNarrowed = d ? narrowed(f, d.prefs.minLevel) || words.length > 0 : false;
+
   return (
     <section className="card nw">
       <div className="nw-head">
@@ -641,121 +906,208 @@ export default function News({
 
       {d && (
         <>
-          <div className="chips nw-src" role="group" aria-label="Outlet">
-            {[
-              { id: "all" as const, name: "All" },
-              ...d.sources.filter((x) => !d.prefs.sourcesOff.includes(x.id)),
-            ].map((x) => (
-              <button
-                key={x.id}
-                className={`chip ${source === x.id ? "on" : ""}`}
-                aria-pressed={source === x.id}
-                onClick={() => {
-                  setSource(x.id);
-                  setShown(40);
-                }}
-              >
-                {x.name}
-                <small>
-                  {x.id === "all" ? inTime.length : (bySource.get(x.id) ?? 0)}
-                </small>
-              </button>
-            ))}
-          </div>
-          <div className="nw-filters">
-            <div
-              className="tabs nw-lv"
-              role="group"
-              aria-label="Lowest level shown"
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
+          <div className="nw-top">
+            <div className="tabs nw-view" role="group" aria-label="Show">
+              {(
+                [
+                  { id: "all", name: "All", n: null },
+                  ...(since != null
+                    ? [{ id: "new", name: "New", n: facets.fresh }]
+                    : []),
+                  { id: "saved", name: "Saved", n: savedList.length },
+                ] as { id: NewsFilters["view"]; name: string; n: number | null }[]
+              ).map((v) => (
                 <button
-                  key={n}
-                  className={min === n ? "on" : ""}
-                  aria-pressed={min === n}
-                  onClick={() => {
-                    setMinLevel(n);
-                    setShown(40);
-                  }}
-                  title={d.levels.find((l) => l.level === n)?.meaning}
+                  key={v.id}
+                  className={f.view === v.id ? "on" : ""}
+                  aria-pressed={f.view === v.id}
+                  onClick={() => set({ view: v.id })}
+                  title={
+                    v.id === "new"
+                      ? `First read since your last visit${since ? `, ${ago(since, now)}` : ""}`
+                      : undefined
+                  }
                 >
-                  {n < 5 ? `${n}+` : "5"} <small>{counts[n - 1]}</small>
+                  {v.name}
+                  {v.n != null && <small>{v.n}</small>}
                 </button>
               ))}
             </div>
-            <select
-              aria-label="Topic"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value as Topic | "all")}
-            >
-              <option value="all">All topics</option>
-              {d.topics
-                .filter((t) => !d.prefs.topicsOff.includes(t.id))
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-            </select>
-            <select
-              aria-label="Region"
-              value={region}
-              onChange={(e) => setRegion(e.target.value as Region | "all")}
-            >
-              <option value="all">Everywhere</option>
-              {d.regions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Time"
-              value={hours}
-              onChange={(e) => setHours(Number(e.target.value))}
-            >
-              {HOURS.map((h) => (
-                <option key={h.h} value={h.h}>
-                  Last {h.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as "level" | "new")}
-            >
-              <option value="level">Most important</option>
-              <option value="new">Newest</option>
-            </select>
-            <label className="check nw-tidy">
-              <input
-                type="checkbox"
-                checked={tidy}
-                onChange={(e) => setTidy(e.target.checked)}
-              />{" "}
-              Hide irrelevant
-            </label>
             <input
               className="nw-q"
               type="search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search headlines"
-              aria-label="Search headlines"
+              onChange={(e) => {
+                setQ(e.target.value);
+                setShown(40);
+              }}
+              placeholder={savedView ? "Search saved" : "Search headlines"}
+              aria-label={savedView ? "Search saved" : "Search headlines"}
             />
           </div>
 
+          {!savedView && (
+            <>
+              <div className="nw-filters">
+                <div
+                  className="tabs nw-lv"
+                  role="group"
+                  aria-label="Lowest level shown"
+                >
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      className={min === n ? "on" : ""}
+                      aria-pressed={min === n}
+                      onClick={() => set({ min: n })}
+                      title={d.levels.find((l) => l.level === n)?.meaning}
+                    >
+                      {n < 5 ? `${n}+` : "5"} <small>{facets.level[n - 1]}</small>
+                    </button>
+                  ))}
+                </div>
+                <select
+                  aria-label="Time"
+                  value={f.hours}
+                  onChange={(e) => set({ hours: Number(e.target.value) })}
+                >
+                  {HOURS.map((h) => (
+                    <option key={h} value={h}>
+                      Last {HOUR_LABEL[h]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Sort"
+                  value={f.sort}
+                  onChange={(e) =>
+                    set({ sort: e.target.value as NewsFilters["sort"] })
+                  }
+                >
+                  <option value="level">Most important</option>
+                  <option value="new">Newest</option>
+                </select>
+                <label className="check nw-tidy">
+                  <input
+                    type="checkbox"
+                    checked={f.tidy}
+                    onChange={(e) => set({ tidy: e.target.checked })}
+                  />{" "}
+                  Hide irrelevant
+                </label>
+              </div>
+              <ChipRow
+                label="Where"
+                value={f.region}
+                onPick={(region) => set({ region })}
+                items={[
+                  { id: "all" as const, name: "Everywhere" },
+                  ...d.regions.map((r) => ({
+                    id: r.id,
+                    name: r.label,
+                    n: facets.region.get(r.id) ?? 0,
+                  })),
+                ]}
+              />
+              <ChipRow
+                label="Topic"
+                value={f.topic}
+                onPick={(topic) => set({ topic })}
+                items={[
+                  { id: "all" as const, name: "All" },
+                  ...d.topics
+                    .filter((t) => !d.prefs.topicsOff.includes(t.id))
+                    .map((t) => ({
+                      id: t.id,
+                      name: t.label,
+                      n: facets.topic.get(t.id) ?? 0,
+                    }))
+                    .filter((t) => t.n > 0 || t.id === f.topic),
+                ]}
+              />
+              <ChipRow
+                label="Outlet"
+                value={f.source}
+                onPick={(source) => set({ source })}
+                items={[
+                  { id: "all" as const, name: "All", n: facets.sourceAll },
+                  ...d.sources
+                    .filter((x) => !d.prefs.sourcesOff.includes(x.id))
+                    .map((x) => ({
+                      id: x.id,
+                      name: x.name,
+                      n: facets.source.get(x.id) ?? 0,
+                    })),
+                ]}
+              />
+            </>
+          )}
+
+          <p className="nw-status small muted" role="status">
+            {savedView
+              ? `${list.length} saved${words.length ? ` matching` : ""}`
+              : `Showing ${list.length} of ${facets.total}`}
+            {!savedView && isNarrowed && (
+              <>
+                {" · "}
+                <button
+                  className="as-link"
+                  onClick={() => {
+                    set({ ...DEFAULT_FILTERS, min: null });
+                    setQ("");
+                  }}
+                >
+                  Reset filters
+                </button>
+              </>
+            )}
+            {lastHidden && (
+              <>
+                {" · Hidden. "}
+                <button className="as-link" onClick={() => unhide(lastHidden)}>
+                  Undo
+                </button>
+              </>
+            )}
+            {!lastHidden && hidden.length > 0 && !savedView && (
+              <>
+                {` · ${hidden.length} hidden · `}
+                <button className="as-link" onClick={() => unhide("all")}>
+                  Show again
+                </button>
+              </>
+            )}
+            {note && <span className="err"> · {note}</span>}
+          </p>
+
           {list.length === 0 && (
             <p className="muted">
-              {d.stories.length === 0
-                ? "No headlines yet. They are read every 10 minutes."
-                : "Nothing matches. Lower the level or widen the time."}
+              {savedView
+                ? savedList.length
+                  ? "No saved story matches."
+                  : "Nothing saved yet. Tap ☆ on a story to keep it here; saved stories stay after the feed drops them."
+                : d.stories.length === 0
+                  ? "No headlines yet. They are read every 10 minutes."
+                  : f.view === "new"
+                    ? "Nothing new since your last visit."
+                    : "Nothing matches. Lower the level, widen the time or reset the filters."}
             </p>
           )}
           <ul className="nw-list">
-            {list.slice(0, shown).map((s) => (
-              <Item key={s.id} s={s} d={d} now={now} />
+            {list.slice(0, shown).map(({ s, archived }) => (
+              <Item
+                key={s.id}
+                s={s}
+                d={d}
+                now={now}
+                archived={archived}
+                fresh={!savedView && f.view !== "new" && isNew(s, since)}
+                read={inSet(readSet, s)}
+                saved={inSet(savedSet, s)}
+                onOpen={() => open(s)}
+                onSave={() => toggleSave(s)}
+                onHide={savedView ? undefined : () => hide(s)}
+              />
             ))}
           </ul>
           {list.length > shown && (

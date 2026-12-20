@@ -702,8 +702,29 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .nw-threat { font: 700 12px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .06em; border: 2px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .nw-threat.l3 { border-color: color-mix(in oklab, var(--pink) 55%, var(--line)); }
 .nw-threat.l4, .nw-threat.l5 { border-color: var(--pink); color: var(--pink); }
-.nw-src { margin: 8px 0 0; }
-.nw-src .chip small { font-weight: 400; opacity: .7; margin-left: 4px; }
+.nw-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+.nw-view small { font-weight: 400; opacity: .7; margin-left: 4px; }
+.nw-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; margin: 6px 0 0; }
+.nw-row-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); }
+.nw-scroll { display: flex; flex-wrap: wrap; gap: 6px; }
+.nw-row .chip small { font-weight: 400; opacity: .7; margin-left: 4px; }
+.nw-status { margin: 10px 0 4px; }
+.nw-status .as-link { color: var(--ink); text-decoration: underline; }
+.nw-new { margin-left: 6px; font: 700 11px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .06em; background: var(--lime); color: #111; border-radius: 999px; padding: 1px 7px; }
+.nw-item.has-act { grid-template-columns: 40px minmax(0, 1fr) 34px; }
+.nw-act { display: grid; gap: 4px; align-content: start; }
+.nw-ab { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--mut); font-size: 17px; line-height: 1; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.nw-ab:hover { color: var(--ink); border-color: var(--ink); }
+.nw-ab.on { color: var(--pink); border-color: var(--pink); }
+.nw-item.read .nw-t { color: var(--mut); font-weight: 500; }
+@media (max-width: 700px) {
+  .nw-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .nw-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px 2px; }
+  .nw-scroll::-webkit-scrollbar { display: none; }
+  .nw-scroll .chip { flex: 0 0 auto; }
+  .nw-top .nw-view { flex: 1 1 100%; }
+  .nw-top .nw-view button { flex: 1; }
+}
 .nw-tidy { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; white-space: nowrap; }
 .nw-body { min-width: 0; }
 .nw-t { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }

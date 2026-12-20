@@ -36,6 +36,7 @@ import {
   tidy,
   DEFAULT_PREFS,
   type NewsRow,
+  type Story,
 } from "../src/lib/newsRules";
 import { cleanTitle, courseName, courseOf, initials, shortTitle } from "../src/lib/titles";
 import { findHoldings, valuate } from "../src/lib/portfolio";
@@ -61,6 +62,7 @@ import {
   windDir,
 } from "../src/lib/arso";
 import { radarXY } from "../src/lib/radarShapes";
+import { cleanFilters, DEFAULT_FILTERS, inSet, isNew, narrowed, passes, remember, searchWords, type FilterContext } from "../src/lib/newsFilter";
 import {
   eventsAlong,
   parseEvent,
@@ -312,13 +314,13 @@ const rb = ruleBrief({
   }),
   portfolio: { dayPct: 0.8, dayEur: 12 },
   topNews: { title: "Big news", source: "BBC" },
-  events: [{ time: "10:00–11:30", title: "P-MIS", place: null }],
+  events: [{ time: "10:00–11:30", title: "MIS", place: null }],
   exams: [{ title: "Kolokvij 1 · PIS", inDays: 3, time: "10:00" }, { title: "Oddaja seminarske", inDays: 1, time: null }],
   tasks: [{ title: "Oddaj seminarsko", overdue: true, due: false }],
 });
 for (const part of [
   "Aljaž",
-  "10:00–11:30 P-MIS",
+  "10:00–11:30 MIS",
   "1 overdue task",
   "Kranj: 3 °C, feels like -1 °C; low 2, high 6 °C",
   "windy, up to 45 km/h (gusts 70)",
@@ -447,7 +449,7 @@ const eve = ruleBrief({
   emergencies: [],
   portfolio: null,
   topNews: null,
-  events: [{ time: "08:00–09:30", title: "P-MIS", place: "FOV" }],
+  events: [{ time: "08:00–09:30", title: "MIS", place: "FOV" }],
   exams: [],
   tasks: [
     { title: "Oddaj poročilo", overdue: false, due: true },
@@ -457,7 +459,7 @@ const eve = ruleBrief({
 });
 for (const part of [
   "Good evening, A.",
-  "Tomorrow: 08:00–09:30 P-MIS",
+  "Tomorrow: 08:00–09:30 MIS",
   "Due tomorrow: Oddaj poročilo",
   "1 overdue task",
   "Tomorrow in Kranj: low 1, high 5 °C, rain likely (70 %), take an umbrella",
@@ -1400,20 +1402,20 @@ console.log("Kaj obleči: OK");
     "Management kadrovskih virov (P-)",
   );
   assert.equal(cleanTitle("Kava z Majo"), "Kava z Majo");
-  assert.equal(shortTitle("Teorije organizacije (e-P-) UNI-redni"), "eP-TO");
+  assert.equal(shortTitle("Teorije organizacije (e-P-) UNI-redni"), "TO");
   assert.equal(
     shortTitle("Management informacijskih sistemov (P-) UNI-redni"),
-    "P-MIS",
+    "MIS",
   );
-  assert.equal(shortTitle("Organizacijsko vedenje (V-2) UNI-redni"), "V-OV");
-  assert.equal(shortTitle("Organizacijsko vedenje (e-V-)"), "V-OV");
-  assert.equal(shortTitle("Uvod v programiranje - vaje"), "V-UP");
-  assert.equal(shortTitle("Statistika (P-)"), "P-Statistika");
-  assert.equal(shortTitle("Razvoj IS (P-)"), "P-RIS");
-  assert.equal(shortTitle("Organizacijsko vedenje-1. skupina", "exercise"), "V-OV");
-  assert.equal(shortTitle("Teorije organizacije in managementa", "lecture"), "P-TOM");
-  assert.equal(shortTitle("Teorije organizacije in managementa", "electure"), "eP-TOM");
-  assert.equal(shortTitle("Vaje: Organizacijsko vedenje-1. skupina", "exercise"), "V-OV");
+  assert.equal(shortTitle("Organizacijsko vedenje (V-2) UNI-redni"), "OV");
+  assert.equal(shortTitle("Organizacijsko vedenje (e-V-)"), "OV");
+  assert.equal(shortTitle("Uvod v programiranje - vaje"), "UP");
+  assert.equal(shortTitle("Statistika (P-)"), "Statistika");
+  assert.equal(shortTitle("Razvoj IS (P-)"), "RIS");
+  assert.equal(shortTitle("Organizacijsko vedenje-1. skupina", "exercise"), "OV");
+  assert.equal(shortTitle("Teorije organizacije in managementa", "lecture"), "TOM");
+  assert.equal(shortTitle("Teorije organizacije in managementa", "electure"), "TOM");
+  assert.equal(shortTitle("Vaje: Organizacijsko vedenje-1. skupina", "exercise"), "OV");
   assert.equal(shortTitle("Kava z Majo", "personal"), "Kava z Majo");
   assert.equal(shortTitle("Kava z Majo"), "Kava z Majo");
   assert.equal(initials("Matematika 2"), "M2");
@@ -1956,6 +1958,50 @@ console.log("Proračun: OK");
   assert.deepEqual(mine.map((s) => s.title.includes("Kyiv")), [true]);
   const noDw = buildStories(rows, cleanNewsPrefs({ sourcesOff: ["dw"] }));
   assert.equal(noDw.find((s) => /Kyiv/.test(s.title))!.level, 3); // two outlets: no lift
+
+  // News tab filters.
+  const known = { topics: ["war", "politics", "economy", "sport"], regions: ["slovenia", "europe", "world"], sources: ["rtv", "bbc", "dw"] };
+  assert.deepEqual(cleanFilters(null, known), DEFAULT_FILTERS);
+  assert.deepEqual(
+    cleanFilters({ min: 3, topic: "war", region: "mars", source: "dw", hours: 72, sort: "new", tidy: false, view: "saved" }, known),
+    { min: 3, topic: "war", region: "all", source: "dw", hours: 72, sort: "new", tidy: false, view: "all" },
+  );
+  assert.equal(cleanFilters({ min: 9, hours: 5 }, known).min, null);
+  assert.equal(cleanFilters({ min: 9, hours: 5 }, known).hours, 24);
+  assert.equal(narrowed(DEFAULT_FILTERS, 2), false);
+  assert.equal(narrowed({ ...DEFAULT_FILTERS, min: 2 }, 2), false); // the settings' level is the default
+  assert.equal(narrowed({ ...DEFAULT_FILTERS, min: 3 }, 2), true);
+  assert.equal(narrowed({ ...DEFAULT_FILTERS, region: "europe" }, 2), true);
+  assert.deepEqual(searchWords("  Kyiv  ŠKODA "), ["kyiv", "skoda"]);
+  assert.deepEqual(remember(["a", "b", "c"], ["b", "d"], 3), ["c", "b", "d"]);
+  const nowT = Date.parse("2026-01-10T12:00:00Z");
+  const st = (over: Partial<Story>): Story => ({
+    id: "x", title: "Storm hits coast", summary: "", link: "https://e.x/1", source: "rtv", published: nowT - 3600e3, seen: nowT - 3600e3,
+    topic: "climate", region: "slovenia", level: 3, why: null, reasons: [], ai: false, ruleLevel: 3, aiLevel: null, boosted: false, also: [], movers: [], ...over,
+  });
+  const c0: FilterContext = { now: nowT, since: nowT - 2 * 3600e3, hidden: new Set(), words: [], sourceName: (id) => (id === "dw" ? "Deutsche Welle" : id) };
+  const f0 = DEFAULT_FILTERS;
+  assert.ok(passes(st({}), f0, 2, c0));
+  assert.ok(!passes(st({ published: nowT - 30 * 3600e3 }), f0, 2, c0)); // older than 24 h
+  assert.ok(!passes(st({ level: 2 }), f0, 3, c0));
+  assert.ok(passes(st({ level: 2 }), f0, 3, c0, "level")); // the level chips count without the level
+  assert.ok(!passes(st({ level: 1 }), f0, 1, c0)); // "Hide irrelevant" drops level 1
+  assert.ok(passes(st({ level: 1 }), { ...f0, tidy: false }, 1, c0));
+  assert.ok(!passes(st({ reasons: ["irrelevant −2"] }), f0, 2, c0));
+  assert.ok(!passes(st({}), { ...f0, region: "europe" }, 2, c0));
+  assert.ok(passes(st({}), { ...f0, region: "europe" }, 2, c0, "region"));
+  // An outlet filter matches any outlet that carried the story; search also looks at outlet names.
+  const merged = st({ also: [{ source: "dw", link: "https://e.x/2", id: "y" }] });
+  assert.ok(passes(merged, { ...f0, source: "dw" }, 2, c0));
+  assert.ok(passes(merged, f0, 2, { ...c0, words: ["storm", "welle"] }));
+  assert.ok(!passes(merged, f0, 2, { ...c0, words: ["storm", "flood"] }));
+  // Hidden by any outlet's id; "New" = first read after the last visit.
+  assert.ok(!passes(merged, f0, 2, { ...c0, hidden: new Set(["y"]) }));
+  assert.ok(inSet(new Set(["y"]), merged));
+  assert.ok(isNew(st({}), c0.since));
+  assert.ok(!isNew(st({ seen: nowT - 3 * 3600e3 }), c0.since));
+  assert.ok(!isNew(st({}), null)); // first visit: nothing is marked
+  assert.ok(!passes(st({ seen: nowT - 3 * 3600e3 }), { ...f0, view: "new" }, 2, c0));
 }
 console.log("Novice: OK");
 {
@@ -2518,10 +2564,25 @@ console.log("Študentski boni: OK");
     "Teorije organizacije (RV-1)",
     "Teorije organizacije - e-vaje",
     "eP - Teorije organizacije",
+    // Prefixes and loose spellings, anywhere in the title: all ignored.
+    "e-P- Teorije organizacije",
+    "e-P-Teorije organizacije",
+    "P-1 Teorije organizacije",
+    "Teorije organizacije e-V-",
+    "Teorije organizacije eV-2 UNI-redni",
+    "Teorije organizacije - P",
+    "Teorije organizacije [V-1]",
+    "eP Teorije organizacije",
+    "Teorije organizacije (P-) skupina 2",
   ];
   for (const t of forms) assert.equal(courseFromEvent(t), "Teorije organizacije", t);
   assert.deepEqual(forms.slice(0, 4).map((t) => courseOf(t)!.code), ["eP", "P", "V", "V"]);
   assert.equal(courseName("Teorije organizacije , VS-redni"), "Teorije organizacije");
+  // Lowercase "v" and words that only start like a form stay.
+  assert.equal(courseName("Uvod v programiranje (V-)"), "Uvod v programiranje");
+  assert.equal(courseName("e-Poslovanje (P-)"), "e-Poslovanje");
+  assert.equal(courseName("V-2: Statistika"), "Statistika");
+  assert.ok(sameName("e-P- Teorije organizacije", "Teorije organizacije e-V-"));
   assert.equal(courseName("Razvoj IS"), "Razvoj IS");
   assert.equal(courseName("Angleški poslovni jezik (B2)"), "Angleški poslovni jezik (B2)");
   assert.ok(sameName("Teorije organizacije (eV-)", "teorije organizacije"));

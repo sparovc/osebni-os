@@ -231,6 +231,21 @@ create table if not exists news_meta (
   info jsonb
 );
 alter table users add column if not exists news_prefs jsonb;
+-- News saved for later: a copy, because headlines are pruned after 4 days.
+create table if not exists news_saved (
+  user_id uuid not null references users(id) on delete cascade,
+  id text not null,
+  title text not null,
+  summary text not null default '',
+  link text not null,
+  source text not null,
+  published_at timestamptz not null,
+  topic text not null,
+  region text not null,
+  level int not null,
+  saved_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
 -- Reminders: before tasks (minutes, null = off) and per event (minutes, null = no reminder for that event).
 alter table users add column if not exists task_remind_minutes int;
 -- Hourly rate (EUR) for the work month's pay.
