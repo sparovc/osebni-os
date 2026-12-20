@@ -5,6 +5,7 @@ import {
   calendarZone,
   deadlineTitle,
   detectKind,
+  WORK_RE,
   isHidden,
   looksLikeMoodleFile,
   seriesKey,
@@ -20,6 +21,7 @@ import {
   trafficNote,
 } from "../src/lib/brief";
 import { feelsLike } from "../src/lib/arso";
+import { workMonth } from "../src/lib/work";
 import {
   buildStories,
   cleanPrefs as cleanNewsPrefs,
@@ -1676,3 +1678,41 @@ console.log("Proračun: OK");
   assert.equal(noDw.find((s) => /Kyiv/.test(s.title))!.level, 3); // two outlets: no lift
 }
 console.log("Novice: OK");
+{
+  // Work month: hours per day from "work" events, overlaps counted once, split into done and planned.
+  const ev = (start: string, end: string | null, kind = "work", allDay = false) => ({ start, end, allDay, kind: kind as never });
+  const now = new Date("2026-12-20T12:00:00Z");
+  const w = workMonth(
+    [
+      ev("2026-12-02T15:00:00Z", "2026-12-02T20:00:00Z"), // 16–21 local, 5 h
+      ev("2026-12-02T18:00:00Z", "2026-12-02T21:00:00Z"), // overlaps: +1 h
+      ev("2026-12-10T07:00:00Z", "2026-12-10T15:00:00Z"), // 8 h
+      ev("2026-12-20T10:00:00Z", "2026-12-20T14:00:00Z"), // 2 h done, 2 h to come
+      ev("2026-12-28T08:00:00Z", "2026-12-28T12:00:00Z"), // planned 4 h
+      ev("2026-12-31T23:30:00Z", "2027-01-01T03:00:00Z"), // starts 1 Jan local: other month
+      ev("2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z", "lecture"),
+      ev("2026-12-24", "2026-12-25", "work", true), // all-day: a day, no hours
+    ],
+    "2026-12",
+    now,
+  );
+  assert.deepEqual(
+    w.days.map((d) => [d.day, d.hours, d.planned]),
+    [
+      ["2026-12-02", 6, false],
+      ["2026-12-10", 8, false],
+      ["2026-12-20", 4, false],
+      ["2026-12-24", 0, true],
+      ["2026-12-28", 4, true],
+    ],
+  );
+  assert.equal(w.totalDays, 5);
+  assert.equal(w.totalHours, 22);
+  assert.equal(w.doneHours, 16);
+  assert.equal(w.plannedHours, 6);
+  assert.deepEqual(
+    ["Delo", "Študentsko delo Mercator", "Služba", "Shift 2", "Seminarsko delo", "Homework", "Delovni sestanek"].map((t) => WORK_RE.test(t)),
+    [true, true, true, true, false, false, false],
+  );
+}
+console.log("Delo: OK");

@@ -1207,11 +1207,14 @@ export default function Outside({
   today,
   traffic,
   reloadTraffic,
+  part = "all",
 }: {
   w: Weather | null;
   today: string;
   traffic: Traffic | null;
   reloadTraffic: () => void;
+  /** "weather", "traffic" or both side by side. */
+  part?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const here = useHere();
@@ -1233,202 +1236,206 @@ export default function Outside({
   const lo = Math.min(...days.map((d) => d.min ?? 99));
   const hi = Math.max(...days.map((d) => d.max ?? -99));
   return (
-    <div className="grid outside">
-      <div className="outside-col">
-        <section className="card ord-1">
-          <h2>Weather · {w?.place ?? "…"}</h2>
-          {!w ? (
-            <p className="muted">Loading weather…</p>
-          ) : w.error || !w.now ? (
-            <p className="muted">Weather unavailable right now.</p>
-          ) : (
-            <>
-              <div className="wx-now">
-                <WxIcon icon={w.now.icon} text={w.now.text} size={64} />
-                <div>
-                  <div className="wx-big">{deg(w.now.temp)}</div>
-                  <FeelsLike now={w.now} />
-                </div>
-                <div className="small">
-                  <b>{w.now.text}</b>
-                  <br />
-                  Wind {w.now.dir} {w.now.wind ?? "–"} km/h
-                  {w.now.gusts ? `, gusts ${w.now.gusts}` : ""} · Humidity{" "}
-                  {w.now.humidity ?? "–"} %
-                  <br />
-                  <span className="muted">
-                    Measured {hourFmt.format(new Date(w.now.time))}
-                    {w.source === "ARSO" && w.home && w.place !== w.home
-                      ? ` · nearest ARSO place to ${w.home}`
-                      : ""}
-                  </span>
-                </div>
-              </div>
-              {w.warnings && w.warnings.length > 0 ? (
-                <>
-                  <h3>Warnings · {w.region}</h3>
-                  <WarningList warnings={w.warnings} full />
-                </>
-              ) : w.source === "ARSO" ? (
-                <p className="small muted">
-                  No ARSO warnings for {w.region ?? "your region"}.
-                </p>
-              ) : null}
-              <h3>Next 24 hours</h3>
-              <ul className="wx-hours scroll" aria-label="Next 24 hours">
-                {(w.hours ?? []).map((h) => (
-                  <li key={h.time}>
-                    <small>{hourFmt.format(new Date(h.time))}</small>
-                    <WxIcon icon={h.icon} text={h.text} size={30} />
-                    <b>{deg(h.temp)}</b>
-                    <small className="muted">
-                      {h.rain ? `${h.rain} mm` : " "}
-                    </small>
-                  </li>
-                ))}
-              </ul>
-              <h3>{days.length} days</h3>
-              <ul className="wx-days">
-                {days.map((d) => (
-                  <li key={d.date}>
-                    <span className="when">{dayName(d.date, today)}</span>
-                    <WxIcon icon={d.icon} text={d.text} size={28} />
-                    <span className="what small">
-                      {d.text}
-                      {d.rain ? ` · ${d.rain} mm` : ""}
-                      <DayExtras d={d} />
+    <div className={`grid outside part-${part}`}>
+      {part !== "traffic" && (
+        <div className="outside-col">
+          <section className="card ord-1">
+            <h2>Weather · {w?.place ?? "…"}</h2>
+            {!w ? (
+              <p className="muted">Loading weather…</p>
+            ) : w.error || !w.now ? (
+              <p className="muted">Weather unavailable right now.</p>
+            ) : (
+              <>
+                <div className="wx-now">
+                  <WxIcon icon={w.now.icon} text={w.now.text} size={64} />
+                  <div>
+                    <div className="wx-big">{deg(w.now.temp)}</div>
+                    <FeelsLike now={w.now} />
+                  </div>
+                  <div className="small">
+                    <b>{w.now.text}</b>
+                    <br />
+                    Wind {w.now.dir} {w.now.wind ?? "–"} km/h
+                    {w.now.gusts ? `, gusts ${w.now.gusts}` : ""} · Humidity{" "}
+                    {w.now.humidity ?? "–"} %
+                    <br />
+                    <span className="muted">
+                      Measured {hourFmt.format(new Date(w.now.time))}
+                      {w.source === "ARSO" && w.home && w.place !== w.home
+                        ? ` · nearest ARSO place to ${w.home}`
+                        : ""}
                     </span>
-                    <span
-                      className="wx-range"
-                      aria-label={`${d.min}° to ${d.max}°`}
-                    >
-                      <small>{deg(d.min)}</small>
-                      <span className="bar">
-                        <span
-                          style={{
-                            left: `${(((d.min ?? lo) - lo) / Math.max(1, hi - lo)) * 100}%`,
-                            right: `${100 - (((d.max ?? hi) - lo) / Math.max(1, hi - lo)) * 100}%`,
-                          }}
-                        />
+                  </div>
+                </div>
+                {w.warnings && w.warnings.length > 0 ? (
+                  <>
+                    <h3>Warnings · {w.region}</h3>
+                    <WarningList warnings={w.warnings} full />
+                  </>
+                ) : w.source === "ARSO" ? (
+                  <p className="small muted">
+                    No ARSO warnings for {w.region ?? "your region"}.
+                  </p>
+                ) : null}
+                <h3>Next 24 hours</h3>
+                <ul className="wx-hours scroll" aria-label="Next 24 hours">
+                  {(w.hours ?? []).map((h) => (
+                    <li key={h.time}>
+                      <small>{hourFmt.format(new Date(h.time))}</small>
+                      <WxIcon icon={h.icon} text={h.text} size={30} />
+                      <b>{deg(h.temp)}</b>
+                      <small className="muted">
+                        {h.rain ? `${h.rain} mm` : " "}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+                <h3>{days.length} days</h3>
+                <ul className="wx-days">
+                  {days.map((d) => (
+                    <li key={d.date}>
+                      <span className="when">{dayName(d.date, today)}</span>
+                      <WxIcon icon={d.icon} text={d.text} size={28} />
+                      <span className="what small">
+                        {d.text}
+                        {d.rain ? ` · ${d.rain} mm` : ""}
+                        <DayExtras d={d} />
                       </span>
-                      <b>{deg(d.max)}</b>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="small muted">
-                Source:{" "}
-                {w.source === "ARSO"
-                  ? "ARSO (Slovenian Environment Agency)"
-                  : "Open-Meteo"}
-              </p>
-            </>
-          )}
-        </section>
-        <WeatherMaps
-          center={center}
-          label={here ? "You" : (w?.place ?? "Home")}
-        />
-      </div>
-
-      <div className="outside-col">
-        <section className="card ord-2">
-          <div className="head">
-            <h2>Traffic</h2>
-            <button
-              className="btn ghost"
-              onClick={() => setEditing((e) => !e)}
-              aria-expanded={editing || !!needsSetup}
-            >
-              {editing ? "Close" : "Your roads"}
-            </button>
-          </div>
-          {traffic && (editing || needsSetup) && (
-            <TrafficSettings
-              prefs={traffic.prefs}
-              onSaved={() => {
-                setEditing(false);
-                reloadTraffic();
-              }}
-            />
-          )}
-          {!traffic ? (
-            <p className="muted">Loading traffic…</p>
-          ) : traffic.events === null ? (
-            <p className="muted small">
-              Details for your roads are unavailable: promet.si doesn&apos;t
-              answer our server right now.
-            </p>
-          ) : needsSetup ? null : traffic.events.length === 0 ? (
-            <p className="muted small">
-              No closures, jams or works on{" "}
-              {traffic.prefs.roads.join(", ") || "your roads"}
-              {traffic.prefs.radiusKm
-                ? ` or within ${traffic.prefs.radiusKm} km of ${traffic.home}`
-                : ""}
-              .
-            </p>
-          ) : (
-            <EventList events={traffic.events} />
-          )}
-          {traffic?.trips && traffic.trips.length > 0 && (
-            <>
-              <h3>Your trips</h3>
-              <TripList trips={traffic.trips} />
-            </>
-          )}
-          {traffic?.travel && traffic.travel.length > 0 && (
-            <>
-              <h3>Travel times</h3>
-              <ul className="list tr-times">
-                {traffic.travel.map((r) => (
-                  <li key={r.id} className={`st-${r.status}`}>
-                    <span className="what">{r.route}</span>
-                    <span>
-                      {r.closed ? "closed" : r.text || `${r.minutes} min`}
-                      {r.delayMin > 0 ? (
-                        <small> +{r.delayText || `${r.delayMin} min`}</small>
-                      ) : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-
-        <section className="card ord-4">
-          <h2>Traffic map</h2>
-          {traffic && traffic.events !== null ? (
-            <TrafficMap t={traffic} here={here?.at ?? null} />
-          ) : (
-            <PrometMap />
-          )}
-          <p className="small muted">
-            Source: promet.si (DARS, DRSI) ·{" "}
-            <a href={PROMET_CALENDAR} target="_blank" rel="noreferrer">
-              Traffic calendar (busy days) →
-            </a>
-          </p>
-        </section>
-
-        {traffic?.cameras && traffic.cameras.length > 0 && (
-          <section className="card ord-5">
-            <h2>Cameras</h2>
-            <div className="tr-cams">
-              {traffic.cameras.map((c) => (
-                <figure key={c.id}>
-                  <CamImg
-                    src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
-                    title={c.title}
-                  />
-                  <figcaption className="small">{c.title}</figcaption>
-                </figure>
-              ))}
-            </div>
+                      <span
+                        className="wx-range"
+                        aria-label={`${d.min}° to ${d.max}°`}
+                      >
+                        <small>{deg(d.min)}</small>
+                        <span className="bar">
+                          <span
+                            style={{
+                              left: `${(((d.min ?? lo) - lo) / Math.max(1, hi - lo)) * 100}%`,
+                              right: `${100 - (((d.max ?? hi) - lo) / Math.max(1, hi - lo)) * 100}%`,
+                            }}
+                          />
+                        </span>
+                        <b>{deg(d.max)}</b>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="small muted">
+                  Source:{" "}
+                  {w.source === "ARSO"
+                    ? "ARSO (Slovenian Environment Agency)"
+                    : "Open-Meteo"}
+                </p>
+              </>
+            )}
           </section>
-        )}
-      </div>
+          <WeatherMaps
+            center={center}
+            label={here ? "You" : (w?.place ?? "Home")}
+          />
+        </div>
+      )}
+
+      {part !== "weather" && (
+        <div className="outside-col">
+          <section className="card ord-2">
+            <div className="head">
+              <h2>Traffic</h2>
+              <button
+                className="btn ghost"
+                onClick={() => setEditing((e) => !e)}
+                aria-expanded={editing || !!needsSetup}
+              >
+                {editing ? "Close" : "Your roads"}
+              </button>
+            </div>
+            {traffic && (editing || needsSetup) && (
+              <TrafficSettings
+                prefs={traffic.prefs}
+                onSaved={() => {
+                  setEditing(false);
+                  reloadTraffic();
+                }}
+              />
+            )}
+            {!traffic ? (
+              <p className="muted">Loading traffic…</p>
+            ) : traffic.events === null ? (
+              <p className="muted small">
+                Details for your roads are unavailable: promet.si doesn&apos;t
+                answer our server right now.
+              </p>
+            ) : needsSetup ? null : traffic.events.length === 0 ? (
+              <p className="muted small">
+                No closures, jams or works on{" "}
+                {traffic.prefs.roads.join(", ") || "your roads"}
+                {traffic.prefs.radiusKm
+                  ? ` or within ${traffic.prefs.radiusKm} km of ${traffic.home}`
+                  : ""}
+                .
+              </p>
+            ) : (
+              <EventList events={traffic.events} />
+            )}
+            {traffic?.trips && traffic.trips.length > 0 && (
+              <>
+                <h3>Your trips</h3>
+                <TripList trips={traffic.trips} />
+              </>
+            )}
+            {traffic?.travel && traffic.travel.length > 0 && (
+              <>
+                <h3>Travel times</h3>
+                <ul className="list tr-times">
+                  {traffic.travel.map((r) => (
+                    <li key={r.id} className={`st-${r.status}`}>
+                      <span className="what">{r.route}</span>
+                      <span>
+                        {r.closed ? "closed" : r.text || `${r.minutes} min`}
+                        {r.delayMin > 0 ? (
+                          <small> +{r.delayText || `${r.delayMin} min`}</small>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="card ord-4">
+            <h2>Traffic map</h2>
+            {traffic && traffic.events !== null ? (
+              <TrafficMap t={traffic} here={here?.at ?? null} />
+            ) : (
+              <PrometMap />
+            )}
+            <p className="small muted">
+              Source: promet.si (DARS, DRSI) ·{" "}
+              <a href={PROMET_CALENDAR} target="_blank" rel="noreferrer">
+                Traffic calendar (busy days) →
+              </a>
+            </p>
+          </section>
+
+          {traffic?.cameras && traffic.cameras.length > 0 && (
+            <section className="card ord-5">
+              <h2>Cameras</h2>
+              <div className="tr-cams">
+                {traffic.cameras.map((c) => (
+                  <figure key={c.id}>
+                    <CamImg
+                      src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
+                      title={c.title}
+                    />
+                    <figcaption className="small">{c.title}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

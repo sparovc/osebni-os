@@ -20,6 +20,8 @@ import TickerTape from "./TickerTape";
 import Budget from "./Budget";
 import News from "./News";
 import EventReminder from "./EventReminder";
+import DayPlan from "./DayPlan";
+import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
@@ -38,7 +40,7 @@ type CalData = {
   events: CalEvent[];
   errors: string[];
 };
-type Range = "today" | "tomorrow" | "week";
+type Range = "days" | "week";
 type View =
   | "today"
   | "calendar"
@@ -67,6 +69,46 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "news", label: "News" },
   { id: "outside", label: "Outside" },
 ];
+
+const FINANCE_PARTS = [
+  { id: "portfolio", label: "Portfolio" },
+  { id: "budget", label: "Budget" },
+  { id: "markets", label: "Markets" },
+  { id: "plan", label: "Excel plan" },
+];
+const OUTSIDE_PARTS = [
+  { id: "weather", label: "Weather" },
+  { id: "traffic", label: "Traffic" },
+];
+
+/** Parts of one tab, e.g. Finance → Portfolio, Budget, Markets, Excel plan. */
+function SubTabs({
+  label,
+  tabs,
+  value,
+  onChange,
+}: {
+  label: string;
+  tabs: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="subtabs" role="tablist" aria-label={`${label} parts`}>
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={value === t.id}
+          className={value === t.id ? "on" : ""}
+          onClick={() => onChange(t.id)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -179,13 +221,16 @@ export default function Dashboard() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [view, setView] = useState<View>("today");
-  const [range, setRange] = useState<Range>("today");
+  const [range, setRange] = useState<Range>("days");
   const [cmd, setCmd] = useState("");
   const [cmdBusy, setCmdBusy] = useState(false);
   const [flash, setFlash] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [peek, setPeek] = useState<CalEvent | null>(null);
+  const [sub, setSub] = useState("");
+  const finPart = FINANCE_PARTS.some((p) => p.id === sub) ? sub : "portfolio";
+  const outPart = OUTSIDE_PARTS.some((p) => p.id === sub) ? sub : "weather";
   // Settings open in a drawer over the page, at a section ("profile", "news" …).
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
   useEffect(() => {
@@ -251,16 +296,23 @@ export default function Dashboard() {
   // The open tab lives in the address (#calendar), so a reload keeps it.
   useEffect(() => {
     const read = () => {
-      const h = location.hash.slice(1) as View;
+      const [h, part] = location.hash.slice(1).split("/") as [View, string?];
       setView(VIEWS.some((v) => v.id === h) ? h : "today");
+      setSub(part ?? "");
     };
     read();
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
   }, []);
-  function go(v: View) {
+  // A tab may have parts (Finance: Portfolio, Budget …), kept in the address as #markets/budget.
+  function go(v: View, part = "") {
     setView(v);
-    history.replaceState(null, "", v === "today" ? location.pathname : `#${v}`);
+    setSub(part);
+    history.replaceState(
+      null,
+      "",
+      v === "today" ? location.pathname : `#${v}${part ? `/${part}` : ""}`,
+    );
   }
 
   // Number keys switch sections, unless you are typing.
@@ -345,8 +397,7 @@ export default function Dashboard() {
 
   const days = useMemo(() => {
     if (!today) return [] as string[];
-    if (range === "today") return [today];
-    if (range === "tomorrow") return [tomorrow];
+    if (range === "days") return [today, tomorrow];
     return Array.from({ length: 7 }, (_, i) => addDays(today, i));
   }, [range, today, tomorrow]);
 
@@ -870,7 +921,7 @@ export default function Dashboard() {
             {w?.now && w.now.temp !== null ? (
               <button
                 className="wx-btn as-link"
-                onClick={() => go("outside")}
+                onClick={() => go("outside", "weather")}
                 aria-label={`Weather: ${Math.round(w.now.temp)} degrees, ${w.now.text}. Open weather and traffic`}
               >
                 <div className="wx-t">{Math.round(w.now.temp)}°</div>
@@ -896,7 +947,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <TickerTape onOpen={() => go("markets")} />
+      <TickerTape onOpen={() => go("markets", "markets")} />
 
       <form className="cmd" onSubmit={submit}>
         <span aria-hidden>&gt;</span>
@@ -1066,7 +1117,7 @@ export default function Dashboard() {
               <div className="head">
                 <h2>Schedule</h2>
                 <div className="tabs" role="tablist">
-                  {(["today", "tomorrow", "week"] as Range[]).map((t) => (
+                  {(["days", "week"] as Range[]).map((t) => (
                     <button
                       key={t}
                       role="tab"
@@ -1074,11 +1125,7 @@ export default function Dashboard() {
                       className={range === t ? "on" : ""}
                       onClick={() => setRange(t)}
                     >
-                      {t === "today"
-                        ? "Today"
-                        : t === "tomorrow"
-                          ? "Tomorrow"
-                          : "7 days"}
+                      {t === "days" ? "Today & tomorrow" : "7 days"}
                     </button>
                   ))}
                 </div>
@@ -1104,83 +1151,31 @@ export default function Dashboard() {
                   .
                 </p>
               )}
-              {agenda.map(({ day, items }) => (
-                <div key={day} className="day">
-                  {range === "week" && <h3>{dayLabel(day, today)}</h3>}
-                  {items.length === 0 ? (
-                    <p className="muted small">
-                      {range === "week" ? "Free." : "Nothing scheduled."}
-                    </p>
-                  ) : (
-                    <ul className="list">
-                      {items.map((it) =>
-                        it.kind === "event" ? (
-                          <li key={it.key} className="ev">
-                            <span className="when">
-                              {it.e.allDay
-                                ? "all day"
-                                : timeFmt.format(new Date(it.e.start))}
-                            </span>
-                            {it.e.own ? (
-                              <button
-                                className="what as-link"
-                                onClick={() => editEvent(it.e)}
-                              >
-                                {it.e.title}
-                                {it.e.location && (
-                                  <small>{it.e.location}</small>
-                                )}
-                              </button>
-                            ) : (
-                              <button
-                                className="what as-link"
-                                onClick={() => setPeek(it.e)}
-                              >
-                                {it.e.title}
-                                {it.e.location && (
-                                  <small>{it.e.location}</small>
-                                )}
-                              </button>
-                            )}
-                            <span
-                              className="dot k"
-                              style={{
-                                background: KIND_META[kindOf(it.e)].color,
-                                color: KIND_META[kindOf(it.e)].ink,
-                              }}
-                              title={KIND_META[kindOf(it.e)].label}
-                            >
-                              {it.e.cal}
-                            </span>
-                          </li>
-                        ) : (
-                          <li
-                            key={it.key}
-                            className={`ev task ${it.t.done ? "done" : ""}`}
-                          >
-                            <span className="when">—</span>
-                            <label className="what">
-                              <input
-                                type="checkbox"
-                                checked={it.t.done}
-                                onChange={() => toggle(it.t)}
-                              />{" "}
-                              {it.t.title}
-                            </label>
-                            <span className="dot me">task</span>
-                          </li>
-                        ),
+              {now && (
+                <div className={`sp-cols ${range}`}>
+                  {agenda.map(({ day, items }) => (
+                    <DayPlan
+                      key={day}
+                      day={day}
+                      label={dayLabel(day, today)}
+                      events={items.flatMap((it) =>
+                        it.kind === "event" ? [it.e] : [],
                       )}
-                    </ul>
-                  )}
+                      tasks={items.flatMap((it) =>
+                        it.kind === "task" ? [it.t] : [],
+                      )}
+                      now={now}
+                      compact={range === "week"}
+                      onOpen={(e) => (e.own ? editEvent(e) : setPeek(e))}
+                      onToggle={toggle}
+                    />
+                  ))}
                 </div>
-              ))}
+              )}
               <div className="row-btns">
                 <button
                   className="btn add"
-                  onClick={() =>
-                    newEvent({ day: range === "tomorrow" ? tomorrow : today })
-                  }
+                  onClick={() => newEvent({ day: today })}
                 >
                   + Event
                 </button>
@@ -1224,10 +1219,14 @@ export default function Dashboard() {
             </section>
 
             <News compact onMore={() => go("news")} />
-            <Budget compact onMore={() => go("markets")} />
-            <WeatherCard w={w} today={today} onMore={() => go("outside")} />
+            <Budget compact onMore={() => go("markets", "budget")} />
+            <WeatherCard
+              w={w}
+              today={today}
+              onMore={() => go("outside", "weather")}
+            />
             <WhatToWear />
-            <TrafficCard t={traffic} onMore={() => go("outside")} />
+            <TrafficCard t={traffic} onMore={() => go("outside", "traffic")} />
           </div>
         </>
       )}
@@ -1245,6 +1244,7 @@ export default function Dashboard() {
             hidden={hiddenKinds}
             onToggleKind={toggleKind}
           />
+          <WorkMonth today={today} refreshKey={calKey} />
         </div>
       )}
 
@@ -1304,16 +1304,28 @@ export default function Dashboard() {
 
       {view === "markets" && (
         <>
-          <div className="single">
-            <Portfolio />
-          </div>
-          <div className="single">
-            <Budget />
-          </div>
-          <Markets />
-          <div className="single">
-            <FinancePlan />
-          </div>
+          <SubTabs
+            label="Finance"
+            tabs={FINANCE_PARTS}
+            value={finPart}
+            onChange={(p) => go("markets", p)}
+          />
+          {finPart === "portfolio" && (
+            <div className="single">
+              <Portfolio />
+            </div>
+          )}
+          {finPart === "budget" && (
+            <div className="single">
+              <Budget />
+            </div>
+          )}
+          {finPart === "markets" && <Markets />}
+          {finPart === "plan" && (
+            <div className="single">
+              <FinancePlan />
+            </div>
+          )}
         </>
       )}
 
@@ -1324,12 +1336,21 @@ export default function Dashboard() {
       )}
 
       {view === "outside" && (
-        <Outside
-          w={w}
-          today={today}
-          traffic={traffic}
-          reloadTraffic={loadTraffic}
-        />
+        <>
+          <SubTabs
+            label="Outside"
+            tabs={OUTSIDE_PARTS}
+            value={outPart}
+            onChange={(p) => go("outside", p)}
+          />
+          <Outside
+            w={w}
+            today={today}
+            traffic={traffic}
+            reloadTraffic={loadTraffic}
+            part={outPart}
+          />
+        </>
       )}
 
       {view === "notes" && (
