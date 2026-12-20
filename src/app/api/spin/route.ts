@@ -64,7 +64,8 @@ export async function GET(req: Request) {
     console.error("SPIN:", e instanceof Error ? e.message : e);
     return Response.json(
       {
-        error: "SPIN doesn't answer our server right now.",
+        error:
+          "SPIN doesn't let our server in right now (it seems to answer only from Slovenia). Its own map works in your browser.",
         map: SPIN_MAP,
         from,
         km,

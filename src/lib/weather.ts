@@ -191,13 +191,15 @@ export async function userWeather(
   lat: number,
   lon: number,
   place: string,
+  /** How far ARSO's forecast place may be; further away, Open-Meteo's forecast for the exact point is used. */
+  arsoMaxKm = 40,
 ): Promise<Weather> {
   const om = openMeteo(lat, lon, place);
   om.catch(() => {});
   try {
     const w = await arsoWeather(lat, lon);
     const d = Number.isFinite(w.lat) ? distKm([lat, lon], [w.lat, w.lon]) : 0;
-    if (d <= 40) {
+    if (d <= arsoMaxKm) {
       const extra = await om
         .then((o) => new Map(o.days.map((x) => [x.date, x])))
         .catch(() => new Map<string, WeatherDay>());

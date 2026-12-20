@@ -86,8 +86,9 @@ import {
 import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
-import { dayOf, findLimits, findSpending, summarize } from "../src/lib/budget";
+import { dayOf, findBalances, findLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
+import { placeFromReverse } from "../src/lib/geo";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -1579,6 +1580,41 @@ console.log("Portfelj: OK");
   assert.equal(dayOf("3. 12. 2026"), "2026-12-03");
   assert.equal(dayOf("x"), null);
 }
+{
+  // The category decides, not the description: "Prenos" in a note doesn't make groceries a transfer.
+  const t = findSpending([
+    {
+      name: "Transakcije",
+      rows: [
+        ["Datum", "Opis", "Kategorija", "Znesek"],
+        ["2026-12-02", "Prenos plačila Spar", "Hrana", 20],
+        ["2026-12-03", "Mesečno", "Varčevanje", 50],
+        ["2026-12-04", "Štipendija", "", 100],
+      ],
+    },
+  ]);
+  assert.deepEqual(t?.items.map((i) => [i.category, i.kind]), [["Hrana", "expense"], ["Varčevanje", "transfer"], ["", "income"]]);
+}
+{
+  // Start and current balance from an overview sheet: a table by month, or labels with amounts.
+  assert.ok(isMonthCell("December 2026", "2026-12"));
+  assert.ok(isMonthCell("dec", "2026-12"));
+  assert.ok(isMonthCell("2026-12-01", "2026-12"));
+  assert.ok(isMonthCell("12/2026", "2026-12"));
+  assert.ok(!isMonthCell("November 2026", "2026-12"));
+  assert.ok(!isMonthCell("December 2025", "2026-12"));
+  assert.ok(isMonthCell("maj", "2026-05"));
+  const tx = { name: "Transakcije", rows: [["Datum", "Opis", "Znesek"], ["2026-12-02", "Začetno stanje", 1]] };
+  assert.deepEqual(
+    findBalances([tx, { name: "Pregled", rows: [["Mesec", "Začetno stanje", "Prihodki", "Odhodki", "Končno stanje"], ["November", 300, 500, 400, 400], ["December", 400, 600, 250, 750]] }], "2026-12"),
+    { sheet: "Pregled", start: 400, current: 750 },
+  );
+  assert.deepEqual(
+    findBalances([{ name: "Pregled", rows: [["Finance"], ["Začetno stanje:", null, 512.3], ["Trenutno stanje", 640.1]] }], "2026-12"),
+    { sheet: "Pregled", start: 512.3, current: 640.1 },
+  );
+  assert.equal(findBalances([{ name: "Plan", rows: [["Kategorija", "Znesek"], ["Hrana", 100]] }], "2026-12"), null);
+}
 console.log("Proračun: OK");
 
 
@@ -1687,37 +1723,50 @@ console.log("Proračun: OK");
 }
 console.log("Novice: OK");
 {
-  // Work month: hours per day from "work" events, overlaps counted once, split into done and planned.
+  // Work month: each day with a "work" event counts as 8 h (or the user's day length), days can be changed.
   const ev = (start: string, end: string | null, kind = "work", allDay = false) => ({ start, end, allDay, kind: kind as never });
   const now = new Date("2026-12-20T12:00:00Z");
-  const w = workMonth(
-    [
-      ev("2026-12-02T15:00:00Z", "2026-12-02T20:00:00Z"), // 16–21 local, 5 h
-      ev("2026-12-02T18:00:00Z", "2026-12-02T21:00:00Z"), // overlaps: +1 h
-      ev("2026-12-10T07:00:00Z", "2026-12-10T15:00:00Z"), // 8 h
-      ev("2026-12-20T10:00:00Z", "2026-12-20T14:00:00Z"), // 2 h done, 2 h to come
-      ev("2026-12-28T08:00:00Z", "2026-12-28T12:00:00Z"), // planned 4 h
-      ev("2026-12-31T23:30:00Z", "2027-01-01T03:00:00Z"), // starts 1 Jan local: other month
-      ev("2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z", "lecture"),
-      ev("2026-12-24", "2026-12-25", "work", true), // all-day: a day, no hours
-    ],
-    "2026-12",
-    now,
-  );
+  const events = [
+    ev("2026-12-02T15:00:00Z", "2026-12-02T20:00:00Z"), // 16–21 local
+    ev("2026-12-02T18:00:00Z", "2026-12-02T21:00:00Z"), // same day: still one day
+    ev("2026-12-10T07:00:00Z", "2026-12-10T15:00:00Z"),
+    ev("2026-12-20T10:00:00Z", "2026-12-20T14:00:00Z"), // started before now: done
+    ev("2026-12-28T08:00:00Z", "2026-12-28T12:00:00Z"), // planned
+    ev("2026-12-31T23:30:00Z", "2027-01-01T03:00:00Z"), // starts 1 Jan local: other month
+    ev("2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z", "lecture"),
+    ev("2026-12-24", "2026-12-25", "work", true), // all-day work day, still to come
+  ];
+  const w = workMonth(events, "2026-12", now);
   assert.deepEqual(
     w.days.map((d) => [d.day, d.hours, d.planned]),
     [
-      ["2026-12-02", 6, false],
+      ["2026-12-02", 8, false],
       ["2026-12-10", 8, false],
-      ["2026-12-20", 4, false],
-      ["2026-12-24", 0, true],
-      ["2026-12-28", 4, true],
+      ["2026-12-20", 8, false],
+      ["2026-12-24", 8, true],
+      ["2026-12-28", 8, true],
     ],
   );
   assert.equal(w.totalDays, 5);
-  assert.equal(w.totalHours, 22);
-  assert.equal(w.doneHours, 16);
-  assert.equal(w.plannedHours, 6);
+  assert.equal(w.totalHours, 40);
+  assert.equal(w.doneHours, 24);
+  assert.equal(w.plannedHours, 16);
+  // 6-hour days; the 10th was 4 h, the 28th not worked after all, and the 5th (no event) added.
+  const w2 = workMonth(events, "2026-12", now, { dayHours: 6, overrides: { "2026-12-10": 4, "2026-12-28": 0, "2026-12-05": 7.5, "2026-11-30": 3 } });
+  assert.deepEqual(
+    w2.days.map((d) => [d.day, d.hours, Boolean(d.changed)]),
+    [
+      ["2026-12-02", 6, false],
+      ["2026-12-05", 7.5, true],
+      ["2026-12-10", 4, true],
+      ["2026-12-20", 6, false],
+      ["2026-12-24", 6, false],
+    ],
+  );
+  assert.equal(w2.totalHours, 29.5);
+  assert.equal(w2.plannedHours, 6);
+  // A work day later today is still planned.
+  assert.equal(workMonth([ev("2026-12-20T16:00:00Z", "2026-12-20T20:00:00Z")], "2026-12", now).plannedHours, 8);
   assert.deepEqual(
     ["Delo", "Študentsko delo Mercator", "Služba", "Shift 2", "Seminarsko delo", "Homework", "Delovni sestanek"].map((t) => WORK_RE.test(t)),
     [true, true, true, true, false, false, false],
@@ -1765,3 +1814,13 @@ console.log("Delo: OK");
   assert.equal(nearSpin({ incidents: inc, major }, [46.24, 14.36], 35, ljTime("2026-12-20T11:00:00")).incidents.length, 2);
 }
 console.log("SPIN: OK");
+{
+  // Place names for the briefing: the village or town, not the street or the county.
+  assert.equal(placeFromReverse({ name: "Glavna cesta", address: { road: "Glavna cesta", village: "Vas", municipality: "Občina", county: "Regija" } }), "Vas");
+  assert.equal(placeFromReverse({ address: { city: "Ljubljana", suburb: "Bežigrad" } }), "Ljubljana");
+  assert.equal(placeFromReverse({ address: { hamlet: "Zaselek", municipality: "Občina" } }), "Zaselek");
+  assert.equal(placeFromReverse({ name: "Mesto" }), "Mesto");
+  assert.equal(placeFromReverse({ error: "Unable to geocode" }), null);
+  assert.equal(placeFromReverse(null), null);
+}
+console.log("Kraj: OK");

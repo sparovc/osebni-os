@@ -5,7 +5,7 @@ const TZ = "Europe/Ljubljana";
 const dayOf = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
 
-export type WorkDay = { day: string; hours: number; planned: boolean };
+export type WorkDay = { day: string; hours: number; planned: boolean; changed?: boolean };
 export type WorkMonth = {
   month: string; // YYYY-MM
   days: WorkDay[]; // only days with work, in order
@@ -24,46 +24,43 @@ export function daysInMonth(month: string) {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+export const DEFAULT_DAY_HOURS = 8;
+
 /**
- * A timed work event counts its length on the day it starts; an all-day one counts as a day without hours.
- * Overlapping work events on one day are not double-counted beyond the time they cover.
+ * Every day with a "work" event counts as one work day of `dayHours` (8 by default), whatever the events'
+ * length; `overrides` changes single days (YYYY-MM-DD → hours; 0 = not at work, and a day without an
+ * event can be added). A day is planned until its first work event starts (or, without one, until it comes).
  */
-export function workMonth(events: Ev[], month: string, now: Date): WorkMonth {
-  const byDay = new Map<string, { spans: [number, number][]; allDay: boolean }>();
+export function workMonth(
+  events: Ev[],
+  month: string,
+  now: Date,
+  opts: { dayHours?: number | null; overrides?: Record<string, number> } = {},
+): WorkMonth {
+  const per = opts.dayHours && opts.dayHours > 0 ? opts.dayHours : DEFAULT_DAY_HOURS;
+  const today = dayOf(now.toISOString());
+  const starts = new Map<string, number>(); // day → earliest start (ms), NaN for all-day only
   for (const e of events) {
     if (kindOf(e) !== "work") continue;
     const day = e.allDay ? e.start.slice(0, 10) : dayOf(e.start);
     if (!day.startsWith(month)) continue;
-    const d = byDay.get(day) ?? { spans: [], allDay: false };
-    if (e.allDay) d.allDay = true;
-    else {
-      const s = Date.parse(e.start);
-      const end = e.end ? Date.parse(e.end) : s + 3600e3;
-      if (end > s) d.spans.push([s, end]);
-    }
-    byDay.set(day, d);
+    const s = e.allDay ? NaN : Date.parse(e.start);
+    const prev = starts.get(day);
+    starts.set(day, prev === undefined || Number.isNaN(prev) ? s : Number.isNaN(s) ? prev : Math.min(prev, s));
   }
+  const all = new Set([...starts.keys(), ...Object.keys(opts.overrides ?? {}).filter((d) => d.startsWith(month))]);
   let done = 0;
   let planned = 0;
   const days: WorkDay[] = [];
-  for (const [day, d] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-    // Merge overlaps, then split each span into before and after now.
-    const spans = d.spans.sort((a, b) => a[0] - b[0]);
-    const merged: [number, number][] = [];
-    for (const sp of spans) {
-      const last = merged[merged.length - 1];
-      if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
-      else merged.push([...sp]);
-    }
-    let h = 0;
-    let future = 0;
-    for (const [s, e] of merged) {
-      h += (e - s) / 3600e3;
-      future += Math.max(0, e - Math.max(s, now.getTime())) / 3600e3;
-    }
-    done += h - future;
-    planned += future;
-    days.push({ day, hours: round(h), planned: merged.length ? merged[0][0] > now.getTime() : day > dayOf(now.toISOString()) });
+  for (const day of [...all].sort()) {
+    const o = opts.overrides?.[day];
+    const hours = o ?? per;
+    if (!(hours > 0)) continue;
+    const s = starts.get(day);
+    const isPlanned = day > today || (day === today && s !== undefined && !Number.isNaN(s) && s > now.getTime());
+    if (isPlanned) planned += hours;
+    else done += hours;
+    days.push({ day, hours: round(hours), planned: isPlanned, ...(o !== undefined ? { changed: true } : {}) });
   }
   return {
     month,

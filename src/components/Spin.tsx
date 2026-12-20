@@ -134,12 +134,12 @@ export default function Spin() {
           {!d ? (
             <p className="muted">Loading call-outs…</p>
           ) : d.error ? (
-            <p className="muted">
-              {d.error} The official map still works:{" "}
-              <a href={d.map} target="_blank" rel="noreferrer">
-                SPIN map ↗
+            <div className="spin-down">
+              <p className="muted">{d.error}</p>
+              <a className="btn" href={d.map} target="_blank" rel="noreferrer">
+                Open the SPIN map ↗
               </a>
-            </p>
+            </div>
           ) : (
             <>
               {!!d.major?.length && (

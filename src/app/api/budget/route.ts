@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { bad, body, DAY_RE, str, UUID_RE } from "@/lib/http";
 import { localNow } from "@/lib/brief";
 import type { Sheet } from "@/lib/plan";
-import { findLimits, findSpending, summarize, type Spend } from "@/lib/budget";
+import { findBalances, findLimits, findSpending, summarize, type Spend } from "@/lib/budget";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +34,23 @@ async function view(userId: string, month?: string) {
     limitSource: limit != null || ownLimits ? "manual" : planLimits ? "plan" : null,
     planSheet: plan?.sheet ?? null,
   });
+  // Start and current balance: as the plan states them, else the current one worked out from the start.
+  const b = p ? findBalances(p.sheets, m) : null;
+  const net = Math.round((v.income - v.spent - v.transfers) * 100) / 100;
+  const balance = b
+    ? {
+        sheet: b.sheet,
+        start: b.start,
+        current: b.current ?? (b.start !== null ? Math.round((b.start + net) * 100) / 100 : null),
+        worked: b.current === null && b.start !== null,
+      }
+    : null;
   const cats = new Set<string>([...v.categories.map((c) => c.name).filter((n) => n !== "Other"), ...Object.keys(planLimits?.limits ?? {})]);
   return {
     ...v,
     own: { limit, limits: ownLimits },
     limitSheet: planLimits?.sheet ?? null,
+    balance,
     planCategories: [...cats].slice(0, 30),
   };
 }

@@ -88,11 +88,13 @@ export const RAIN_LIKELY_PCT = 40;
 async function weatherFor(
   u: BriefUser,
   day: string,
-  at: { lat: number; lon: number; place: string },
+  at: { lat: number; lon: number; place: string; here?: boolean },
   today: boolean,
 ) {
   try {
-    const w = await userWeather(at.lat, at.lon, at.place);
+    // Where the user is: ARSO only when its forecast place is close (it names towns, e.g. Kranj for the
+    // villages around it), else Open-Meteo's forecast for the exact point.
+    const w = await userWeather(at.lat, at.lon, at.place, at.here ? 3 : 40);
     const d = w.days.find((x) => x.date === day) ?? w.days[0];
     if (!d) return null;
     // What to wear, by rule from the user's wardrobe (no AI call), e.g. "Puffer jacket, Hoodie and beanie".
@@ -102,7 +104,7 @@ async function weatherFor(
     const rainy =
       (d.rainChance ?? 0) >= RAIN_LIKELY_PCT || (d.rain ?? 0) >= 1;
     return {
-      place: w.place || at.place,
+      place: (at.here && at.place) || w.place || at.place,
       wear: o ? outfitLine(o) || null : null,
       text: d.text.toLowerCase(),
       now: today ? (w.now?.temp ?? null) : null,
@@ -305,13 +307,16 @@ export function nextDay(day: string) {
     .slice(0, 10);
 }
 
-/** Where the user is now: the browser's last position (kept 12 hours), else the home place. */
+/**
+ * Where the user is now: the browser's last position (~10 m) and its village or town, kept 48 hours (the
+ * last place is a better guess for the morning than the weather place), else the place set for weather.
+ */
 async function whereNow(u: BriefUser) {
   const sql = await db();
-  const [r] = await sql<{ here_lat: number | null; here_lon: number | null; here_at: Date | null }[]>`
-    select here_lat, here_lon, here_at from users where id = ${u.id}`;
-  if (r?.here_lat != null && r.here_lon != null && r.here_at && Date.now() - new Date(r.here_at).getTime() < 12 * 3600e3)
-    return { lat: r.here_lat, lon: r.here_lon, place: "", here: true };
+  const [r] = await sql<{ here_lat: number | null; here_lon: number | null; here_at: Date | null; here_place: string | null }[]>`
+    select here_lat, here_lon, here_at, here_place from users where id = ${u.id}`;
+  if (r?.here_lat != null && r.here_lon != null && r.here_at && Date.now() - new Date(r.here_at).getTime() < 48 * 3600e3)
+    return { lat: r.here_lat, lon: r.here_lon, place: r.here_place ?? "", here: true };
   return { lat: u.lat, lon: u.lon, place: u.place, here: false };
 }
 
@@ -345,7 +350,12 @@ async function topNewsFor(u: BriefUser) {
 async function emergenciesFor(at: { lat: number; lon: number }) {
   try {
     const since = Date.now() - 12 * 3600e3;
-    const { major } = nearSpin(await loadSpin(), [at.lat, at.lon], 30, since);
+    // SPIN often doesn't answer servers abroad; the briefing doesn't wait for it long.
+    const data = await Promise.race([
+      loadSpin(),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error("slow")), 3000)),
+    ]);
+    const { major } = nearSpin(data, [at.lat, at.lon], 30, since);
     return major
       .filter((m) => !(m.at < since))
       .slice(0, 3)
@@ -535,7 +545,7 @@ Rules:
 - No headings, bullet points, emojis or markdown. Times in 24-hour format like 10:00.`;
 
 /** Version of the briefing rules; a stored briefing from older rules is written again once. */
-const BRIEF_RULES = 3;
+const BRIEF_RULES = 4;
 
 /** Writes the briefing with Groq. Returns null when AI is not configured or fails. */
 export async function aiBrief(f: Facts): Promise<string | null> {

@@ -94,7 +94,7 @@ function rowKind(type: string, label: string, a: number, signed: boolean): Kind 
  * Transactions in the plan: the sheet with a date column and an amount (or expense) column, preferring one
  * called like "Transakcije" and never a savings, income or budget sheet. Each row is an expense, income or
  * transfer: a type column decides; else the sign when amounts are signed; else words like "plača" or
- * "varčevanje" in the category or description.
+ * "varčevanje" in the category (in the description only when a row has no category).
  */
 export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] } | null {
   const ranked = sheets
@@ -118,7 +118,8 @@ export function findSpending(sheets: Sheet[]): { sheet: string; items: Spend[] }
       const category = col.category !== undefined ? String(row[col.category] ?? "").trim() : "";
       const note = col.note !== undefined ? String(row[col.note] ?? "").trim() : "";
       if (TOTAL.test(norm(note || category))) return;
-      const label = `${norm(category)} ${norm(note)}`;
+      // The category says what a row is ("Plača", "Hrana", "Varčevanje"); the description only without one.
+      const label = norm(category) || norm(note);
       let amount: number | null = null;
       let kind: Kind | null = null;
       if (col.expense !== undefined) {
@@ -226,9 +227,87 @@ export function summarize(
     daysLeft,
     perDay: left !== null && daysLeft > 0 ? round(Math.max(0, left) / daysLeft) : null,
     categories,
-    recent: [...all].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8),
+    // Every change of the month, newest first.
+    recent: [...all].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 500),
     planSheet: opts.planSheet ?? null,
     income,
     transfers,
   };
+}
+
+// ---- start and current balance ---------------------------------------------------------------------
+
+const START = /^(zacetno stanje|zacetno|zacetek meseca|stanje na zacetku|stanje ob zacetku|prenos iz prejsnjega|opening balance|opening|starting balance|start balance)\b/;
+const CURRENT = /^(trenutno stanje|trenutno|koncno stanje|koncno|stanje na racunu|stanje|current balance|closing balance|balance|saldo)\b/;
+const OVERVIEW_SHEET = /pregled|overview|povzetek|summary|stanje/;
+const MONTHS = [
+  ["jan", "jan"], ["feb", "feb"], ["mar", "mar"], ["apr", "apr"], ["maj", "may"], ["jun", "jun"],
+  ["jul", "jul"], ["avg", "aug"], ["sep", "sep"], ["okt", "oct"], ["nov", "nov"], ["dec", "dec"],
+];
+
+/** Whether a cell names the month "YYYY-MM": a date in it, "12/2026", "2026-12" or "December (2026)". */
+export function isMonthCell(c: Cell, month: string): boolean {
+  if (c === null || typeof c === "boolean") return false;
+  const [y, m] = month.split("-");
+  if (typeof c === "number") return false;
+  const d = dayOf(c);
+  if (d) return d.startsWith(month);
+  const s = norm(c);
+  if (s.startsWith(month)) return true;
+  const mm = s.match(/^(\d{1,2})\s*[./-]\s*(\d{4})$/);
+  if (mm) return Number(mm[1]) === Number(m) && mm[2] === y;
+  const [sl, en] = MONTHS[Number(m) - 1];
+  if (!(s.startsWith(sl) || s.startsWith(en))) return false;
+  const year = s.match(/\b(\d{4}|\d{2})\b/);
+  return !year || year[1] === y || year[1] === y.slice(2);
+}
+
+/** The first number right of a label in its row (or just below it). */
+function besideOf(rows: Cell[][], r: number, c: number): number | null {
+  for (let j = c + 1; j < Math.min(rows[r].length, c + 6); j++) {
+    const v = num(rows[r][j]);
+    if (v !== null) return v;
+    if (typeof rows[r][j] === "string" && String(rows[r][j]).trim()) break;
+  }
+  return num(rows[r + 1]?.[c] ?? null);
+}
+
+/**
+ * The month's start and current balance as the plan states them, from an overview sheet ("Pregled") first:
+ * a table by month with columns like "Začetno stanje" / "Končno stanje" (the row of this month), or labels
+ * with the amount beside them.
+ */
+export function findBalances(sheets: Sheet[], month: string): { sheet: string; start: number | null; current: number | null } | null {
+  const ranked = sheets
+    .map((s, i) => ({ s, i, score: OVERVIEW_SHEET.test(norm(s.name)) ? 1 : SPEND_SHEET.test(norm(s.name)) ? -1 : 0 }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((x) => x.s);
+  for (const s of ranked) {
+    const rows = s.rows;
+    // A table by month: a header with start/end columns, and a row for this month.
+    for (let h = 0; h < Math.min(rows.length, 30); h++) {
+      const head = rows[h].map(norm);
+      const sc = head.findIndex((x) => START.test(x));
+      const cc = head.findIndex((x, i) => i !== sc && !START.test(x) && CURRENT.test(x));
+      if (sc < 0 && cc < 0) continue;
+      const row = rows.slice(h + 1).find((r) => r.some((c) => isMonthCell(c, month)));
+      if (!row) continue;
+      const start = sc >= 0 ? num(row[sc]) : null;
+      const current = cc >= 0 ? num(row[cc]) : null;
+      if (start !== null || current !== null) return { sheet: s.name, start, current };
+    }
+    // Labels with the amount beside them.
+    let start: number | null = null;
+    let current: number | null = null;
+    rows.slice(0, 200).forEach((r, i) =>
+      r.forEach((c, j) => {
+        const n = norm(c);
+        if (!n) return;
+        if (start === null && START.test(n)) start = besideOf(rows, i, j);
+        else if (current === null && CURRENT.test(n)) current = besideOf(rows, i, j);
+      }),
+    );
+    if (start !== null || current !== null) return { sheet: s.name, start, current };
+  }
+  return null;
 }

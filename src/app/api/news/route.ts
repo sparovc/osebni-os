@@ -100,14 +100,21 @@ export async function GET(req: Request) {
   } else if (stale) {
     after(() => refreshNews().catch(() => null));
   }
-  // ?top=1: only the few major stories of the last 12 hours, for the ticker tape.
-  if (new URL(req.url).searchParams.get("top") === "1") {
+  // ?top=1: only the major stories of the last 12 hours (level 4+, or ?min=3), for the news tape.
+  const q = new URL(req.url).searchParams;
+  if (q.get("top") === "1") {
     const since = Date.now() - 12 * 3600e3;
+    const min = Math.min(5, Math.max(3, Number(q.get("min")) || 4));
     const top = (await stories(await prefsOf(u.id)))
-      .filter((s) => s.level >= 4 && s.published > since)
+      .filter((s) => s.level >= min && s.published > since)
       .sort((a, b) => b.level - a.level || b.published - a.published)
-      .slice(0, 5)
-      .map((s) => ({ id: s.id, title: s.title, level: s.level }));
+      .slice(0, min >= 4 ? 5 : 12)
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        level: s.level,
+        source: SOURCES.find((x) => x.id === s.source)?.name ?? s.source,
+      }));
     return Response.json(
       { top },
       { headers: { "Cache-Control": "private, no-store" } },

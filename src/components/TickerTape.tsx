@@ -28,88 +28,97 @@ const label = (i: Item) => {
     : i.symbol.replace(/^\^|\.[A-Z]+$|-EUR$|=X$|=F$/g, "");
 };
 
+type News = { id: string; title: string; level: number; source?: string };
+
 /**
- * The watchlist as a tape under the header that keeps moving from right to left, like a stock exchange
- * board. It stops while hovered or focused, and stands still (scrollable) for people who turn off motion.
+ * A tape under the header that keeps moving from right to left, like a stock exchange board: the
+ * watchlist ("markets") or the major news of the last 12 hours ("news"). It stops while hovered or
+ * focused, and stands still (scrollable) for people who turn off motion.
  */
-export default function TickerTape({ onOpen }: { onOpen: () => void }) {
+export default function TickerTape({
+  kind,
+  onOpen,
+}: {
+  kind: "markets" | "news";
+  onOpen: () => void;
+}) {
   const [items, setItems] = useState<Item[] | null>(null);
-  const [news, setNews] = useState<
-    { id: string; title: string; level: number }[]
-  >([]);
+  const [news, setNews] = useState<News[]>([]);
   const row = useRef<HTMLDivElement>(null);
   const [dur, setDur] = useState(60);
 
   useEffect(() => {
     let off = false;
-    const load = () =>
-      fetch("/api/markets?range=1d")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => !off && j?.items && setItems(j.items))
-        .catch(() => {});
-    // Major news (level 4+) of the last 12 hours rides along.
-    const loadNews = () =>
-      fetch("/api/news?top=1")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => !off && Array.isArray(j?.top) && setNews(j.top))
-        .catch(() => {});
+    const load =
+      kind === "markets"
+        ? () =>
+            fetch("/api/markets?range=1d")
+              .then((r) => (r.ok ? r.json() : null))
+              .then((j) => !off && j?.items && setItems(j.items))
+              .catch(() => {})
+        : () =>
+            fetch("/api/news?top=1&min=3")
+              .then((r) => (r.ok ? r.json() : null))
+              .then((j) => !off && Array.isArray(j?.top) && setNews(j.top))
+              .catch(() => {});
     load();
-    loadNews();
     const t = setInterval(
       () => document.visibilityState === "visible" && load(),
-      120_000,
-    );
-    const tn = setInterval(
-      () => document.visibilityState === "visible" && loadNews(),
-      300_000,
+      kind === "markets" ? 120_000 : 300_000,
     );
     return () => {
       off = true;
       clearInterval(t);
-      clearInterval(tn);
     };
-  }, []);
+  }, [kind]);
 
   const live = (items ?? []).filter(
     (i): i is Item & { quote: NonNullable<Item["quote"]> } => !!i.quote,
   );
+  const count = kind === "markets" ? live.length : news.length;
 
   // The same speed whatever the length: one full loop takes width / SPEED seconds.
   useLayoutEffect(() => {
     const w = row.current?.scrollWidth ?? 0;
     if (w) setDur(Math.max(20, Math.round(w / SPEED)));
-  }, [live.length, news.length]);
+  }, [count]);
 
-  if (!live.length) return null;
+  if (!count) return null;
   const list = (hidden: boolean) => (
     <div
       className="tape-row"
       ref={hidden ? undefined : row}
       aria-hidden={hidden || undefined}
     >
-      {news.map((n) => (
-        <span key={n.id} className="tape-i tape-n">
-          <b>L{n.level}</b>{" "}
-          {n.title.length > 90 ? `${n.title.slice(0, 88)}…` : n.title}
-        </span>
-      ))}
-      {live.map((i) => (
-        <span key={i.symbol} className="tape-i">
-          <b>{label(i)}</b> {fmt(i.quote.price)}{" "}
-          <span className={tone(i.quote.change)}>
-            {i.quote.change >= 0 ? "▲" : "▼"}{" "}
-            {Math.abs(i.quote.change * 100).toFixed(2)}%
-          </span>
-        </span>
-      ))}
+      {kind === "news"
+        ? news.map((n) => (
+            <span key={n.id} className={`tape-i tape-n lv${n.level}`}>
+              <b>L{n.level}</b>
+              {n.source && <span className="tape-src"> {n.source}</span>}{" "}
+              {n.title.length > 110 ? `${n.title.slice(0, 108)}…` : n.title}
+            </span>
+          ))
+        : live.map((i) => (
+            <span key={i.symbol} className="tape-i">
+              <b>{label(i)}</b> {fmt(i.quote.price)}{" "}
+              <span className={tone(i.quote.change)}>
+                {i.quote.change >= 0 ? "▲" : "▼"}{" "}
+                {Math.abs(i.quote.change * 100).toFixed(2)}%
+              </span>
+            </span>
+          ))}
     </div>
   );
   return (
     <button
-      className="tape"
+      className={`tape tape-${kind}`}
       onClick={onOpen}
-      aria-label={`Watchlist prices today${news.length ? " and major news" : ""}. Open Finance`}
-      title="Open Finance"
+      aria-label={
+        kind === "news"
+          ? "Major news of the last 12 hours. Open News"
+          : "Watchlist prices today. Open Finance"
+      }
+      title={kind === "news" ? "Open News" : "Open Finance"}
     >
       <div className="tape-track" style={{ animationDuration: `${dur}s` }}>
         {list(false)}
