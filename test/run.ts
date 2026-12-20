@@ -20,6 +20,20 @@ import {
   trafficNote,
 } from "../src/lib/brief";
 import { feelsLike } from "../src/lib/arso";
+import {
+  buildStories,
+  cleanPrefs as cleanNewsPrefs,
+  cleanText,
+  judge,
+  parseFeed,
+  personal,
+  sameStory,
+  signature,
+  skipLink,
+  tidy,
+  DEFAULT_PREFS,
+  type NewsRow,
+} from "../src/lib/newsRules";
 import { cleanTitle, initials, shortTitle } from "../src/lib/titles";
 import { findHoldings, valuate } from "../src/lib/portfolio";
 import {
@@ -1499,3 +1513,99 @@ console.log("Portfelj: OK");
 }
 console.log("Proračun: OK");
 
+
+// News: feeds, rules, merging the same story, the reader's words.
+{
+  const rss = `<?xml version="1.0" encoding="UTF-8"?><rss><channel><title>BBC</title>
+    <item><title><![CDATA[Quake &amp; tsunami warning in Japan]]></title><link>https://www.bbc.co.uk/news/a1</link>
+    <description>&lt;p&gt;Thousands evacuated &amp;amp; trains stopped.&lt;/p&gt;</description><pubDate>Wed, 16 Dec 2026 10:00:00 GMT</pubDate></item>
+    <item><title>No link here</title></item></channel></rss>`;
+  const a = parseFeed(rss);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].title, "Quake & tsunami warning in Japan");
+  assert.equal(a[0].summary, "Thousands evacuated & trains stopped.");
+  assert.equal(a[0].published, Date.parse("2026-12-16T10:00:00Z"));
+  const rdf = `<rdf:RDF><item rdf:about="https://www.dw.com/en/x"><title>EU leaders agree on budget</title>
+    <link>https://www.dw.com/en/x</link><dc:date>2026-12-16T09:30:00Z</dc:date></item></rdf:RDF>`;
+  assert.equal(parseFeed(rdf)[0].link, "https://www.dw.com/en/x");
+  assert.equal(parseFeed(rdf)[0].published, Date.parse("2026-12-16T09:30:00Z"));
+  const atom = `<feed><entry><title type="html">Nvidia&#8217;s new chip</title><link rel="alternate" href="https://www.theverge.com/a?b=1&amp;c=2"/>
+    <updated>2026-12-16T08:00:00-05:00</updated><summary>Short.</summary></entry></feed>`;
+  assert.equal(parseFeed(atom)[0].title, "Nvidia’s new chip");
+  assert.equal(parseFeed(atom)[0].link, "https://www.theverge.com/a?b=1&c=2");
+  assert.equal(cleanText("<b>Vlada</b>&nbsp;sprejela"), "Vlada sprejela");
+  assert.equal(parseFeed("not xml").length, 0);
+
+  const g = tidy("reuters", { title: "ECB cuts rates again - Reuters", link: "https://news.google.com/x", summary: "ECB cuts rates again Reuters", published: 1 });
+  assert.equal(g.title, "ECB cuts rates again");
+  assert.equal(g.summary, "");
+  assert.equal(tidy("bbc", { title: "A", link: "https://x", summary: "A more", published: 1 }).summary, "more");
+  assert.ok(skipLink("24ur", "https://www.24ur.com/popin/zvezde/x.html"));
+  assert.ok(!skipLink("24ur", "https://www.24ur.com/novice/slovenija/x.html"));
+
+  const war = judge("bbc", "Russian missile strike kills 12 in Kyiv", "");
+  assert.equal(war.topic, "war");
+  assert.equal(war.level, 4);
+  assert.ok(!war.soft);
+  const ecb = judge("reuters", "ECB cuts interest rates for the third time", "");
+  assert.equal(ecb.topic, "economy");
+  assert.equal(ecb.region, "europe");
+  assert.ok(ecb.level >= 3);
+  // Whole words: "deadline" is not "dead", "natovor" is not NATO, "trade deal" is not a shopping deal.
+  const deal = judge("bbc", "Deadline looms for EU trade deal with US", "");
+  assert.ok(!deal.soft);
+  assert.ok(!deal.reasons.some((r) => r.startsWith("severe")));
+  const tovor = judge("24ur", "Natovor tovornjaka na Karavankah povzročil zastoje", "");
+  assert.notEqual(tovor.topic, "war");
+  assert.equal(tovor.region, "slovenia");
+  assert.ok(judge("verge", "The best Black Friday deals on iPhone 17", "").soft);
+  assert.ok(judge("24ur", "Zvezdnica pokazala nosečniški trebušček", "").soft);
+  assert.ok(!judge("nyt", "San Francisco coupon fraud ring busted", "").soft);
+  assert.equal(judge("rtv", "Potres magnitude 5,1 stresel Hrvaško", "").level, 4);
+  assert.equal(judge("rtv", "Vlada sprejela proračun", "", "https://www.rtvslo.si/feeds/01.xml").region, "slovenia");
+  const sport = judge("bbc", "Lakers beat Celtics in NBA thriller", "");
+  assert.equal(sport.topic, "sport");
+  assert.equal(sport.level, 1);
+
+  assert.ok(sameStory(signature("Russia launches massive missile attack on Kyiv overnight"), signature("Massive Russian missile attack on Kyiv overnight, officials say")));
+  assert.ok(!sameStory(signature("ECB cuts rates"), signature("Fed cuts rates")));
+
+  const prefs = cleanNewsPrefs({ boost: "BMW, ECB", hide: ["Trump"], minLevel: 9, alert: 5, sourcesOff: ["bbc", "nope"], topicsOff: ["sport"] });
+  assert.deepEqual(prefs.boost, ["BMW", "ECB"]);
+  assert.equal(prefs.minLevel, DEFAULT_PREFS.minLevel);
+  assert.equal(prefs.alert, 5);
+  assert.deepEqual(prefs.sourcesOff, ["bbc"]);
+  assert.equal(cleanNewsPrefs({ alert: 3 }).alert, 0);
+  assert.deepEqual(personal(2, "BMW recalls 100,000 cars", prefs), { level: 3, hidden: false, boosted: true });
+  assert.equal(personal(4, "ECB raises rates", prefs).level, 4);
+  assert.ok(personal(3, "Trump speaks", prefs).hidden);
+
+  const row = (id: string, source: NewsRow["source"], title: string, level: number, extra: Partial<NewsRow> = {}): NewsRow => ({
+    id, source, title, summary: "", link: `https://x/${id}`, published: 1000 + Number(id.slice(1)), seen: 1000,
+    topic: "war", region: "world", level, soft: false, reasons: ["rule"], aiLevel: null, aiTopic: null, aiSoft: null, aiWhy: null, ...extra,
+  });
+  const rows = [
+    row("a1", "reuters", "Massive Russian missile attack hits Kyiv overnight", 3),
+    row("a2", "ap", "Massive Russian missile attack hits Kyiv overnight, officials say", 3),
+    row("a3", "dw", "Russian missile attack hits Kyiv overnight", 2),
+    row("a4", "bbc", "Celebrity wedding", 1, { aiSoft: true }),
+    row("a5", "verge", "Phone review", 1, { soft: true }),
+    row("a6", "nyt", "Trump meets Xi", 3, { topic: "politics", aiLevel: 4, aiWhy: "Trade talks" }),
+    row("a7", "rtv", "Liga prvakov: Olimpija izgubila", 2, { topic: "sport" }),
+  ];
+  const all = buildStories(rows, DEFAULT_PREFS);
+  assert.equal(all.length, 3);
+  const kyiv = all.find((s) => /Kyiv/.test(s.title))!;
+  assert.equal(kyiv.level, 4); // three outlets lift it a level
+  assert.deepEqual([kyiv.source, ...kyiv.also.map((x) => x.source)].sort(), ["ap", "dw", "reuters"]);
+  assert.ok(kyiv.reasons.includes("3 outlets +1"));
+  const trump = all.find((s) => s.id === "a6")!;
+  assert.equal(trump.level, 4);
+  assert.ok(trump.ai);
+  assert.equal(trump.why, "Trade talks");
+  const mine = buildStories(rows, prefs); // no BBC, no sport, no Trump
+  assert.deepEqual(mine.map((s) => s.title.includes("Kyiv")), [true]);
+  const noDw = buildStories(rows, cleanNewsPrefs({ sourcesOff: ["dw"] }));
+  assert.equal(noDw.find((s) => /Kyiv/.test(s.title))!.level, 3); // two outlets: no lift
+}
+console.log("Novice: OK");

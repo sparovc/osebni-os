@@ -5,10 +5,10 @@ export function groqConfigured() {
 
 type Msg = { role: "system" | "user"; content: string };
 
-export async function groqChat(messages: Msg[], opts: { temperature?: number; maxTokens?: number; json?: boolean; timeoutMs?: number } = {}) {
+export async function groqChat(messages: Msg[], opts: { temperature?: number; maxTokens?: number; json?: boolean; timeoutMs?: number; model?: string } = {}) {
   const key = process.env.GROQ_API_KEY;
   if (!key) return null;
-  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+  const model = opts.model || process.env.GROQ_MODEL || "openai/gpt-oss-120b";
   const base: Record<string, unknown> = {
     model,
     temperature: opts.temperature ?? 0.4,

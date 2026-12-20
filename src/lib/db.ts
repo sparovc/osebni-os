@@ -199,6 +199,33 @@ create table if not exists traffic_prefs (
   cameras text[] not null default '{}'
 );
 alter table traffic_prefs add column if not exists trips jsonb not null default '[]'::jsonb;
+-- News: headlines from the feeds (shared by everyone), judged by rules and then by AI; refreshed at most every 10 min.
+create table if not exists news_items (
+  id text primary key,
+  source text not null,
+  title text not null,
+  summary text not null default '',
+  link text not null,
+  published_at timestamptz not null,
+  topic text not null,
+  region text not null,
+  level int not null,
+  soft boolean not null default false,
+  reasons jsonb not null default '[]'::jsonb,
+  ai_level int,
+  ai_topic text,
+  ai_soft boolean,
+  ai_why text,
+  ai_done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists news_items_published on news_items (published_at desc);
+create table if not exists news_meta (
+  k text primary key,
+  at timestamptz not null default now(),
+  info jsonb
+);
+alter table users add column if not exists news_prefs jsonb;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
