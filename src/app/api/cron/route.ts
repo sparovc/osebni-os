@@ -5,6 +5,7 @@ import { pushConfigured, sendToUser } from "@/lib/push";
 import { after } from "next/server";
 import { newsAlerts, refreshNews } from "@/lib/news";
 import { taskReminderAt } from "@/lib/reminders";
+import { recheckDueAds } from "@/lib/garageDb";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,6 +49,12 @@ export async function GET(req: Request) {
       await newsAlerts();
     } catch {
       // the feeds are tried again on the next run
+    }
+    // Garage: a few saved ads a run, each about once a day, only where the site let the server read it.
+    try {
+      await recheckDueAds();
+    } catch {
+      // tried again on the next run
     }
   });
   if (!pushConfigured())

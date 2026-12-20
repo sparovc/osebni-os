@@ -89,6 +89,7 @@ import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
 import { dayOf, findBalances, findLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
+import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
 // Ukazna vrstica
 const now = new Date(2026, 11, 15, 23, 0); // torek, 15. 12. 2026
@@ -1824,3 +1825,94 @@ console.log("SPIN: OK");
   assert.equal(placeFromReverse(null), null);
 }
 console.log("Kraj: OK");
+{
+  // Garage: amounts as written in Slovenian and German ads.
+  assert.equal(amount("7.900"), 7900);
+  assert.equal(amount("7 900"), 7900);
+  assert.equal(amount("12.345,00"), 12345);
+  assert.equal(amount("7,900"), 7900);
+  assert.equal(amount("150.000"), 150000);
+  // Typed in a form: money and km with thousands marks; decimals for consumption and fuel prices.
+  assert.equal(typedNumber("8.900"), 8900);
+  assert.equal(typedNumber("187 500"), 187500);
+  assert.equal(typedNumber("1.995"), 1995);
+  assert.equal(typedNumber("7990"), 7990);
+  assert.equal(typedNumber(""), null);
+  assert.ok(Number.isNaN(typedNumber("abc")));
+  assert.equal(typedNumber("6,5", false), 6.5);
+  assert.equal(typedNumber("1.523", false), 1.523);
+  // Pasted ad text: the price named "Cena", not the monthly rate; km not "/100 km" or "km/h"; kW; fuel from 320d.
+  const ad = parseAdText(`BMW serija 3 320d Touring
+Letnik: 2011
+Prevoženi km: 187.500 km
+Moč: 135 kW (184 KM)
+Poraba 5,4 l/100 km, max 230 km/h
+Financiranje od 149 € / mesec
+Cena: 7.990 €
+Lokacija: Kranj`);
+  assert.deepEqual(
+    [ad.title, ad.price, ad.year, ad.km, ad.powerKw, ad.fuel, ad.location],
+    ["BMW serija 3 320d Touring", 7990, 2011, 187500, 135, "diesel", "Kranj"],
+  );
+  // Year and km next to each other are two numbers.
+  assert.equal(parseAdText("Mazda MX-5 1.8\n2008 150.000 km\n9 500 EUR").km, 150000);
+  assert.equal(parseAdText("Honda Civic Type R, EZ 03/2018, 59.000 km, 235 kW, Benzin, 31.900 €").year, 2018);
+  // "Električni pomik stekel" is electric windows, not an electric car.
+  assert.equal(findFuel("Oprema: električni pomik stekel, klima\nGorivo: bencinski motor"), "petrol");
+  assert.equal(findFuel("Gorivo: Elektro"), "electric");
+  // An ad page with schema.org data.
+  const page = `<html><head><title>Mercedes C 220 CDI - Avto.net</title><meta property="og:image" content="https://img.example/1.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Car","name":"Mercedes-Benz C 220 CDI Avantgarde",
+"offers":{"@type":"Offer","price":"8450","priceCurrency":"EUR"},"mileageFromOdometer":{"@type":"QuantitativeValue","value":"210000","unitCode":"KMT"},
+"vehicleModelDate":"2010","fuelType":"Diesel","vehicleEngine":{"enginePower":{"value":"125","unitCode":"KWT"}}}</script></head><body>x</body></html>`;
+  const pg = parseAdHtml(page);
+  assert.deepEqual(
+    [pg.title, pg.price, pg.km, pg.year, pg.fuel, pg.powerKw, pg.image],
+    ["Mercedes-Benz C 220 CDI Avantgarde", 8450, 210000, 2010, "diesel", 125, "https://img.example/1.jpg"],
+  );
+  // Without structured data: the title (site name dropped) and the text.
+  const bare = parseAdHtml(`<html><head><meta property="og:title" content="Honda Accord 2.2 i-DTEC | mobile.de"></head>
+<body><div>Erstzulassung 06/2014</div><div>Kilometerstand 165.000 km</div><div>Preis 9.990 €</div></body></html>`);
+  assert.deepEqual([bare.title, bare.price, bare.year, bare.km], ["Honda Accord 2.2 i-DTEC", 9990, 2014, 165000]);
+  // AI values are kept only when the number is really in the text.
+  assert.deepEqual(trustAi({ price: 7990, km: 999999, year: "2011", fuel: "diesel", powerKw: 135 }, "Cena 7.990 € letnik 2011"), {
+    price: 7990,
+    year: 2011,
+    fuel: "diesel",
+    powerKw: 135,
+  });
+  // Road-use charge by engine size (rate per day × 365).
+  assert.equal(roadCharge(1995, "diesel"), 153);
+  assert.equal(roadCharge(1300, "petrol"), 62);
+  assert.equal(roadCharge(null, "petrol"), null);
+  assert.equal(roadCharge(2000, "electric"), null);
+  // Cost of owning: 12 000 km × 6 l/100 km × 1.669 € = 1 201.68; + 153 + 117.50 + 600 + 500 + 60 + 10 % of 8 000.
+  const cost = ownershipCost({ price: 8000, kmYear: 12000, consumption: 6, fuel: "diesel", fuelPrice: 1.669, cc: 1995, insurance: 600, maintenance: 500, fees: 60, depreciation: 10 });
+  assert.equal(cost.year, 3432.18);
+  assert.equal(cost.month, 286.02);
+  assert.equal(cost.perKm, 0.286);
+  assert.equal(cost.missing.length, 0);
+  const half = ownershipCost({ price: null, kmYear: 10000, consumption: null, fuel: "petrol", fuelPrice: 1.523, cc: null, insurance: null, maintenance: null, fees: null, depreciation: 10 });
+  assert.equal(half.year, 117.5);
+  assert.deepEqual(half.missing, ["Fuel", "Road-use charge", "Insurance", "Service, tyres, repairs", "Inspection and registration", "Loss of value"]);
+  // Price history: the last change.
+  assert.deepEqual(
+    lastChange([
+      { at: "2026-12-01", price: 8300 },
+      { at: "2026-12-10", price: 8300 },
+      { at: "2026-12-15", price: 7900 },
+    ]),
+    { from: 8300, to: 7900, diff: -400, at: "2026-12-15" },
+  );
+  assert.equal(lastChange([{ at: "2026-12-01", price: 8300 }]), null);
+  assert.deepEqual(
+    modelStats([{ price: 7000, status: "active" }, { price: 9000, status: "active" }, { price: 5000, status: "sold" }, { price: null, status: "active" }], 8000),
+    { count: 2, avg: 8000, min: 7000, underTarget: 1, vsTarget: 0 },
+  );
+  // Service due: date within 30 days, or within 1 000 km.
+  assert.equal(serviceDue({ next_day: "2027-01-10", next_km: null }, "2026-12-20", null), true);
+  assert.equal(serviceDue({ next_day: "2027-03-10", next_km: null }, "2026-12-20", null), false);
+  assert.equal(serviceDue({ next_day: null, next_km: 200000 }, "2026-12-20", 199200), true);
+  assert.equal(serviceDue({ next_day: null, next_km: 200000 }, "2026-12-20", 190000), false);
+}
+console.log("Garaža: OK");
