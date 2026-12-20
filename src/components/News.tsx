@@ -496,17 +496,73 @@ export default function News({
   const th = useMemo(() => threat(d?.stories ?? [], now), [d, now]);
 
   if (compact) {
-    const top = d
-      ? d.stories
-          .filter((s) => s.level >= 3 && s.published > now - 24 * 3600e3)
-          .sort((a, b) => b.level - a.level || b.published - a.published)
-          .slice(0, 4)
+    // Overview of the last 24 hours: level, where it happens, what about, then the top stories.
+    const day = d
+      ? d.stories.filter((s) => s.published > now - 24 * 3600e3 && s.level >= 3)
       : [];
+    const top = [...day]
+      .sort((a, b) => b.level - a.level || b.published - a.published)
+      .slice(0, 4);
+    const regions = (d?.regions ?? []).map((r) => {
+      const list = day.filter((s) => s.region === r.id);
+      return {
+        ...r,
+        n: list.length,
+        max: list.reduce((m, s) => Math.max(m, s.level), 0),
+      };
+    });
+    const topics = (d?.topics ?? [])
+      .map((t) => ({ ...t, n: day.filter((s) => s.topic === t.id).length }))
+      .filter((t) => t.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 5);
     return (
       <section className="card nw nw-compact">
-        <h2>News</h2>
+        <div className="nw-head">
+          <h2>News · 24 h</h2>
+          {d && (
+            <span
+              className={`nw-threat l${th.lvl}`}
+              title="Highest level in the last 6 hours"
+            >
+              LVL {th.lvl} · {th.rising ? "Escalating" : STATE[th.lvl]}
+            </span>
+          )}
+        </div>
         {!d && !err && <p className="muted">Reading the news…</p>}
         {err && <p className="muted">{err}</p>}
+        {d && alert && alert.id !== dismissed && (
+          <p className={`nw-alert l${alert.level} small`}>
+            <b>Alert · LVL {alert.level}</b>
+            <a href={alert.link} target="_blank" rel="noopener noreferrer">
+              {alert.title}
+            </a>
+          </p>
+        )}
+        {d && (
+          <>
+            <ul className="nw-regions" aria-label="Notable stories by region">
+              {regions.map((r) => (
+                <li key={r.id} className={`l${r.max}`}>
+                  <span className="nw-r-n">{r.n}</span>
+                  <span className="nw-r-l">{r.label}</span>
+                  <span className="nw-r-m">
+                    {r.max ? `top L${r.max}` : "quiet"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {topics.length > 0 && (
+              <p className="nw-topics small">
+                {topics.map((t) => (
+                  <span key={t.id}>
+                    {t.label} <b>{t.n}</b>
+                  </span>
+                ))}
+              </p>
+            )}
+          </>
+        )}
         {d && top.length === 0 && (
           <p className="muted">Nothing important in the last 24 hours.</p>
         )}

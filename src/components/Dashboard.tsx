@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ymd } from "@/lib/command";
 import type { CalEvent } from "@/lib/calendars";
 import type { InputItem } from "@/lib/aiParse";
+import Spin from "./Spin";
 import Outside, {
   TrafficCard,
   WeatherCard,
@@ -79,6 +80,7 @@ const FINANCE_PARTS = [
 const OUTSIDE_PARTS = [
   { id: "weather", label: "Weather" },
   { id: "traffic", label: "Traffic" },
+  { id: "spin", label: "Emergencies" },
 ];
 
 /** Parts of one tab, e.g. Finance → Portfolio, Budget, Markets, Excel plan. */
@@ -1343,13 +1345,17 @@ export default function Dashboard() {
             value={outPart}
             onChange={(p) => go("outside", p)}
           />
-          <Outside
-            w={w}
-            today={today}
-            traffic={traffic}
-            reloadTraffic={loadTraffic}
-            part={outPart}
-          />
+          {outPart === "spin" ? (
+            <Spin />
+          ) : (
+            <Outside
+              w={w}
+              today={today}
+              traffic={traffic}
+              reloadTraffic={loadTraffic}
+              part={outPart}
+            />
+          )}
         </>
       )}
 
