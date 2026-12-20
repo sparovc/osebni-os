@@ -1,7 +1,7 @@
 /**
  * Timetable titles, e.g. "Teorije organizacije (e-P-) UNI-redni".
  * cleanTitle drops the study-mode suffix everywhere; shortTitle makes the briefing's
- * "e-P TO" form: type code (e-P e-lecture, P lecture, V tutorial) + course initials.
+ * "eP-TO" form: type code (eP- e-lecture, P- lecture, V- tutorial) + course initials.
  */
 const MODE = /\s*[-–,/]?\s*\(?\bUNI[\s-]*redni\b\)?/gi;
 
@@ -51,22 +51,38 @@ export function initials(name: string) {
     .join("");
 }
 
-export function shortTitle(t: string) {
+/**
+ * The briefing's short form: P- (lecture), eP- (e-lecture) or V- (tutorial) + the course initials,
+ * e.g. "eP-TO", "P-MIS", "V-OV". The type comes from the title's own marker ("(e-P-)", "- vaje") or
+ * from the event's kind; group numbers ("-1. skupina", "(V-2)") are left out. Other titles stay as they are.
+ */
+export function shortTitle(t: string, kind?: string) {
   const clean = cleanTitle(t);
   // "(e-P-)", "(P-)", "(V-2)", "(e-V-)"
-  const m = clean.match(/\(\s*(e-)?([PV])(?:\s*-\s*([\p{L}\p{N}]*))?\s*\)/iu);
+  const m = clean.match(/\(\s*(e-)?([PV])(?:\s*-\s*[\p{L}\p{N}.]*)?\s*\)/iu);
   let code: string | null = null;
   let name = clean;
   if (m) {
-    code = `${m[1] ? "e-" : ""}${m[2].toUpperCase()}${m[3] ?? ""}`;
+    code = `${m[1] ? "e" : ""}${m[2].toUpperCase()}`;
     name = clean.replace(m[0], " ");
   } else {
     // "Organizacijsko vedenje - vaje", "… - predavanje"
     const s = clean.match(/\s*[-–]\s*(e-?)?(vaje|predavanj[ae])\s*$/i);
-    if (!s) return clean;
-    code = `${s[1] ? "e-" : ""}${/^v/i.test(s[2]) ? "V" : "P"}`;
-    name = clean.slice(0, s.index);
+    if (s) {
+      code = `${s[1] ? "e" : ""}${/^v/i.test(s[2]) ? "V" : "P"}`;
+      name = clean.slice(0, s.index);
+    } else if (kind === "lecture" || kind === "electure" || kind === "exercise") {
+      code = kind === "electure" ? "eP" : kind === "lecture" ? "P" : "V";
+    } else return clean;
   }
-  name = name.replace(/\s{2,}/g, " ").trim();
-  return name ? `${code} ${initials(name)}` : clean;
+  // The key has only P-, eP- and V-: an online tutorial is still V-; an online lecture marked only as P.
+  if (code === "eV") code = "V";
+  if (kind === "electure" && code === "P") code = "eP";
+  name = name
+    .replace(/^\s*(predavanj[ae]|vaje|lecture|exercises?)\s*[:–-]\s*/i, "")
+    .replace(/\s*[-–,]?\s*\(?\d+\s*\.?\s*skupina\)?.*$/i, "")
+    .replace(/\s*[-–,]?\s*\(?skupina\s*\d+\)?/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return name ? `${code}-${initials(name)}` : clean;
 }

@@ -226,6 +226,22 @@ create table if not exists news_meta (
   info jsonb
 );
 alter table users add column if not exists news_prefs jsonb;
+-- Reminders: before tasks (minutes, null = off) and per event (minutes, null = no reminder for that event).
+alter table users add column if not exists task_remind_minutes int;
+-- Which version of the briefing rules wrote a stored briefing; older ones are written again.
+alter table briefs add column if not exists rules int not null default 1;
+alter table evening_briefs add column if not exists rules int not null default 1;
+-- Where the user is now (browser position, rounded to ~1 km), for the briefing's weather.
+alter table users add column if not exists here_lat double precision;
+alter table users add column if not exists here_lon double precision;
+alter table users add column if not exists here_at timestamptz;
+create table if not exists event_reminders (
+  user_id uuid not null references users(id) on delete cascade,
+  event_id text not null,
+  minutes int,
+  created_at timestamptz not null default now(),
+  primary key (user_id, event_id)
+);
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

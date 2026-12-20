@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body } from "@/lib/http";
 import { pushConfigured, sendToUser } from "@/lib/push";
+import { EVENT_REMINDERS, TASK_REMINDERS } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +15,10 @@ async function state(userId: string) {
       evening_push: boolean;
       evening_hour: number;
       remind_minutes: number | null;
+      task_remind_minutes: number | null;
     }[]
   >`
-    select morning_push, brief_hour, evening_push, evening_hour, remind_minutes from users where id = ${userId}`;
+    select morning_push, brief_hour, evening_push, evening_hour, remind_minutes, task_remind_minutes from users where id = ${userId}`;
   const [{ n }] = await sql<
     { n: number }[]
   >`select count(*)::int as n from push_subscriptions where user_id = ${userId}`;
@@ -29,6 +31,7 @@ async function state(userId: string) {
     eveningPush: u.evening_push,
     eveningHour: u.evening_hour,
     remindMinutes: u.remind_minutes,
+    taskRemindMinutes: u.task_remind_minutes,
   };
 }
 
@@ -40,7 +43,7 @@ export async function GET() {
 
 /**
  * { action: "subscribe", subscription } | { action: "unsubscribe", endpoint } | { action: "test" }
- * | { action: "settings", morningPush, briefHour, eveningPush?, eveningHour?, remindMinutes }
+ * | { action: "settings", morningPush, briefHour, eveningPush?, eveningHour?, remindMinutes, taskRemindMinutes? }
  */
 export async function POST(req: Request) {
   const u = await requireUser();
@@ -85,8 +88,17 @@ export async function POST(req: Request) {
         : Number(b.remindMinutes);
     if (!Number.isInteger(hour) || hour < 4 || hour > 12)
       return bad("Briefing hour must be between 4 and 12.");
-    if (rem !== null && ![5, 10, 15, 30, 60].includes(rem))
+    if (rem !== null && !EVENT_REMINDERS.includes(rem))
       return bad("Invalid reminder.");
+    if (b.taskRemindMinutes !== undefined) {
+      const tr =
+        b.taskRemindMinutes === null || b.taskRemindMinutes === ""
+          ? null
+          : Number(b.taskRemindMinutes);
+      if (tr !== null && !TASK_REMINDERS.includes(tr))
+        return bad("Invalid task reminder.");
+      await sql`update users set task_remind_minutes = ${tr} where id = ${u.id}`;
+    }
     const eve = b.eveningHour === undefined ? null : Number(b.eveningHour);
     if (eve !== null && (!Number.isInteger(eve) || eve < 16 || eve > 23))
       return bad("Evening hour must be between 16 and 23.");

@@ -1,9 +1,10 @@
 import { db } from "@/lib/db";
 import { getBrief, localNow } from "@/lib/brief";
-import { loadUserEvents, TZ } from "@/lib/calendars";
+import { loadUserEvents, TZ, zonedToUtc } from "@/lib/calendars";
 import { pushConfigured, sendToUser } from "@/lib/push";
 import { after } from "next/server";
 import { newsAlerts, refreshNews } from "@/lib/news";
+import { taskReminderAt } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -51,6 +52,28 @@ export async function GET(req: Request) {
   });
   if (!pushConfigured())
     return Response.json({ skipped: "VAPID keys are not set" });
+  // A dropped database connection (e.g. while Neon wakes up) is usually gone a moment later: one retry.
+  // Sent notifications are marked, so a retry never sends one twice.
+  try {
+    return await run(req);
+  } catch (e) {
+    console.error("cron: first try failed", e);
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      return await run(req);
+    } catch (e2) {
+      console.error("cron: failed twice", e2);
+      return Response.json(
+        {
+          error: `Failed twice: ${String((e2 as Error)?.message ?? e2).slice(0, 160)}`,
+        },
+        { status: 503 },
+      );
+    }
+  }
+}
+
+async function run(req: Request) {
   const sql = await db();
   // Vercel's daily run (?morning=all) sends every briefing at once. When an outside pinger has run in
   // the last hour, it already sends each briefing at the user's own hour, so the daily run must not.
@@ -75,10 +98,12 @@ export async function GET(req: Request) {
       evening_push: boolean;
       evening_hour: number;
       remind_minutes: number | null;
+      task_remind_minutes: number | null;
     }[]
   >`
-    select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.evening_push, u.evening_hour, u.remind_minutes from users u
-    where (u.morning_push or u.evening_push or u.remind_minutes is not null)
+    select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.evening_push, u.evening_hour, u.remind_minutes, u.task_remind_minutes from users u
+    where (u.morning_push or u.evening_push or u.remind_minutes is not null or u.task_remind_minutes is not null
+        or exists (select 1 from event_reminders r where r.user_id = u.id))
       and exists (select 1 from push_subscriptions p where p.user_id = u.id)`;
 
   let briefs = 0,
@@ -123,23 +148,67 @@ export async function GET(req: Request) {
           evenings++;
         else await unmark(ek);
       }
-      if (u.remind_minutes) {
-        const { events } = await loadUserEvents(u.id, 1);
-        const soon = Date.now() + (u.remind_minutes + 5) * 60e3; // 5 min slack for a 5-minute pinger
+      // Events: the user's own minutes for this event (null = no reminder), else the default.
+      const own = new Map(
+        (
+          await sql<{ event_id: string; minutes: number | null }[]>`
+            select event_id, minutes from event_reminders where user_id = ${u.id}`
+        ).map((r) => [r.event_id, r.minutes]),
+      );
+      if (u.remind_minutes || [...own.values()].some(Boolean)) {
+        const { events } = await loadUserEvents(u.id, 2);
         for (const e of events) {
           if (e.allDay) continue;
+          const mins = own.has(e.id) ? own.get(e.id) : u.remind_minutes;
+          if (!mins) continue;
           const t = new Date(e.start).getTime();
+          const soon = Date.now() + (mins + 5) * 60e3; // 5 min slack for a 5-minute pinger
           if (t <= Date.now() || t > soon) continue;
           const rk = `rem:${u.id}:${e.id}`;
           if (!(await once(rk))) continue;
-          const mins = Math.max(1, Math.round((t - Date.now()) / 60e3));
+          const left = Math.max(1, Math.round((t - Date.now()) / 60e3));
           const ok = await sendToUser(u.id, {
             title: e.title,
-            body: `In ${mins} min, at ${hm(e.start)}${e.location ? ` · ${e.location}` : ""}`,
+            body: `${left >= 120 ? `In ${Math.round(left / 60)} h` : `In ${left} min`}, at ${hm(e.start)}${e.location ? ` · ${e.location}` : ""}`,
             tag: `rem-${e.id}`,
           });
           if (ok) reminders++;
           else await unmark(rk);
+        }
+      }
+      if (u.task_remind_minutes) {
+        const tasks = await sql<
+          { id: string; title: string; day: string; time: string | null }[]
+        >`
+          select id, title, to_char(day, 'YYYY-MM-DD') as day, time from tasks
+          where user_id = ${u.id} and not done and day between ${now.day}::date - 1 and ${now.day}::date + 2`;
+        for (const t of tasks) {
+          const at = taskReminderAt(t.day, t.time, u.task_remind_minutes);
+          const due = t.time
+            ? zonedToUtc(t.day, t.time).getTime()
+            : at + 12 * 3600e3;
+          if (Date.now() < at || Date.now() > Math.min(due, at + 3 * 3600e3))
+            continue;
+          const tk = `trem:${u.id}:${t.id}:${t.day}:${t.time ?? ""}`;
+          if (!(await once(tk))) continue;
+          const left = t.time
+            ? Math.round(
+                (zonedToUtc(t.day, t.time).getTime() - Date.now()) / 60e3,
+              )
+            : null;
+          const ok = await sendToUser(u.id, {
+            title: `Task: ${t.title}`,
+            body:
+              left === null
+                ? t.day === now.day
+                  ? "Due today"
+                  : "Due tomorrow"
+                : `Due ${left >= 120 ? `in ${Math.round(left / 60)} h` : `in ${Math.max(1, left)} min`}, at ${t.time}`,
+            tag: `task-${t.id}`,
+            url: "/#tasks",
+          });
+          if (ok) reminders++;
+          else await unmark(tk);
         }
       }
     } catch {
@@ -147,5 +216,6 @@ export async function GET(req: Request) {
     }
   }
   await sql`delete from sent_notifications where created_at < now() - interval '3 days'`;
+  await sql`delete from event_reminders where created_at < now() - interval '180 days'`;
   return Response.json({ users: users.length, briefs, evenings, reminders });
 }

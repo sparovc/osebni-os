@@ -343,6 +343,8 @@ export default function Budget({
             <>
               <span aria-hidden>⚠ </span>over the budget of {eur(v.limit)}
             </>
+          ) : v.limitSource === "income" ? (
+            `left of ${eur(v.limit)} (income − savings)`
           ) : (
             `left of ${eur(v.limit)}`
           )}
@@ -363,6 +365,30 @@ export default function Budget({
       </p>
     ) : v.limit !== null ? (
       <p className="small muted">Spent {eur(v.spent)}</p>
+    ) : null;
+  // Money in, money out and money moved to savings are three different things.
+  const flow =
+    v.income > 0 || v.transfers > 0 ? (
+      <dl className="bd-flow" aria-label="This month">
+        <div>
+          <dt>Income</dt>
+          <dd className="up">+{eur(v.income)}</dd>
+        </div>
+        <div>
+          <dt>Spent</dt>
+          <dd>−{eur(v.spent)}</dd>
+        </div>
+        <div>
+          <dt>To savings</dt>
+          <dd>{eur(v.transfers)}</dd>
+        </div>
+        <div>
+          <dt>Balance</dt>
+          <dd className={v.income - v.spent - v.transfers < 0 ? "down" : ""}>
+            {eur(v.income - v.spent - v.transfers)}
+          </dd>
+        </div>
+      </dl>
     ) : null;
 
   if (compact)
@@ -411,6 +437,7 @@ export default function Budget({
           {perDay}
         </div>
       </div>
+      {flow}
       {v.categories.length > 0 && (
         <ul className="bd-cats" aria-label="By category">
           {v.categories.map((c) => (
@@ -435,7 +462,7 @@ export default function Budget({
           <h3 className="bd-h3">Latest</h3>
           <ul className="list bd-recent">
             {v.recent.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={s.kind ? `k-${s.kind}` : undefined}>
                 <span className="muted small bd-day">
                   {dayFmt.format(new Date(`${s.day}T12:00:00Z`))}
                 </span>
@@ -443,7 +470,10 @@ export default function Budget({
                   {s.note || s.category || "Expense"}
                   {s.note && s.category && <small>{s.category}</small>}
                 </span>
-                <b className="bd-amt">{eur(s.amount)}</b>
+                <b className={`bd-amt ${s.kind === "income" ? "up" : ""}`}>
+                  {s.kind === "income" ? "+" : s.kind === "transfer" ? "" : "−"}
+                  {eur(s.amount)}
+                </b>
                 {s.source === "manual" ? (
                   <button
                     className="x"
@@ -453,7 +483,9 @@ export default function Budget({
                     ×
                   </button>
                 ) : (
-                  <span className="muted small bd-tag">plan</span>
+                  <span className="muted small bd-tag">
+                    {s.kind === "transfer" ? "saved" : "plan"}
+                  </span>
                 )}
               </li>
             ))}
@@ -463,7 +495,7 @@ export default function Budget({
       <Limits v={v} onDone={setV} />
       <p className="small muted">
         {v.planSheet
-          ? `Spending from the sheet "${v.planSheet}" of your financial plan (rows marked "plan") and expenses added here.`
+          ? `Income, spending and transfers from the sheet "${v.planSheet}" of your financial plan (rows marked "plan") and expenses added here. Transfers and savings (Prenos, Varčevanje, ETF …) are not counted as spending.`
           : "Expenses added here. A financial plan with a sheet of dated amounts (Datum, Znesek, Kategorija) is counted too."}
       </p>
     </section>

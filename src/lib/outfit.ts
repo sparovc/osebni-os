@@ -47,6 +47,80 @@ export const BASICS: Omit<WearItem, "id">[] = [
   { name: "Cap", kind: "extra", warmth: 1, rain: false },
 ];
 
+const fold = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+
+// Words that say what a piece is, in English and Slovene (without diacritics), checked in this order.
+const KIND_WORDS: [WearKind, RegExp][] = [
+  ["outer", /\b(outer|jacket|jakna|jakno|plasc|coat|parka|puffer|bunda|vetrovka|anorak|windbreaker|bomber|blazer|suknjic)\b/],
+  ["layer", /\b(layer|mid ?layer|vmesni sloj|hoodie|hoody|sweater|sweatshirt|pulover|pulli|jopica|jopa|flanel|flanela|flannel|fleece|cardigan|crewneck|overshirt|zip)\b/],
+  ["shoes", /\b(shoes?|cevlji|cevelj|superge|sneakers?|boots?|skornji|sandals?|sandali|trainers|obutev|copati)\b/],
+  ["bottom", /\b(bottoms?|pants|trousers|jeans|hlace|kavbojke|cargos?|shorts|kratke|joggers|trenirka|skirt|krilo|spodnji del)\b/],
+  ["extra", /\b(extras?|accessor(y|ies)|dodatek|dodatki|beanie|kapa|cap|sal|scarf|gloves|rokavice|belt|pas|bag|torba|socks|nogavice|sunglasses|ocala)\b/],
+  ["top", /\b(tops?|t-?shirt|tee|majica|majico|shirt|srajca|long ?sleeve|longsleeve|polo|tank|zgornji del|jersey|dres)\b/],
+];
+const WARMTH_WORDS: [1 | 2 | 3, RegExp][] = [
+  [1, /^(1|light|lahk[aoe]?|lahek|tank[aoe]?|thin|summer|poletn[aeio]?)$/],
+  [2, /^(2|medium|mid|srednj[aeio]?)$/],
+  [3, /^(3|warm|topl[aeio]?|topel|debel[aeio]?|thick|winter|zimsk[aeio]?)$/],
+];
+const RAIN_WORD = /^(rain|rainproof|waterproof|wp|yes|y|da|dez|vodoodporn[aeio]?|nepremocljiv[aeio]?)$/;
+const DRY_WORD = /^(no|n|ne|dry|-)$/;
+
+/**
+ * Pieces from a pasted list, one per line: "Name; kind; warmth 1–3; waterproof".
+ * Only the name is required: the kind and warmth are guessed from it when left out.
+ * Fields may also be separated by "|", a tab or commas; lines starting with # are skipped.
+ */
+export function parseWardrobeList(text: string): {
+  items: Omit<WearItem, "id">[];
+  bad: { line: number; text: string }[];
+} {
+  const items: Omit<WearItem, "id">[] = [];
+  const bad: { line: number; text: string }[] = [];
+  const kindOf = (t: string) => KIND_WORDS.find(([, re]) => re.test(fold(t)))?.[0] ?? null;
+  const read = (fields: string[]) => {
+    const name = fields[0].replace(/\s+/g, " ").trim().slice(0, 60);
+    let kind: WearKind | null = null;
+    let warmth: 1 | 2 | 3 | null = null;
+    let rain: boolean | null = null;
+    for (const f of fields.slice(1).map(fold).filter(Boolean)) {
+      const w = WARMTH_WORDS.find(([, re]) => re.test(f.replace(/^warmth\s*|^toplota\s*/, "")))?.[0];
+      if (w && warmth === null) warmth = w;
+      else if (RAIN_WORD.test(f) && rain === null) rain = true;
+      else if (DRY_WORD.test(f) && rain === null) rain = false;
+      else if ((KINDS as readonly string[]).includes(f) && !kind) kind = f as WearKind;
+      else if (kindOf(f) && !kind) kind = kindOf(f);
+      else return null;
+    }
+    kind ??= kindOf(name);
+    if (!name || !kind) return null;
+    const n = fold(name);
+    warmth ??= /\b(puffer|parka|winter|zimsk|knit|pleten|wool|volnen|beanie|kapa|gloves|rokavice|fleece|boots|skornji)/.test(n)
+      ? 3
+      : /\b(t-?shirt|tee|tank|shorts|kratke|sandal|cap|linen|lanen|rain jacket)\b/.test(n)
+        ? 1
+        : 2;
+    rain ??= /\b(rain|dezn|gore-?tex|waterproof|vodoodporn|nepremocljiv)/.test(n);
+    return { name, kind, warmth, rain };
+  };
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, "").trim();
+    if (!line || line.startsWith("#")) return;
+    const strong = /[;|\t]/.test(line);
+    const fields = line.split(strong ? /\s*[;|\t]\s*/ : /\s*,\s*/);
+    // With commas a name may contain one ("Hoodie, black"): fall back to the whole line as the name.
+    const piece = read(fields) ?? (strong ? null : read([line]));
+    if (piece) items.push(piece);
+    else bad.push({ line: i + 1, text: line.slice(0, 80) });
+  });
+  return { items, bad };
+}
+
 /** The weather a person dresses for on one day, while they are out (07–21 h). */
 export type Conditions = {
   day: string;
