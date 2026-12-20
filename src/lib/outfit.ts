@@ -24,6 +24,8 @@ export type WearItem = {
   fav?: boolean;
   /** In the wash or lent out: not picked until it's back. */
   away?: boolean;
+  /** Id of the piece's photo, if there is one. */
+  photo?: string | null;
 };
 
 export const COLORS = [
@@ -157,6 +159,10 @@ const KIND_WORDS: [WearKind, RegExp][] = [
   ["extra", /\b(extras?|accessor(y|ies)|dodatek|dodatki|beanie|kapa|cap|sal|scarf|gloves|rokavice|belt|pas|bag|torba|socks|nogavice|sunglasses|ocala)\b/],
   ["top", /\b(tops?|t-?shirt|tee|majica|majico|shirt|srajca|long ?sleeve|longsleeve|polo|tank|zgornji del|jersey|dres)\b/],
 ];
+/** What kind of piece a name says it is ("Black puffer jacket" → outer), or null. */
+export const guessKind = (name: string): WearKind | null =>
+  KIND_WORDS.find(([, re]) => re.test(fold(name)))?.[0] ?? null;
+
 const WARMTH_WORDS: [1 | 2 | 3, RegExp][] = [
   [1, /^(1|light|lahk[aoe]?|lahek|tank[aoe]?|thin|summer|poletn[aeio]?)$/],
   [2, /^(2|medium|mid|srednj[aeio]?)$/],
@@ -176,7 +182,7 @@ export function parseWardrobeList(text: string): {
 } {
   const items: Omit<WearItem, "id">[] = [];
   const bad: { line: number; text: string }[] = [];
-  const kindOf = (t: string) => KIND_WORDS.find(([, re]) => re.test(fold(t)))?.[0] ?? null;
+  const kindOf = guessKind;
   const read = (fields: string[]) => {
     const name = fields[0].replace(/\s+/g, " ").trim().slice(0, 60);
     let kind: WearKind | null = null;

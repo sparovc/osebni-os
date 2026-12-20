@@ -125,6 +125,33 @@ alter table wardrobe_items add column if not exists color text;
 alter table wardrobe_items add column if not exists pattern boolean;
 alter table wardrobe_items add column if not exists fav boolean not null default false;
 alter table wardrobe_items add column if not exists away boolean not null default false;
+-- Photos of wardrobe pieces and wishlist items: small JPEGs made in the browser.
+create table if not exists wear_photos (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists wear_photos_user on wear_photos (user_id);
+alter table wardrobe_items add column if not exists photo_id uuid references wear_photos(id) on delete set null;
+-- Clothes wishlist: what to buy, with price and link. Bought ones stay as history.
+create table if not exists wear_wishlist (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  kind text,
+  link text,
+  price numeric(8,2),
+  first_price numeric(8,2),
+  size text,
+  priority int not null default 2,
+  note text not null default '',
+  photo_id uuid references wear_photos(id) on delete set null,
+  bought_at date,
+  bought_price numeric(8,2),
+  created_at timestamptz not null default now()
+);
+create index if not exists wear_wishlist_user on wear_wishlist (user_id, created_at);
 -- Portfolio holdings entered by hand (ones in the financial plan are read from it).
 create table if not exists holdings (
   id uuid primary key default gen_random_uuid(),

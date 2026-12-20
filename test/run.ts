@@ -48,6 +48,7 @@ import {
   needs,
   outfitLine,
   parseWardrobeList,
+  guessKind,
   rankOutfits,
   ruleOutfit,
   targetWarmth,
@@ -127,6 +128,7 @@ import {
 } from "../src/lib/music";
 import { cleanPlan, parseLines, parsePrice, projectSums, totals, type DiyItem, type DiyProject } from "../src/lib/diy";
 import { cleanMusicPrefs } from "../src/lib/musicDb";
+import { cleanLink, cleanPrice, cleanWish, isJpeg, shopOf, wishTotals, type Wish } from "../src/lib/wishlist";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
@@ -1388,6 +1390,51 @@ readSheets(
     parseWardrobeList("Hoodie, black oversized").items.map((i) => [i.name, i.kind]),
     [["Hoodie, black oversized", "layer"]],
   );
+
+  // Wishlist.
+  assert.equal(guessKind("Carhartt double knee pants"), "bottom");
+  assert.equal(guessKind("Vans Old Skool superge"), "shoes");
+  assert.equal(guessKind("Something nice"), null);
+  assert.equal(cleanLink("https://www.zalando.si/carhartt-x?size=32"), "https://www.zalando.si/carhartt-x?size=32");
+  assert.equal(cleanLink(""), null);
+  assert.equal(cleanLink("javascript:alert(1)"), undefined);
+  assert.equal(cleanLink("https://user:pw@shop.si/x"), undefined);
+  assert.equal(cleanLink("zalando.si/x"), undefined);
+  assert.equal(cleanPrice("39,90 €"), 39.9);
+  assert.equal(cleanPrice(" 120 "), 120);
+  assert.equal(cleanPrice(""), null);
+  assert.equal(cleanPrice("cheap"), undefined);
+  assert.equal(cleanPrice(-5), undefined);
+  assert.deepEqual(cleanWish({ name: "  Baggy   jeans ", price: "59,99", priority: 1, link: "", kind: "bottom" }), {
+    name: "Baggy jeans", kind: "bottom", link: null, price: 59.99, priority: 1,
+  });
+  assert.equal(typeof cleanWish({ name: "" }), "string");
+  assert.equal(typeof cleanWish({ name: "X", kind: "hat" }), "string");
+  assert.equal(typeof cleanWish({ name: "X", priority: 5 }), "string");
+  assert.deepEqual(cleanWish({ note: "wait for sale" }, true), { note: "wait for sale" });
+  assert.equal(shopOf("https://www.zalando.si/a/b"), "zalando.si");
+  assert.equal(shopOf("https://eu.carhartt-wip.com/x"), "carhartt-wip.com");
+  assert.equal(shopOf(null), null);
+  const wish = (o: Partial<Wish>): Wish => ({
+    id: "w", name: "x", kind: null, link: null, price: null, firstPrice: null, size: null, priority: 2, note: "", photo: null,
+    boughtAt: null, boughtPrice: null, createdAt: "2026-01-01T00:00:00Z", ...o,
+  });
+  assert.deepEqual(
+    wishTotals(
+      [
+        wish({ price: 40, priority: 1 }),
+        wish({ price: 25.5 }),
+        wish({}),
+        wish({ price: 80, boughtAt: "2026-03-02", boughtPrice: 65 }),
+        wish({ price: 30, boughtAt: "2026-05-01" }),
+        wish({ price: 99, boughtAt: "2025-12-01", boughtPrice: 99 }),
+      ],
+      2026,
+    ),
+    { open: 3, openSum: 65.5, unpriced: 1, need: 40, boughtCount: 2, boughtSum: 95 },
+  );
+  assert.ok(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])));
+  assert.ok(!isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47])));
 }
 console.log("Kaj obleči: OK");
 

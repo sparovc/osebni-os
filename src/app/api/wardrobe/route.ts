@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body } from "@/lib/http";
-import { cleanItem, forgetOutfits, loadWardrobe } from "@/lib/wardrobe";
+import { cleanItem, forgetOutfits, loadWardrobe, prunePhotos } from "@/lib/wardrobe";
 
 export const dynamic = "force-dynamic";
 
@@ -37,10 +37,12 @@ export async function POST(req: Request) {
     rain: x!.rain as boolean,
     color: (x!.color as string | null | undefined) ?? null,
   }));
-  if (rows.length)
-    await sql`insert into wardrobe_items ${sql(rows, "user_id", "name", "kind", "warmth", "rain", "color")}`;
+  const added = rows.length
+    ? await sql<{ id: string }[]>`insert into wardrobe_items ${sql(rows, "user_id", "name", "kind", "warmth", "rain", "color")} returning id`
+    : [];
   await forgetOutfits(u.id);
-  return Response.json(await loadWardrobe(u.id));
+  // The new pieces' ids, so a photo can follow.
+  return Response.json({ ...(await loadWardrobe(u.id)), added: added.map((r) => r.id) });
 }
 
 /** { id, ...fields }: edit a piece (name, kind, warmth, rain, color, pattern, fav, away = in the wash). */
@@ -79,6 +81,7 @@ export async function DELETE(req: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return bad("Unknown piece.");
   const sql = await db();
   await sql`delete from wardrobe_items where id = ${id} and user_id = ${u.id}`;
+  await prunePhotos(u.id);
   await forgetOutfits(u.id);
   return Response.json(await loadWardrobe(u.id));
 }
