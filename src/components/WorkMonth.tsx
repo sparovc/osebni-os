@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CalEvent } from "@/lib/calendars";
-import { daysInMonth, workMonth, type WorkMonth as WM } from "@/lib/work";
+import { DEFAULT_DAY_HOURS, daysInMonth, workMonth } from "@/lib/work";
 
 const monthName = new Intl.DateTimeFormat("en-GB", {
   month: "long",
@@ -19,6 +19,12 @@ const shift = (m: string, by: number) => {
   return d.toISOString().slice(0, 7);
 };
 const asDate = (m: string) => new Date(`${m}-15T12:00:00`);
+const dayName = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+const num = (t: string) => Number(t.trim().replace(",", "."));
 
 async function eventsOf(month: string): Promise<CalEvent[]> {
   const r = await fetch(
@@ -44,41 +50,64 @@ export default function WorkMonth({
   refreshKey?: number;
 }) {
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [cur, setCur] = useState<WM | null>(null);
-  const [prev, setPrev] = useState<WM | null>(null);
+  const [ev, setEv] = useState<{
+    month: string;
+    cur: CalEvent[];
+    prev: CalEvent[];
+  } | null>(null);
   const [err, setErr] = useState("");
   const [rate, setRate] = useState<number | null>(null);
   const [rateText, setRateText] = useState("");
+  const [dayHours, setDayHours] = useState<number | null>(null);
+  const [dayText, setDayText] = useState("");
+  const [overrides, setOverrides] = useState<Record<string, number>>({});
+  const [sel, setSel] = useState<string | null>(null);
+  const [selText, setSelText] = useState("");
   const [msg, setMsg] = useState("");
-
-  useEffect(() => {
-    fetch("/api/work")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (j) {
-          setRate(j.rate);
-          setRateText(j.rate == null ? "" : String(j.rate));
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const [selMsg, setSelMsg] = useState("");
+  const per = dayHours ?? DEFAULT_DAY_HOURS;
 
   useEffect(() => {
     let off = false;
-    const now = new Date();
+    fetch(`/api/work?month=${month}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || off) return;
+        setRate(j.rate);
+        setRateText((t) => t || (j.rate == null ? "" : String(j.rate)));
+        setDayHours(j.dayHours);
+        setDayText((t) => t || (j.dayHours == null ? "" : String(j.dayHours)));
+        setOverrides((o) => ({ ...o, ...j.overrides }));
+      })
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [month]);
+
+  useEffect(() => {
+    let off = false;
     const before = shift(month, -1);
     setErr("");
     Promise.all([eventsOf(month), eventsOf(before)])
       .then(([a, b]) => {
-        if (off) return;
-        setCur(workMonth(a, month, now));
-        setPrev(workMonth(b, before, now));
+        if (!off) setEv({ month, cur: a, prev: b });
       })
       .catch((e) => !off && setErr((e as Error).message));
     return () => {
       off = true;
     };
   }, [month, refreshKey]);
+
+  const { cur, prev } = useMemo(() => {
+    if (!ev || ev.month !== month) return { cur: null, prev: null };
+    const now = new Date();
+    const o = { dayHours, overrides };
+    return {
+      cur: workMonth(ev.cur, month, now, o),
+      prev: workMonth(ev.prev, shift(month, -1), now, o),
+    };
+  }, [ev, month, dayHours, overrides]);
 
   const cells = useMemo(() => {
     const [y, m] = month.split("-").map(Number);
@@ -101,14 +130,51 @@ export default function WorkMonth({
       const r = await fetch("/api/work", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rate: rateText.trim() || null }),
+        body: JSON.stringify({
+          rate: rateText.trim() || null,
+          dayHours: dayText.trim() || null,
+        }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Couldn't save.");
       setRate(j.rate);
+      setDayHours(j.dayHours);
       setMsg("Saved.");
     } catch (x) {
       setMsg((x as Error).message);
+    }
+  }
+
+  function pick(day: string) {
+    if (sel === day) return setSel(null);
+    setSel(day);
+    setSelMsg("");
+    const w = cur?.days.find((d) => d.day === day);
+    setSelText(String(overrides[day] ?? w?.hours ?? per));
+  }
+
+  /** hours: a number (0 = not at work) or null to go back to the usual day. */
+  async function saveDay(day: string, hours: number | null) {
+    if (hours !== null && !(hours >= 0 && hours <= 24))
+      return setSelMsg("Hours must be between 0 and 24.");
+    setSelMsg("");
+    try {
+      const r = await fetch("/api/work", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ day, hours }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Couldn't save.");
+      setOverrides((o) => {
+        const n = { ...o };
+        if (j.hours === null) delete n[day];
+        else n[day] = j.hours;
+        return n;
+      });
+      setSel(null);
+    } catch (x) {
+      setSelMsg((x as Error).message);
     }
   }
 
@@ -147,10 +213,13 @@ export default function WorkMonth({
             ))}
             {cells.map((c, i) =>
               c ? (
-                <span
+                <button
+                  type="button"
                   key={c.day}
                   role="gridcell"
-                  className={`wm-day ${c.work ? "on" : ""} ${c.work && shade(c.work.hours) >= 80 ? "deep" : ""} ${c.work?.planned ? "planned" : ""} ${c.day === today ? "today" : ""}`}
+                  aria-selected={sel === c.day}
+                  onClick={() => pick(c.day)}
+                  className={`wm-day ${c.work ? "on" : ""} ${c.work && shade(c.work.hours) >= 80 ? "deep" : ""} ${c.work?.planned ? "planned" : ""} ${c.work?.changed ? "changed" : ""} ${c.day === today ? "today" : ""} ${sel === c.day ? "sel" : ""}`}
                   style={
                     c.work
                       ? ({
@@ -160,17 +229,17 @@ export default function WorkMonth({
                   }
                   title={
                     c.work
-                      ? `${c.day}: work${c.work.hours ? `, ${hrs(c.work.hours)}` : ""}${c.work.planned ? " (planned)" : ""}`
-                      : c.day
+                      ? `${c.day}: work, ${hrs(c.work.hours)}${c.work.changed ? " (changed)" : ""}${c.work.planned ? " (planned)" : ""}`
+                      : `${c.day}: tap to add a work day`
                   }
                   aria-label={
                     c.work
-                      ? `${c.n}: work${c.work.hours ? ` ${hrs(c.work.hours)}` : ""}${c.work.planned ? ", planned" : ""}`
+                      ? `${c.n}: work ${hrs(c.work.hours)}${c.work.planned ? ", planned" : ""}`
                       : String(c.n)
                   }
                 >
                   {c.n}
-                </span>
+                </button>
               ) : (
                 <span key={`e${i}`} aria-hidden />
               ),
@@ -195,6 +264,50 @@ export default function WorkMonth({
             <span className="wm-sw planned" />
             planned
           </p>
+          {sel && (
+            <form
+              className="wm-edit"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveDay(sel, num(selText));
+              }}
+            >
+              <label htmlFor="wm-day-h">
+                {dayName.format(new Date(`${sel}T12:00:00`))}
+              </label>
+              <input
+                id="wm-day-h"
+                inputMode="decimal"
+                value={selText}
+                onChange={(e) => setSelText(e.target.value)}
+                maxLength={5}
+                autoFocus
+              />
+              <span className="small">h</span>
+              <button className="btn">Save</button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => saveDay(sel, 0)}
+              >
+                Not at work
+              </button>
+              {sel in overrides && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => saveDay(sel, null)}
+                >
+                  Usual ({hrs(per)})
+                </button>
+              )}
+              {selMsg && (
+                <span className="small err" role="status">
+                  {selMsg}
+                </span>
+              )}
+            </form>
+          )}
         </div>
         <dl className="wm-stats">
           <div>
@@ -241,6 +354,15 @@ export default function WorkMonth({
         </dl>
       </div>
       <form className="wm-rate" onSubmit={saveRate}>
+        <label htmlFor="wm-hours">Hours per work day</label>
+        <input
+          id="wm-hours"
+          inputMode="decimal"
+          placeholder={String(DEFAULT_DAY_HOURS)}
+          value={dayText}
+          onChange={(e) => setDayText(e.target.value)}
+          maxLength={5}
+        />
         <label htmlFor="wm-rate">Hourly rate (€, gross)</label>
         <input
           id="wm-rate"
@@ -258,9 +380,10 @@ export default function WorkMonth({
         )}
       </form>
       <p className="small muted">
-        Counts events of the type Work: your own events with the type Work, and
-        calendar events titled e.g. Delo, Služba or Shift. Pay is hours × rate,
-        before tax and fees.
+        Every day with a Work event (your own events of the type Work, and
+        calendar events titled e.g. Delo, Služba or Shift) counts as {hrs(per)}.
+        Tap a day to change its hours, mark it as not worked or add a day. Pay
+        is hours × rate, before tax and fees.
       </p>
     </section>
   );

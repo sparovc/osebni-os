@@ -6,8 +6,17 @@
  */
 import { zonedToUtc } from "./calendars";
 import { distKm } from "./weather";
+import { SPIN_DATA } from "./spinFiles";
 
-const BASE = process.env.SPIN_URL || "https://spin3.sos112.si/javno/assets/data/";
+/**
+ * SPIN drops connections from the US region this app's functions run in, so on Vercel it is read through
+ * our Frankfurt edge relay (as promet.si). SPIN_URL reads it directly from another address (tests).
+ */
+function spinUrl(f: string) {
+  if (process.env.SPIN_URL) return `${process.env.SPIN_URL}${f}`;
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return host ? `https://${host}/api/traffic/relay?spin=${encodeURIComponent(f)}` : `${SPIN_DATA}${f}`;
+}
 export const SPIN_MAP = "https://spin3.sos112.si/javno/zemljevid";
 
 export type Incident = {
@@ -130,9 +139,9 @@ export async function loadSpin(): Promise<{ incidents: Incident[]; major: MajorE
   if (cache && Date.now() - cache.at < 180_000) return cache;
   if (failed && Date.now() - failed.at < 60_000) throw new Error(failed.error);
   const get = async (f: string) => {
-    const r = await fetch(`${BASE}${f}`, {
+    const r = await fetch(spinUrl(f), {
       headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; personal-dashboard)" },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(9000),
       cache: "no-store",
     });
     if (!r.ok) throw new Error(`SPIN ${f}: HTTP ${r.status}`);

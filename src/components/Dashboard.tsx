@@ -243,18 +243,45 @@ export default function Dashboard() {
   }, []);
   // Where the device is now: the briefing's weather is for this place, not only the home one.
   const here = useHere();
+  const trafficNow = useRef<Traffic | null>(null);
+  trafficNow.current = traffic;
+  // Sent every 30 minutes, or sooner after moving; a new place gets a new briefing.
   useEffect(() => {
     if (!here) return;
     try {
-      const last = Number(sessionStorage.getItem("oos-here-sent") || 0);
-      if (Date.now() - last < 30 * 60e3) return;
-      sessionStorage.setItem("oos-here-sent", String(Date.now()));
+      const last = JSON.parse(
+        sessionStorage.getItem("oos-here-sent") || "null",
+      ) as { t: number; at: [number, number] } | null;
+      const far =
+        !last ||
+        Math.hypot(
+          (here.at[0] - last.at[0]) * 111,
+          (here.at[1] - last.at[1]) * 77,
+        ) > 0.3;
+      if (last && !far && Date.now() - last.t < 30 * 60e3) return;
+      sessionStorage.setItem(
+        "oos-here-sent",
+        JSON.stringify({ t: Date.now(), at: here.at }),
+      );
     } catch {}
     fetch("/api/here", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lat: here.at[0], lon: here.at[1] }),
-    }).catch(() => {});
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { moved?: boolean } | null) => {
+        if (!j?.moved) return;
+        const tr = trafficNow.current ? briefTraffic(trafficNow.current) : null;
+        api<{ text: string; ai: boolean }>(
+          "/api/brief",
+          "POST",
+          tr ? { traffic: tr } : {},
+        )
+          .then(setAiBrief)
+          .catch(() => {});
+      })
+      .catch(() => {});
   }, [here]);
   const [peekErr, setPeekErr] = useState("");
   const [draftErr, setDraftErr] = useState("");
@@ -949,7 +976,8 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <TickerTape onOpen={() => go("markets", "markets")} />
+      <TickerTape kind="markets" onOpen={() => go("markets", "markets")} />
+      <TickerTape kind="news" onOpen={() => go("news")} />
 
       <form className="cmd" onSubmit={submit}>
         <span aria-hidden>&gt;</span>

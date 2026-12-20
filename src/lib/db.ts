@@ -233,7 +233,7 @@ alter table users add column if not exists hourly_rate numeric(8,2);
 -- Which version of the briefing rules wrote a stored briefing; older ones are written again.
 alter table briefs add column if not exists rules int not null default 1;
 alter table evening_briefs add column if not exists rules int not null default 1;
--- Where the user is now (browser position, rounded to ~1 km), for the briefing's weather.
+-- Where the user is now (browser position, ~10 m), for the briefing's weather.
 alter table users add column if not exists here_lat double precision;
 alter table users add column if not exists here_lon double precision;
 alter table users add column if not exists here_at timestamptz;
@@ -243,6 +243,16 @@ create table if not exists event_reminders (
   minutes int,
   created_at timestamptz not null default now(),
   primary key (user_id, event_id)
+);
+-- The name of that place (village or town), looked up once when the position changes.
+alter table users add column if not exists here_place text;
+-- Work month: hours a work day counts (null = 8) and per-day changes (0 = not at work that day).
+alter table users add column if not exists work_day_hours numeric(4,2);
+create table if not exists work_hours (
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  hours numeric(4,2) not null,
+  primary key (user_id, day)
 );
 `;
 

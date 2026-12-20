@@ -7,6 +7,13 @@ type View = BudgetView & {
   own: { limit: number | null; limits: Record<string, number> | null };
   limitSheet: string | null;
   planCategories: string[];
+  balance: {
+    sheet: string;
+    start: number | null;
+    current: number | null;
+    /** current worked out as start + this month's income − spending − savings */
+    worked: boolean;
+  } | null;
 };
 
 async function call<T>(
@@ -366,6 +373,43 @@ export default function Budget({
     ) : v.limit !== null ? (
       <p className="small muted">Spent {eur(v.spent)}</p>
     ) : null;
+  // The account at the start of the month and now, as the plan states it.
+  const bal = v.balance;
+  const balance =
+    bal && (bal.start !== null || bal.current !== null) ? (
+      <dl className="bd-bal" aria-label="Balance">
+        {bal.start !== null && (
+          <div>
+            <dt>Start of month</dt>
+            <dd>{eur(bal.start)}</dd>
+          </div>
+        )}
+        {bal.current !== null && (
+          <div>
+            <dt>Now{bal.worked ? " (worked out)" : ""}</dt>
+            <dd>
+              {eur(bal.current)}
+              {bal.start !== null && (
+                <small
+                  className={
+                    bal.current - bal.start < 0
+                      ? "down"
+                      : bal.current - bal.start > 0
+                        ? "up"
+                        : ""
+                  }
+                >
+                  {" "}
+                  {bal.current - bal.start >= 0 ? "+" : "−"}
+                  {eur(Math.abs(bal.current - bal.start))}
+                </small>
+              )}
+            </dd>
+          </div>
+        )}
+      </dl>
+    ) : null;
+
   // Money in, money out and money moved to savings are three different things.
   const flow =
     v.income > 0 || v.transfers > 0 ? (
@@ -383,7 +427,7 @@ export default function Budget({
           <dd>{eur(v.transfers)}</dd>
         </div>
         <div>
-          <dt>Balance</dt>
+          <dt>Net</dt>
           <dd className={v.income - v.spent - v.transfers < 0 ? "down" : ""}>
             {eur(v.income - v.spent - v.transfers)}
           </dd>
@@ -437,6 +481,7 @@ export default function Budget({
           {perDay}
         </div>
       </div>
+      {balance}
       {flow}
       {v.categories.length > 0 && (
         <ul className="bd-cats" aria-label="By category">
@@ -459,7 +504,9 @@ export default function Budget({
       <AddExpense cats={v.planCategories} month={v.month} onDone={setV} />
       {v.recent.length > 0 && (
         <>
-          <h3 className="bd-h3">Latest</h3>
+          <h3 className="bd-h3">
+            This month <small className="muted">· {v.recent.length}</small>
+          </h3>
           <ul className="list bd-recent">
             {v.recent.map((s) => (
               <li key={s.id} className={s.kind ? `k-${s.kind}` : undefined}>
@@ -467,8 +514,8 @@ export default function Budget({
                   {dayFmt.format(new Date(`${s.day}T12:00:00Z`))}
                 </span>
                 <span className="what">
-                  {s.note || s.category || "Expense"}
-                  {s.note && s.category && <small>{s.category}</small>}
+                  {s.category || s.note || "Expense"}
+                  {s.note && s.category && <small>{s.note}</small>}
                 </span>
                 <b className={`bd-amt ${s.kind === "income" ? "up" : ""}`}>
                   {s.kind === "income" ? "+" : s.kind === "transfer" ? "" : "−"}
@@ -477,7 +524,7 @@ export default function Budget({
                 {s.source === "manual" ? (
                   <button
                     className="x"
-                    aria-label={`Delete ${s.note || s.category || "expense"}`}
+                    aria-label={`Delete ${s.category || s.note || "expense"}`}
                     onClick={() => remove(s)}
                   >
                     ×
@@ -495,7 +542,7 @@ export default function Budget({
       <Limits v={v} onDone={setV} />
       <p className="small muted">
         {v.planSheet
-          ? `Income, spending and transfers from the sheet "${v.planSheet}" of your financial plan (rows marked "plan") and expenses added here. Transfers and savings (Prenos, Varčevanje, ETF …) are not counted as spending.`
+          ? `Income, spending and transfers from the sheet "${v.planSheet}" of your financial plan (rows marked "plan", sorted by their category) and expenses added here. Transfers and savings (Prenos, Varčevanje, ETF …) are not counted as spending.${v.balance ? ` Start and current balance from the sheet "${v.balance.sheet}".` : ""}`
           : "Expenses added here. A financial plan with a sheet of dated amounts (Datum, Znesek, Kategorija) is counted too."}
       </p>
     </section>
