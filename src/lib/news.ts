@@ -278,3 +278,72 @@ export async function newsAlerts() {
   }
   return sent;
 }
+
+export type SavedStory = {
+  id: string;
+  title: string;
+  summary: string;
+  link: string;
+  source: SourceId;
+  published: number;
+  topic: Topic;
+  region: string;
+  level: number;
+  savedAt: number;
+};
+
+export const SAVED_MAX = 200;
+
+/** Stories the reader saved for later, newest saved first. */
+export async function loadSaved(userId: string): Promise<SavedStory[]> {
+  const sql = await db();
+  const rows = await sql<
+    { id: string; title: string; summary: string; link: string; source: SourceId; published_at: Date; topic: Topic; region: string; level: number; saved_at: Date }[]
+  >`select id, title, summary, link, source, published_at, topic, region, level, saved_at
+    from news_saved where user_id = ${userId} order by saved_at desc limit ${SAVED_MAX}`;
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    summary: r.summary,
+    link: r.link,
+    source: r.source,
+    published: new Date(r.published_at).getTime(),
+    topic: r.topic,
+    region: r.region,
+    level: r.level,
+    savedAt: new Date(r.saved_at).getTime(),
+  }));
+}
+
+/**
+ * Keep a copy of a story the reader sees now (headlines are pruned after 4 days). The id may be any
+ * outlet's copy of it. Returns false when the story is no longer in the feed, "full" at the limit.
+ */
+export async function saveStory(userId: string, prefs: NewsPrefs, id: string): Promise<boolean | "full"> {
+  const s = (await stories(prefs)).find((x) => x.id === id || x.also.some((a) => a.id === id));
+  if (!s) return false;
+  const sql = await db();
+  const [c] = await sql<{ n: number }[]>`select count(*)::int as n from news_saved where user_id = ${userId}`;
+  if ((c?.n ?? 0) >= SAVED_MAX) return "full";
+  await sql`insert into news_saved ${sql({
+    user_id: userId,
+    id: s.id,
+    title: s.title,
+    summary: s.summary.slice(0, 600),
+    link: s.link,
+    source: s.source,
+    published_at: new Date(s.published),
+    topic: s.topic,
+    region: s.region,
+    level: s.level,
+  })} on conflict (user_id, id) do nothing`;
+  return true;
+}
+
+/** Forget a saved story; any outlet's id of the same story works while it is still in the feed. */
+export async function unsaveStory(userId: string, prefs: NewsPrefs, id: string) {
+  const s = (await stories(prefs)).find((x) => x.id === id || x.also.some((a) => a.id === id));
+  const ids = s ? [s.id, ...s.also.map((a) => a.id)] : [id];
+  const sql = await db();
+  await sql`delete from news_saved where user_id = ${userId} and id = any(${ids})`;
+}
