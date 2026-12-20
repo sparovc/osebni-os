@@ -11,8 +11,11 @@ type View = BudgetView & {
     sheet: string;
     start: number | null;
     current: number | null;
-    /** current worked out as start + this month's income − spending − savings */
+    /** current worked out as start + this month's income − spending */
     worked: boolean;
+    /** the plan's own forecast for the end of the month */
+    forecast: number | null;
+    accounts: { name: string; start: number | null; current: number | null }[];
   } | null;
 };
 
@@ -407,7 +410,44 @@ export default function Budget({
             </dd>
           </div>
         )}
+        {bal.forecast != null && (
+          <div>
+            <dt>End of month (plan)</dt>
+            <dd>{eur(bal.forecast)}</dd>
+          </div>
+        )}
       </dl>
+    ) : null;
+  // Each account, as the plan's "Stanje po računih" table states it.
+  const accounts =
+    bal && bal.accounts?.length ? (
+      <table className="bd-acc" aria-label="Accounts">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Start</th>
+            <th>Now</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bal.accounts.map((a) => (
+            <tr key={a.name}>
+              <td>{a.name}</td>
+              <td>{a.start !== null ? eur(a.start) : "–"}</td>
+              <td>
+                {a.current !== null ? eur(a.current) : "–"}
+                {a.start !== null && a.current !== null && a.current !== a.start && (
+                  <small className={a.current < a.start ? "down" : "up"}>
+                    {" "}
+                    {a.current > a.start ? "+" : "−"}
+                    {eur(Math.abs(a.current - a.start))}
+                  </small>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     ) : null;
 
   // Money in, money out and money moved to savings are three different things.
@@ -423,15 +463,21 @@ export default function Budget({
           <dd>−{eur(v.spent)}</dd>
         </div>
         <div>
-          <dt>To savings</dt>
-          <dd>{eur(v.transfers)}</dd>
-        </div>
-        <div>
           <dt>Net</dt>
-          <dd className={v.income - v.spent - v.transfers < 0 ? "down" : ""}>
-            {eur(v.income - v.spent - v.transfers)}
+          <dd className={v.income - v.spent < 0 ? "down" : "up"}>
+            {v.income - v.spent >= 0 ? "+" : "−"}
+            {eur(Math.abs(v.income - v.spent))}
+            {v.income > 0 && v.income - v.spent > 0 && (
+              <small>{Math.round(((v.income - v.spent) / v.income) * 1000) / 10}% of income kept</small>
+            )}
           </dd>
         </div>
+        {v.transfers > 0 && (
+          <div>
+            <dt>Moved to savings</dt>
+            <dd>{eur(v.transfers)}</dd>
+          </div>
+        )}
       </dl>
     ) : null;
 
@@ -482,6 +528,7 @@ export default function Budget({
         </div>
       </div>
       {balance}
+      {accounts}
       {flow}
       {v.categories.length > 0 && (
         <ul className="bd-cats" aria-label="By category">
@@ -542,7 +589,7 @@ export default function Budget({
       <Limits v={v} onDone={setV} />
       <p className="small muted">
         {v.planSheet
-          ? `Income, spending and transfers from the sheet "${v.planSheet}" of your financial plan (rows marked "plan", sorted by their category) and expenses added here. Transfers and savings (Prenos, Varčevanje, ETF …) are not counted as spending.${v.balance ? ` Start and current balance from the sheet "${v.balance.sheet}".` : ""}`
+          ? `Income, spending and transfers from the sheet "${v.planSheet}" of your financial plan (rows marked "plan", sorted by their category) and expenses added here. Transfers between accounts and savings (Prenos, Varčevanje, Vlaganje, ETF …) are not spending and leave the total as it is.${v.balance ? ` Start and current balance from the sheet "${v.balance.sheet}".` : ""}${v.limitSheet ? ` Budget per category from the sheet "${v.limitSheet}".` : ""}`
           : "Expenses added here. A financial plan with a sheet of dated amounts (Datum, Znesek, Kategorija) is counted too."}
       </p>
     </section>

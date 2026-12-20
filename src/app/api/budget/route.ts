@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { bad, body, DAY_RE, str, UUID_RE } from "@/lib/http";
 import { localNow } from "@/lib/brief";
 import type { Sheet } from "@/lib/plan";
-import { findBalances, findLimits, findSpending, summarize, type Spend } from "@/lib/budget";
+import { findBalances, findLimits, findMonthLimits, findSpending, summarize, type Spend } from "@/lib/budget";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,8 @@ async function view(userId: string, month?: string) {
   ]);
   const manual: Spend[] = rows.map((r) => ({ id: r.id, source: "manual", day: r.day, amount: Number(r.amount), category: r.category, note: r.note }));
   const plan = p ? findSpending(p.sheets) : null;
-  const planLimits = p ? findLimits(p.sheets) : null;
+  // This month's column of a "Ta mesec" table first, else any budget table.
+  const planLimits = p ? (findMonthLimits(p.sheets, m) ?? findLimits(p.sheets)) : null;
   const ownLimits = u?.budget_limits && Object.keys(u.budget_limits).length ? u.budget_limits : null;
   const limit = u?.budget_limit != null ? Number(u.budget_limit) : null;
   const v = summarize([...(plan?.items ?? []), ...manual], today, {
@@ -35,14 +36,18 @@ async function view(userId: string, month?: string) {
     planSheet: plan?.sheet ?? null,
   });
   // Start and current balance: as the plan states them, else the current one worked out from the start.
-  const b = p ? findBalances(p.sheets, m) : null;
-  const net = Math.round((v.income - v.spent - v.transfers) * 100) / 100;
+  // Transfers between accounts (to savings) leave the total as it is, so only income and spending count.
+  const isNow = m === today.slice(0, 7);
+  const b = p ? findBalances(p.sheets, m, isNow) : null;
+  const net = Math.round((v.income - v.spent) * 100) / 100;
   const balance = b
     ? {
         sheet: b.sheet,
         start: b.start,
-        current: b.current ?? (b.start !== null ? Math.round((b.start + net) * 100) / 100 : null),
-        worked: b.current === null && b.start !== null,
+        current: b.current ?? (b.start !== null && isNow ? Math.round((b.start + net) * 100) / 100 : null),
+        worked: b.current === null && b.start !== null && isNow,
+        forecast: b.forecast ?? null,
+        accounts: b.accounts ?? [],
       }
     : null;
   const cats = new Set<string>([...v.categories.map((c) => c.name).filter((n) => n !== "Other"), ...Object.keys(planLimits?.limits ?? {})]);

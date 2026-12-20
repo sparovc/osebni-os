@@ -91,7 +91,7 @@ import {
 import { applyToRows, cleanOps } from "../src/lib/planEdit";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
 import { csvSeparator, toCsv, typedCell } from "../src/lib/plan";
-import { dayOf, findBalances, findLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
+import { dayOf, findBalances, findLimits, findMonthLimits, findSpending, isMonthCell, summarize } from "../src/lib/budget";
 import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
 import { aisleOf, avoidedIn, isoMinutes, itemKey, parseRecipeHtml, parseRecipeText, scaleLine, servingsOf, splitItems, splitQty } from "../src/lib/kitchen";
@@ -1748,6 +1748,108 @@ console.log("Portfelj: OK");
     { sheet: "Pregled", start: 512.3, current: 640.1 },
   );
   assert.equal(findBalances([{ name: "Plan", rows: [["Kategorija", "Znesek"], ["Hrana", 100]] }], "2026-12"), null);
+}
+{
+  // The user's own layout (made-up amounts): Transakcije with Vrsta + Kategorija + Podkategorija + accounts,
+  // and Pregled with key figures, accounts, a "Ta mesec" table and chart data beside it.
+  const N = null;
+  const tx = {
+    name: "Transakcije",
+    rows: [
+      ["Datum", "Vrsta", "Kategorija", "Znesek (€)", "Račun", "Na račun (le pri prenosu)", "Opis", "Podkategorija", "Opombe"],
+      ["2026-12-01", "Prihodek", "Študentsko delo", 400, "Tekoči račun", N, "40 ur", "Firma", N],
+      ["2026-12-01", "Odhodek", "Avto in parking", 4, "Tekoči račun", N, N, "parking", N],
+      ["2026-12-01", "Prenos", "Prenos", 300, "Tekoči račun", "Varčevalni račun", N, N, N],
+      ["2026-12-03", "Odhodek", "Hrana in pijača zunaj", 5.5, "Tekoči račun", N, N, "malca", N],
+      ["04.12.2026", "Prihodek", "Drugi prihodki", 10, "Gotovina", N, "darilo", N, N],
+      ["2026-12-05", "Odhodek", "Gorivo", 50, "Tekoči račun", N, N, N, N],
+      ["2026-12-06", "Odhodek", "Vlaganje", 25, "Tekoči račun", N, "ETF", N, N],
+      ["2026-11-28", "Odhodek", "Gorivo", 40, "Tekoči račun", N, N, N, N],
+    ],
+  };
+  const sp = findSpending([tx] as never)!;
+  assert.deepEqual(
+    sp.items.map((i) => [i.kind, i.category, i.amount]),
+    [
+      ["income", "Študentsko delo", 400],
+      ["expense", "Avto in parking", 4],
+      ["transfer", "Prenos", 300],
+      ["expense", "Hrana in pijača zunaj", 5.5],
+      ["income", "Drugi prihodki", 10],
+      ["expense", "Gorivo", 50],
+      ["transfer", "Vlaganje", 25],
+      ["expense", "Gorivo", 40],
+    ],
+  );
+  assert.equal(sp.items[0].note, "40 ur · Firma");
+  assert.equal(sp.items[1].note, "parking");
+  assert.equal(sp.items[2].note, "Tekoči račun → Varčevalni račun");
+  // A "Vrsta" column of categories (no type words) is still the category.
+  const vr = findSpending([{ name: "T", rows: [["Datum", "Vrsta", "Znesek"], ["2026-12-02", "Hrana", 10], ["2026-12-03", "Plača", 500]] }] as never)!;
+  assert.deepEqual(vr.items.map((i) => [i.category, i.kind]), [["Hrana", "expense"], ["Plača", "income"]]);
+
+  const chart = (m: number) => [`2027-${String(m).padStart(2, "0")}-01`, 1000 + m, N, 1000 + m, 9000, 9500];
+  const pregled = {
+    name: "Pregled",
+    rows: [
+      ["OSEBNI FINANČNI PREGLED", N, N, N, N, N, N, "Podatki za graf", N, N, N, N, N],
+      ["Ključne številke", "Znesek", N, N, N, N, N, "Mesec", "Načrt (prvotni)", "Dejansko stanje", "Napoved stanja", "1. cilj: Nakup avtomobila", "Vsi cilji skupaj"],
+      ["Začetno stanje (december 2026)", 1000, N, N, N, N, N, "2026-12-01", 1000, 1361, 1350, 9000, 9500],
+      ["Trenutno stanje (vsi računi skupaj)", 1361, N, N, N, N, N, ...chart(1)],
+      ["Napoved stanja ob koncu tekočega meseca", 1350, N, N, N, N, N, ...chart(2)],
+      ["Napoved stanja čez 12 mesecev", 5000, N, N, N, N, N, ...chart(3)],
+      [N, N, N, N, N, N, N, ...chart(4)],
+      ["Stanje po računih", N, N, N, N, N, N, ...chart(5)],
+      ["Račun", "Začetno stanje", "Trenutno stanje", N, N, N, N, ...chart(6)],
+      ["Tekoči račun", 400, 441.5, N, N, N, N, ...chart(7)],
+      ["Varčevalni račun", 500, 800, N, N, N, N, ...chart(8)],
+      ["Gotovina", 100, 110, N, N, N, N, ...chart(9)],
+      ["Skupaj", 1000, 1351.5, N, N, N, N, ...chart(10)],
+      [N, N, N, N, N, N, N, ...chart(11)],
+      ["Ta mesec", "december 2026", N, N, N, N, N, ...chart(12)],
+      ["Kategorija", "Načrt", "Porabljeno", "Še na voljo", "Porabljeno (% načrta)", "Projekcija do konca meseca", N, "2028-01-01", 1, N, 1, 9000, 9500],
+      ["Gorivo", 90, 50, 40, 0.56, 80, N, "2028-02-01", 1, N, 1, 9000, 9500],
+      ["Hrana in pijača zunaj", 20, 5.5, 14.5, 0.28, 9, N, N, N, N, N, N, N],
+      ["Izobraževanje", "–", "–", "–", "–", "–", N, N, N, N, N, N, N],
+      ["Avto in parking", 77, 4, 73, 0.05, 6, N, N, N, N, N, N, N],
+      ["Vlaganje", 25, N, N, N, N, N, N, N, N, N, N, N],
+      [N, N, N, N, N, N, N, N, N, N, N, N, N],
+      ["Skupaj odhodki", 212, 59.5, 152.5, 0.28, 95, N, N, N, N, N, N, N],
+      ["Prihodki", 600, 410, N, N, N, N, N, N, N, N, N, N],
+      [N],
+      ["Poraba po kategorijah"],
+      ["Kategorija", "Načrtovano (naslednjih 12 mes.)", "Dejansko (zadnjih 12 mes.)", "Delež prihodkov – načrt"],
+      ["Gorivo", 1080, 90, 0.11],
+    ],
+  };
+  const sheets = [pregled, tx];
+  // This month's plan per category from the "Ta mesec" table, not the 12-month one; savings left out.
+  assert.deepEqual(findMonthLimits(sheets as never, "2026-12"), { sheet: "Pregled", limits: { Gorivo: 90, "Hrana in pijača zunaj": 20, "Avto in parking": 77 } });
+  // A stale table (another month named above it) doesn't count.
+  assert.equal(findMonthLimits(sheets as never, "2027-01"), null);
+  assert.deepEqual(findBalances(sheets as never, "2026-12"), {
+    sheet: "Pregled",
+    start: 1000,
+    current: 1361,
+    forecast: 1350,
+    accounts: [
+      { name: "Tekoči račun", start: 400, current: 441.5 },
+      { name: "Varčevalni račun", start: 500, current: 800 },
+      { name: "Gotovina", start: 100, current: 110 },
+    ],
+  });
+  // Another month: the "december 2026" start doesn't count, nor the chart rows beside the accounts.
+  assert.equal(findBalances(sheets as never, "2026-11", false), null);
+  assert.equal(findBalances(sheets as never, "2027-06", false), null);
+  // Viewing December after it ended: only the start is the plan's, "now" figures belong to the running month.
+  assert.deepEqual(findBalances(sheets as never, "2026-12", false), { sheet: "Pregled", start: 1000, current: null });
+  // Total: start + income − spending (transfers only move money between accounts).
+  const v = summarize(sp.items, "2026-12-20", { limits: findMonthLimits(sheets as never, "2026-12")!.limits });
+  assert.equal(v.spent, 59.5);
+  assert.equal(v.income, 410);
+  assert.equal(v.transfers, 325);
+  assert.equal(v.limit, 187);
+  assert.equal(1000 + v.income - v.spent, 1350.5);
 }
 console.log("Proračun: OK");
 
