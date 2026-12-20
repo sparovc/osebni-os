@@ -315,6 +315,39 @@ create table if not exists garage_service (
 create index if not exists garage_service_car on garage_service (car_id, day);
 -- Garage settings: km a year and the user's own fuel prices.
 alter table users add column if not exists garage_prefs jsonb;
+-- Kitchen: recipes to try (and tried, with a rating) and a shopping list grouped by aisle.
+create table if not exists recipes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  title text not null,
+  url text,
+  image text,
+  servings int,
+  minutes int,
+  ingredients jsonb not null default '[]'::jsonb,
+  steps jsonb not null default '[]'::jsonb,
+  tags text,
+  status text not null default 'try',
+  rating int,
+  note text,
+  from_ai boolean not null default false,
+  tried_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists recipes_user on recipes (user_id, created_at);
+create table if not exists shopping_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  text text not null,
+  aisle text not null default 'other',
+  done boolean not null default false,
+  recipe_id uuid references recipes(id) on delete set null,
+  done_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists shopping_items_user on shopping_items (user_id, done);
+-- Foods the user doesn't eat, e.g. "apples, red wine": flagged in recipes, left out of ideas.
+alter table users add column if not exists food_avoid text;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
