@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RADAR_SHAPES, RADAR_TOWNS, radarXY } from "@/lib/radarShapes";
+import { darkNow } from "@/lib/looks";
 import type {
   Severity,
   TrafficEvent,
@@ -555,7 +556,7 @@ async function cleanFrame(
   const edge = 32;
   // Clouds come as white; on a light map draw them slate grey so they show.
   const tint =
-    clouds && !matchMedia("(prefers-color-scheme: dark)").matches
+    clouds && !darkNow()
       ? [96, 108, 130]
       : null;
   let wet = 0;

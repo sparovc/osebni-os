@@ -13,6 +13,7 @@ import Outside, {
 } from "./Outside";
 import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import { useHere } from "@/lib/useHere";
+import { useGlide } from "@/lib/useGlide";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import WardrobeTab from "./Wardrobe";
@@ -26,6 +27,7 @@ import EventReminder from "./EventReminder";
 import DayPlan from "./DayPlan";
 import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
+import UpdateNotice from "./UpdateNotice";
 import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
@@ -131,8 +133,10 @@ function SubTabs({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const ref = useGlide<HTMLDivElement>(value);
   return (
-    <div className="subtabs" role="tablist" aria-label={`${label} parts`}>
+    <div ref={ref} className="subtabs" role="tablist" aria-label={`${label} parts`}>
+      <i className="glide" aria-hidden="true" />
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -262,6 +266,7 @@ export default function Dashboard() {
   const sortedNotes = [...notes].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.created - a.created);
   const pinned = sortedNotes.filter((n) => n.pinned);
   const [view, setView] = useState<View>("today");
+  const viewsRef = useGlide<HTMLElement>(view);
   const [range, setRange] = useState<Range>("days");
   const [cmd, setCmd] = useState("");
   const [cmdBusy, setCmdBusy] = useState(false);
@@ -1145,7 +1150,8 @@ export default function Dashboard() {
         </section>
       )}
 
-      <nav className="views" role="tablist" aria-label="Sections">
+      <nav ref={viewsRef} className="views" role="tablist" aria-label="Sections">
+        <i className="glide" aria-hidden="true" />
         {VIEWS.map((v) => (
           <button
             key={v.id}
@@ -1157,10 +1163,10 @@ export default function Dashboard() {
           >
             {v.label}
             {v.id === "tasks" && dueNow.length > 0 && (
-              <span className="count">{dueNow.length}</span>
+              <span className="count" key={`t${dueNow.length}`}>{dueNow.length}</span>
             )}
             {v.id === "notes" && notes.length > 0 && (
-              <span className="count">{notes.length}</span>
+              <span className="count" key={`n${notes.length}`}>{notes.length}</span>
             )}
           </button>
         ))}
@@ -1767,6 +1773,7 @@ export default function Dashboard() {
         </div>
       )}
 
+      <UpdateNotice />
       {undoItem && (
         <div className="toast" role="status">
           Deleted. <button onClick={undo}>Undo</button>

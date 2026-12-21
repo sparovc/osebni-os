@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Obvestila from "@/components/Obvestila";
 import { NewsSettings } from "@/components/News";
+import LookPicker from "@/components/LookPicker";
 
 type Me = { username: string; name: string; place: string };
 type Cal = {
@@ -26,6 +27,7 @@ const RULE_TEXT = {
 } as const;
 const SECTIONS = [
   { id: "profile", label: "Profile" },
+  { id: "look", label: "Look" },
   { id: "calendars", label: "Calendars" },
   { id: "notifications", label: "Reminders" },
   { id: "news", label: "News" },
@@ -240,6 +242,8 @@ export default function SettingsPanel({
           </>
         )}
       </section>
+
+      <LookPicker />
 
       <section className="card" id="set-calendars">
         <h2>Calendars</h2>
