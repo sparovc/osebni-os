@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { LOOKS, LOOK_BOOT, fontHref, isLook, isMode } from "../src/lib/looks";
 import { parseCommand } from "../src/lib/command";
 import {
   calendarZone,
@@ -3090,3 +3091,27 @@ console.log("Mesečni nakupi: OK");
   assert.deepEqual(cleanStations(null), []);
 }
 console.log("Cene goriva: OK");
+
+// Looks
+{
+  assert.ok(isLook("zine") && isLook("classic"));
+  assert.ok(!isLook("neon") && !isLook(undefined));
+  assert.ok(isMode("auto") && isMode("dark") && !isMode("dim"));
+  assert.equal(new Set(LOOKS.map((l) => l.id)).size, LOOKS.length);
+  for (const l of LOOKS) {
+    assert.equal(l.light.length, 4);
+    assert.ok([...l.light, ...l.dark].every((c) => /^#[0-9a-f]{6}$/.test(c)), l.id);
+    // The head script knows every look, and only the classic one needs no extra fonts.
+    assert.ok(LOOK_BOOT.includes(`"${l.id}"`), l.id);
+    assert.equal(l.fonts === null, l.id === "classic", l.id);
+  }
+  assert.equal(fontHref("family=Anton"), "https://fonts.googleapis.com/css2?family=Anton&display=swap");
+  // The boot script runs as plain JS in old browsers too.
+  assert.doesNotThrow(() => new Function(LOOK_BOOT));
+  assert.ok(!/=>|`/.test(LOOK_BOOT));
+  // Every look in looks.ts has its block in looks.css, and the other way round.
+  const css = readFileSync(new URL("../src/app/looks.css", import.meta.url), "utf8");
+  const inCss = new Set([...css.matchAll(/:root\[data-look="(\w+)"\]\s*\{/g)].map((m) => m[1]));
+  assert.deepEqual([...inCss].sort(), LOOKS.filter((l) => l.id !== "classic").map((l) => l.id).sort());
+}
+console.log("Videzi: OK");

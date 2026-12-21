@@ -1,0 +1,284 @@
+/*
+ * Looks. globals.css is the Classic look; each block here only swaps tokens (colours, type, shapes) and
+ * restyles the few pieces that give a look its character: header, command bar, tabs, cards, briefing.
+ * Mode: data-mode="light" or "dark" pins it, "auto" follows the device.
+ */
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }
+
+/* The look switch spreads out from the clicked control (looks.ts); the old page stays still under it. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---------- Y2K chrome: silver gloss, lilac and blue, holographic briefing ---------- */
+:root[data-look="chrome"] {
+  --bg: light-dark(#e4e8ef, #0e1016);
+  --card: light-dark(#ffffff, #1a1d25);
+  --ink: light-dark(#0d1020, #eef0ff);
+  --mut: light-dark(#555c70, #9ea6bc);
+  --line: light-dark(#cdd3de, #2b303c);
+  --blue: light-dark(#2433ff, #8f99ff);
+  --lime: #cfc2ff;
+  --pink: #ff4fb8;
+  --hi: light-dark(#2433ff, #a9b1ff);
+  --deep: #0d1020;
+  --on-deep: #eef0ff;
+  --on-acc: #14132b;
+  --on-blue: light-dark(#fff, #0d1020);
+  --chrome: linear-gradient(170deg,
+    light-dark(#fdfdff, #343946) 0%, light-dark(#e2e6ee, #1f232c) 42%,
+    light-dark(#f3f5f9, #2a2f3a) 52%, light-dark(#c4cbd7, #12141a) 100%);
+  --holo: linear-gradient(115deg,
+    light-dark(#d6f1ff, #18283f) 0%, light-dark(#e6dcff, #2a2150) 34%,
+    light-dark(#ffdcef, #3b1e3c) 66%, light-dark(#fff1c9, #34301c) 100%);
+  --f-body: Inter, system-ui, -apple-system, sans-serif;
+  --f-narrow: Inter, system-ui, sans-serif;
+  --f-display: Michroma, Inter, sans-serif;
+  --w-display: 400;
+  --r-card: 22px;
+  --r-top: 28px;
+  --r-ctl: 999px;
+  --card-bd: 1px solid var(--line);
+  /* Shadows take the page's blue, not grey. */
+  --card-sh: inset 0 1px 0 light-dark(#ffffff, #ffffff12), 0 12px 28px -18px light-dark(#2433ff59, #000000cc);
+}
+[data-look="chrome"] .top { box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1f), 0 14px 30px -20px light-dark(#2433ff66, #000); }
+[data-look="chrome"] .clock { font-size: clamp(32px, 8vw, 52px); letter-spacing: 0; }
+[data-look="chrome"] .wx-t { font-size: 30px; }
+[data-look="chrome"] h2 { font: 400 11px/1.3 var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
+[data-look="chrome"] .cmd { border-radius: 999px; box-shadow: 0 10px 26px -12px color-mix(in oklab, var(--blue) 70%, transparent); }
+[data-look="chrome"] .cmd span { color: var(--lime); }
+[data-look="chrome"] .views button { background: var(--chrome); box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1a); }
+[data-look="chrome"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 0 6px 16px -8px color-mix(in oklab, var(--blue) 80%, transparent); }
+[data-look="chrome"] .card.lime { background: var(--holo); color: var(--ink); border-color: var(--line); }
+[data-look="chrome"] .card.lime h2 { color: var(--mut); }
+[data-look="chrome"] .brief .re { border-color: var(--ink); color: var(--ink); }
+[data-look="chrome"] .brief .tabs { background: color-mix(in oklab, var(--ink) 9%, transparent); }
+[data-look="chrome"] .brief .tabs button { color: var(--ink); }
+[data-look="chrome"] .brief .tabs button.on { color: var(--lime); }
+[data-look="chrome"] .btn.add, [data-look="chrome"] .login button {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--blue) 80%, #fff), var(--blue));
+  box-shadow: 0 8px 18px -10px var(--blue);
+}
+
+/* ---------- 90s skate zine: paper, thick black lines, tape and stickers ---------- */
+:root[data-look="zine"] {
+  --bg: light-dark(#efe9dc, #15140f);
+  --card: light-dark(#fffdf7, #201e18);
+  --ink: light-dark(#151515, #f3eee2);
+  --mut: light-dark(#585244, #aaa28e);
+  --line: light-dark(#d2c9b4, #3b372d);
+  --blue: light-dark(#1d56d6, #86adff);
+  --lime: #ffd400;
+  --pink: light-dark(#d62828, #ff5a4f);
+  --hi: light-dark(#d62828, #ffd400);
+  --deep: #151515;
+  --on-deep: #f3eee2;
+  --on-acc: #151515;
+  --on-blue: light-dark(#fff, #151515);
+  --on-pink: light-dark(#fff, #151515);
+  --chrome: var(--card);
+  --f-body: Archivo, system-ui, sans-serif;
+  --f-display: "Archivo Black", Archivo, sans-serif;
+  --w-display: 400;
+  --r-card: 4px;
+  --r-top: 6px;
+  --r-ctl: 4px;
+  --r-pill: 4px;
+  --card-bd: 2px solid var(--ink);
+  --card-sh: 4px 4px 0 light-dark(#151515, #000);
+}
+[data-look="zine"] .top { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--pink); }
+[data-look="zine"] .clock { letter-spacing: -0.02em; text-transform: uppercase; }
+[data-look="zine"] h2 { font: 400 15px/1.2 "Special Elite", "Courier New", monospace; color: var(--ink); letter-spacing: .02em; }
+[data-look="zine"] .cmd { border-radius: 4px; box-shadow: 4px 4px 0 var(--pink); }
+[data-look="zine"] .views button { background: var(--card); border: 2px solid var(--ink); font-family: var(--f-display); font-weight: 400; text-transform: uppercase; letter-spacing: .03em; }
+[data-look="zine"] .views button.on { background: var(--lime); color: var(--on-acc); border-color: var(--on-acc); box-shadow: 3px 3px 0 var(--ink); transform: rotate(-1.5deg); }
+[data-look="zine"] .views .count { border-radius: 999px; }
+/* The briefing is a yellow sticker; its label is a strip of tape. */
+[data-look="zine"] .card.lime { border-color: var(--on-acc); }
+[data-look="zine"] .brief > .head h2 {
+  display: inline-block; color: var(--on-acc); background: #fffdf7d9; padding: 2px 10px;
+  transform: rotate(-2deg); box-shadow: 0 1px 2px #0003;
+}
+[data-look="zine"] .subtabs { border: 2px solid var(--ink); }
+[data-look="zine"] .chip { border-style: solid; border-width: 2px; border-color: var(--ink); }
+[data-look="zine"] .btn.add { box-shadow: 3px 3px 0 var(--ink); }
+
+/* ---------- Streetwear: black and bone, condensed type, one orange accent ---------- */
+:root[data-look="street"] {
+  --bg: light-dark(#f2efe8, #0b0b0b);
+  --card: light-dark(#fbfaf6, #151515);
+  --ink: light-dark(#0b0b0b, #f2efe8);
+  --mut: light-dark(#5c574f, #a09a90);
+  --line: light-dark(#d8d2c6, #2a2a2a);
+  --blue: light-dark(#b93a08, #ff6a33);
+  --lime: #ff5a1f;
+  --pink: #ff5a1f;
+  --hi: light-dark(#b93a08, #ff6a33);
+  --deep: #0b0b0b;
+  --on-deep: #f2efe8;
+  --on-acc: #0b0b0b;
+  --on-blue: light-dark(#fff, #0b0b0b);
+  --chrome: #0b0b0b;
+  --f-body: "Inter Tight", Inter, system-ui, sans-serif;
+  --f-narrow: "Inter Tight", system-ui, sans-serif;
+  --f-display: Anton, Impact, "Arial Narrow", sans-serif;
+  --w-display: 400;
+  --r-card: 2px;
+  --r-top: 2px;
+  --r-ctl: 2px;
+  --r-pill: 2px;
+}
+/* The header is a black bar in both modes. */
+[data-look="street"] .top { color: #f2efe8; border-color: light-dark(#0b0b0b, #2e2e2e); }
+[data-look="street"] .top .date, [data-look="street"] .top .wx-d { color: #b4aea3; }
+[data-look="street"] .top .wx-t { color: #ff6a33; }
+[data-look="street"] .top .me { background: transparent; color: #f2efe8; border-color: #f2efe84d; }
+[data-look="street"] .clock { font-size: clamp(56px, 15vw, 96px); letter-spacing: 0; line-height: .9; }
+[data-look="street"] h2 { font: 700 12px/1.3 var(--f-narrow); letter-spacing: .14em; text-transform: uppercase; color: var(--mut); }
+[data-look="street"] .cmd { border-radius: 2px; box-shadow: none; border: 1px solid #f2efe833; }
+[data-look="street"] .cmd span { color: var(--lime); }
+/* Tabs are words with a line under the open one; the line slides between them (useGlide). */
+[data-look="street"] .views { gap: 2px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+[data-look="street"] .views button {
+  background: transparent; border: 0; border-radius: 0; padding: 8px 12px; color: var(--mut);
+  font: 700 13px var(--f-narrow); letter-spacing: .12em; text-transform: uppercase;
+}
+[data-look="street"] .views button:hover { color: var(--ink); }
+[data-look="street"] .views button.on { background: transparent; color: var(--ink); box-shadow: inset 0 -3px 0 var(--lime); }
+[data-look="street"] .views.glides button.on { box-shadow: none; }
+[data-look="street"] .views .glide { display: block; top: auto !important; bottom: 0; height: 3px !important; background: var(--lime); border-radius: 0; box-shadow: none; }
+[data-look="street"] .views .count { background: var(--lime); color: var(--on-acc); }
+/* The briefing is the one inverted block on the page. */
+[data-look="street"] .card.lime { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+/* Orange on the inverted block: bright on black, deep on bone. */
+[data-look="street"] .card.lime h2 { color: light-dark(#ff6a33, #b93a08); }
+[data-look="street"] .brief .re { border-color: var(--bg); color: var(--bg); }
+[data-look="street"] .brief .ai { background: var(--lime); color: var(--on-acc); }
+[data-look="street"] .brief .tabs { background: color-mix(in oklab, var(--bg) 14%, transparent); }
+[data-look="street"] .brief .tabs button { color: var(--bg); }
+[data-look="street"] .brief .tabs button.on { background: var(--lime); color: var(--on-acc); }
+[data-look="street"] .chip { border-style: solid; }
+
+/* ---------- Grunge: flannel colours, olive, mustard and oxblood, rough headline ---------- */
+:root[data-look="grunge"] {
+  --bg: light-dark(#e6e0cf, #16180f);
+  --card: light-dark(#f2eddf, #20231a);
+  --ink: light-dark(#1d1f16, #ece6d3);
+  --mut: light-dark(#5a5745, #a59f88);
+  --line: light-dark(#c9c1a8, #363a2c);
+  --blue: light-dark(#8c2f2f, #e0b04a);
+  --lime: #d8a630;
+  --pink: light-dark(#8c2f2f, #d8735a);
+  --hi: light-dark(#8c2f2f, #e0b04a);
+  --deep: #1d1f16;
+  --on-deep: #ece6d3;
+  --on-acc: #1d1f16;
+  --on-blue: light-dark(#fff, #1d1f16);
+  --on-pink: light-dark(#fff, #1d1f16);
+  /* Flannel: two soft stripes crossing over the card colour. */
+  --chrome:
+    repeating-linear-gradient(90deg, light-dark(#5b6b3a1f, #8c9a5a1a) 0 22px, transparent 22px 44px),
+    repeating-linear-gradient(0deg, light-dark(#8c2f2f1a, #c4553f17) 0 22px, transparent 22px 44px),
+    var(--card);
+  --f-body: Archivo, system-ui, sans-serif;
+  --f-narrow: Oswald, "Archivo Narrow", sans-serif;
+  --f-display: Oswald, "Archivo Narrow", sans-serif;
+  --w-display: 600;
+  --r-card: 6px;
+  --r-top: 8px;
+  --r-ctl: 6px;
+  --card-sh: 0 2px 0 light-dark(#c9c1a8, #0b0c08);
+}
+/* Grain on the page, drawn once as a small tile; the sticky tab bar wears it too, so it shows no band. */
+[data-look="grunge"] body, [data-look="grunge"] .views, [data-look="grunge"] .set-nav {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .05 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-look="grunge"] .clock { font-family: "Rubik Dirt", Oswald, sans-serif; font-weight: 400; letter-spacing: 0; }
+[data-look="grunge"] h2 { font: 600 14px/1.2 var(--f-narrow); letter-spacing: .07em; text-transform: uppercase; }
+[data-look="grunge"] .cmd { border-radius: 6px; box-shadow: 4px 4px 0 var(--pink); }
+[data-look="grunge"] .views button { background: var(--card); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+[data-look="grunge"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 3px 3px 0 var(--lime); }
+[data-look="grunge"] .card.lime h2 { color: #3a3520; }
+
+/* ---------- Sliding indicators (useGlide) ---------- */
+.glide { display: none; position: absolute; z-index: 0; pointer-events: none; }
+.subtabs { position: relative; }
+.subtabs > button { position: relative; z-index: 1; }
+.subtabs .glide { display: block; background: var(--ink); border-radius: var(--r-pill); }
+.subtabs.glides > button.on { background: transparent; }
+.views > button { position: relative; z-index: 1; }
+
+/* ---------- Small motion, only where it helps ---------- */
+/* A new count springs in. */
+.views .count { animation: pop .34s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* Folded sections open smoothly and push the rest down instead of jumping. */
+@supports selector(::details-content) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content {
+    block-size: 0; overflow: clip;
+    transition: block-size .26s cubic-bezier(.3, .7, .2, 1), content-visibility .26s allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; }
+}
+/* Digits that change in place keep their width; code reads 0 and O apart. */
+.clock, .wx-t { font-variant-numeric: tabular-nums; }
+code, kbd, pre { font-variant-numeric: slashed-zero; }
+.brief p { hanging-punctuation: first; }
+
+@media (prefers-reduced-motion: reduce) {
+  details::details-content { transition: none !important; }
+  .views .count { animation: none; }
+  [data-look="zine"] .views button.on { transform: none; }
+}
+
+/* A newer build is live: a small bar at the top, out of the way of the undo toast at the bottom. */
+.update {
+  position: fixed; z-index: 40; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 8px;
+  background: var(--deep); color: var(--on-deep); border-radius: 12px; padding: 6px 6px 6px 14px; font-size: 15px;
+  box-shadow: 0 10px 30px -12px #0009; animation: drop .32s cubic-bezier(.3, 1.4, .5, 1) both;
+}
+.update button { background: var(--lime); color: var(--on-acc); border: 0; border-radius: 8px; padding: 0 14px; min-height: 40px; font-weight: 700; }
+.update .x { background: transparent; color: var(--on-deep); opacity: .7; min-width: 40px; padding: 0; font-size: 20px; }
+@keyframes drop { from { transform: translate(-50%, -16px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+
+/* ---------- Settings → Look ---------- */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lk-lead { margin: -4px 0 12px; }
+.lk-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.lk {
+  position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: center;
+  padding: 10px 40px 10px 10px; border: 1px solid var(--line); border-radius: calc(var(--r-card) * .7);
+  background: var(--card); cursor: pointer; transition: border-color .15s, transform .15s;
+}
+.lk:hover { border-color: var(--ink); }
+.lk:active { transform: scale(.985); }
+.lk.on { border: 2px solid var(--ink); padding: 9px 39px 9px 9px; }
+.lk:has(input:focus-visible), .lk-mode label:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* Light half and dark half of each look: page, a card, two accents. */
+.lk-sw { display: grid; grid-template-columns: 1fr 1fr; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid #0000001f; }
+.lk-sw > span { position: relative; }
+.lk-sw i { position: absolute; inset: 9px 5px 18px; border-radius: 4px; }
+.lk-sw b { position: absolute; bottom: 6px; width: 9px; height: 9px; border-radius: 50%; }
+.lk-sw b:first-of-type { left: 5px; }
+.lk-sw b:last-of-type { left: 17px; }
+.lk-t { display: grid; gap: 2px; }
+.lk-t b { font: 700 15px/1.2 var(--f-body); }
+.lk-t small { color: var(--mut); font-size: 13px; line-height: 1.35; }
+/* The tick on the chosen look: the circle closes, then the tick draws itself. */
+.lk-check { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lk-check circle { stroke-dasharray: 63; stroke-dashoffset: 63; animation: draw .32s ease-out forwards; }
+.lk-check path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: draw .22s ease-out .26s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.lk-mode { margin-top: 0; }
+.lk-mode > label { position: relative; z-index: 1; border-radius: var(--r-pill); padding: 7px 16px; min-height: 36px; display: inline-flex; align-items: center; font: 700 14px var(--f-narrow); cursor: pointer; transition: color .2s; }
+.lk-mode > label:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+.lk-mode > label.on { background: var(--ink); color: var(--bg); }
+.lk-mode.glides > label.on { background: transparent; }
+.lk-undo { margin: 12px 0 0; font-size: 14px; }
+.lk-undo .as-link { color: var(--hi); font-weight: 700; text-decoration: underline; min-height: 32px; }
+@media (prefers-reduced-motion: reduce) {
+  .lk-check circle, .lk-check path { animation: none; stroke-dashoffset: 0; }
+}
