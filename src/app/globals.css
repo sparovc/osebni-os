@@ -1319,3 +1319,31 @@ p.rc-warn { margin: 0; }
   .wr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .wr-card { padding: 6px; }
 }
+
+/* Monthly buys (DCA) */
+.dca-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dca-plan { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.dca-plan.off { opacity: .65; }
+.dca-plan p { margin: 0; }
+.dca-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.dca-st { font: 700 12px "Archivo Narrow", sans-serif; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
+.dca-st.due { color: var(--down); }
+.dca-st.ok { color: var(--up); }
+.dca .up { color: var(--up); }
+.dca .down { color: var(--down); }
+.dca-log summary { cursor: pointer; color: var(--mut); }
+.dca-log .pf-table td, .dca-log .pf-table th { padding: 5px 6px; }
+.dca-buy, .dca-add { margin: 4px 0; }
+
+/* Pinned notes */
+.note.pinned { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.note-btns { display: inline-flex; align-items: center; gap: 6px; }
+.note .pin { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font: 600 12px inherit; font-family: inherit; color: var(--mut); cursor: pointer; }
+.note .pin[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.pinned-list li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Garage: cheapest fuel near home */
+.gr-near { margin: 6px 0 10px; }
+.gr-near ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.gr-near li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.gr-near li span { min-width: 0; overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EXAM_KINDS, countdown, courseKeyOf, examLabel, parseCourseList, shortDate, urgency, type Course, type Exam, type ExamKind } from "@/lib/study";
+import { EXAM_KINDS, classWhen, countdown, examLabel, findCourse, parseCourseList, shortDate, urgency, type Course, type Exam, type ExamKind } from "@/lib/study";
 import type { CourseSuggestion, Deadline, ExamSuggestion, NextClass, StudyPrefs } from "@/lib/studyDb";
 
 type Avg = { count: number; plain: number; weighted: number | null; ects: number; missingEcts: number } | null;
@@ -30,10 +30,6 @@ async function send(method: string, url: string, body?: unknown) {
 }
 
 const KIND_LABEL = Object.fromEntries(EXAM_KINDS.map((k) => [k.id, k.label])) as Record<ExamKind, string>;
-const when = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
-    new Date(iso),
-  );
 const CODE_LABEL: Record<string, string> = { P: "Lecture", eP: "E-lecture", V: "Tutorial" };
 
 type Item =
@@ -505,7 +501,7 @@ function Courses({ data, act }: { data: Data; act: Act }) {
           </ul>
         </div>
       )}
-      <PasteCourses courses={data.courses} act={act} />
+      <PasteCourses courses={data.courses} act={act} today={data.today} />
       {msg && <p className="err">{msg}</p>}
       {groups.map(([label, list]) =>
         list.length ? (
@@ -533,24 +529,28 @@ function Courses({ data, act }: { data: Data; act: Act }) {
   );
 }
 
-/** Passed courses from a pasted list ("Course; ECTS; grade"), e.g. copied from the student portal. */
-function PasteCourses({ courses, act }: { courses: Course[]; act: Act }) {
+/** Courses from a pasted list ("Course; ECTS; grade"), or the course list copied from AIPS. */
+function PasteCourses({ courses, act, today }: { courses: Course[]; act: Act; today: string }) {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const parsed = text.trim() ? parseCourseList(text) : null;
-  const have = new Map(courses.map((c) => [courseKeyOf(c.name), c]));
   const items = parsed?.items ?? [];
-  const fresh = items.filter((i) => !have.has(courseKeyOf(i.name)));
-  const fills = items.filter((i) => have.has(courseKeyOf(i.name)));
+  const fresh = items.filter((i) => !findCourse(i.name, courses));
+  const fills = items.filter((i) => findCourse(i.name, courses));
+  const passed = items.filter((i) => i.status !== "active").length;
+  const exams = items.filter((i) => i.status === "active" && i.exam && i.exam >= today);
+  const facts = (i: (typeof items)[number]) =>
+    [i.ects ? `${i.ects} ECTS` : null, i.grade ? `grade ${i.grade}` : null, i.status === "active" ? "not passed yet" : null].filter(Boolean).join(", ");
   return (
     <details className="st-paste">
-      <summary>Add passed courses from a list</summary>
+      <summary>Add courses from a list or AIPS</summary>
       <p className="small muted">
-        One course per line: <code>Course; ECTS; grade</code>. Only the name is needed. A table copied from the student portal (AIPS) works
-        too: dates and codes are skipped. A course you already have gets the ECTS and grade it lacks.
+        Paste the course list from AIPS as it is (name, ECTS, status, grade and exam date are read from it), or write one course per line:{" "}
+        <code>Course; ECTS; grade</code>. A course you already have gets the ECTS and grade it lacks. A course not passed yet stays active, and
+        an exam date you applied for becomes an exam.
       </p>
       <textarea
-        aria-label="Passed courses"
+        aria-label="Courses to add"
         rows={5}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -563,15 +563,23 @@ function PasteCourses({ courses, act }: { courses: Course[]; act: Act }) {
               {fresh.length} new:{" "}
               {fresh
                 .slice(0, 6)
-                .map((i) => {
-                  const facts = [i.ects ? `${i.ects} ECTS` : null, i.grade ? `grade ${i.grade}` : null].filter(Boolean).join(", ");
-                  return facts ? `${i.name} (${facts})` : i.name;
-                })
+                .map((i) => (facts(i) ? `${i.name} (${facts(i)})` : i.name))
                 .join(" · ")}
               {fresh.length > 6 ? ` and ${fresh.length - 6} more` : ""}
             </p>
           )}
-          {fills.length > 0 && <p className="muted">{fills.length} already in your courses: their missing ECTS and grade are filled in.</p>}
+          {fills.length > 0 && (
+            <p className="muted">
+              {fills.length} already in your courses: {fills.slice(0, 4).map((i) => findCourse(i.name, courses)!.name).join(" · ")}
+              {fills.length > 4 ? ` and ${fills.length - 4} more` : ""}. Their missing ECTS and grade are filled in.
+            </p>
+          )}
+          {items.length > 0 && (
+            <p className="muted">
+              {passed} passed · {items.length - passed} still to pass
+              {exams.length > 0 && ` · exam${exams.length > 1 ? "s" : ""} ${exams.map((i) => `${i.name} ${shortDate(i.exam!)}`).join(", ")}`}
+            </p>
+          )}
           {parsed.bad.length > 0 && (
             <p className="err">Not understood: {parsed.bad.map((b) => `line ${b.line}: ${b.text}`).join(" · ")}</p>
           )}
@@ -586,7 +594,7 @@ function PasteCourses({ courses, act }: { courses: Course[]; act: Act }) {
           if (!e) setText(parsed!.bad.map((b) => b.text).join("\n"));
         }}
       >
-        Add {items.length || ""} as passed
+        Add {items.length || ""} {items.length === 1 ? "course" : "courses"}
       </button>
       {msg && <p className="err">{msg}</p>}
     </details>
@@ -690,7 +698,7 @@ function CourseRow(props: {
         <span className="st-t">
           <b>{c.name}</b>
           <small className="muted">
-            {[facts, next ? `Next: ${CODE_LABEL[next.code] ?? next.code} ${when(next.start)}${next.place ? ` · ${next.place}` : ""}` : null]
+            {[facts, next ? `Next: ${CODE_LABEL[next.code] ?? next.code} ${classWhen(next.start, props.today)}${next.place ? ` · ${next.place}` : ""}` : null]
               .filter(Boolean)
               .join(" · ") || "No details yet"}
           </small>

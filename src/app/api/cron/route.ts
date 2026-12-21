@@ -9,6 +9,9 @@ import { recheckDueAds } from "@/lib/garageDb";
 import { recheckVinyl } from "@/lib/musicDb";
 import { examLabel, reminderToday, shortDate } from "@/lib/study";
 import { cleanStudyPrefs } from "@/lib/studyDb";
+import { monthOf, reminderStage, sharesFor } from "@/lib/dca";
+import { eurQuote, loadDca } from "@/lib/dcaDb";
+import { refreshFuel } from "@/lib/fuelDb";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -65,6 +68,8 @@ export async function GET(req: Request) {
     } catch {
       // tried again on the next run
     }
+    // Fuel prices at Slovenian stations (goriva.si), about every 6 hours.
+    await refreshFuel();
   });
   if (!pushConfigured())
     return Response.json({ skipped: "VAPID keys are not set" });
@@ -120,7 +125,8 @@ async function run(req: Request) {
     select u.id, u.name, u.place, u.lat, u.lon, u.morning_push, u.brief_hour, u.evening_push, u.evening_hour, u.remind_minutes, u.task_remind_minutes from users u
     where (u.morning_push or u.evening_push or u.remind_minutes is not null or u.task_remind_minutes is not null
         or exists (select 1 from event_reminders r where r.user_id = u.id)
-        or exists (select 1 from exams x where x.user_id = u.id and not x.done and x.day between current_date and current_date + 8))
+        or exists (select 1 from exams x where x.user_id = u.id and not x.done and x.day between current_date and current_date + 8)
+        or exists (select 1 from dca_plans d where d.user_id = u.id and d.active))
       and exists (select 1 from push_subscriptions p where p.user_id = u.id)`;
 
   let briefs = 0,
@@ -249,6 +255,31 @@ async function run(req: Request) {
           });
           if (ok) reminders++;
           else await unmark(xk);
+        }
+      }
+      // Monthly ETF buys: on the plan's day (or the two days after), and a nudge 3 to 5 days late.
+      if (now.hour >= 9 && now.hour < 22) {
+        for (const p of await loadDca(u.id, false)) {
+          const stage = reminderStage(p, now.day, new Set(p.log.map((l) => l.month)));
+          if (!stage) continue;
+          const dk = `dca:${p.id}:${monthOf(now.day)}:${stage}`;
+          if (!(await once(dk))) continue;
+          const q = await eurQuote(p.symbol);
+          const units = sharesFor(p.amount, q?.price ?? null);
+          const ok = await sendToUser(u.id, {
+            title: stage === 1 ? `Monthly buy: ${p.name}` : `Still to buy: ${p.name}`,
+            body: [
+              `€${p.amount.toFixed(2)} ${stage === 1 ? "today" : `(${p.late} days late)`}`,
+              q ? `€${q.price.toFixed(2)} a unit` : null,
+              units ? `≈${units} units` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            tag: `dca-${p.id}`,
+            url: "/#markets/portfolio",
+          });
+          if (ok) reminders++;
+          else await unmark(dk);
         }
       }
     } catch {

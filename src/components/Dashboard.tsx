@@ -18,6 +18,7 @@ import WhatToWear from "./WhatToWear";
 import WardrobeTab from "./Wardrobe";
 import FinancePlan from "./FinancePlan";
 import Portfolio from "./Portfolio";
+import Dca from "./Dca";
 import TickerTape from "./TickerTape";
 import Budget from "./Budget";
 import News from "./News";
@@ -41,7 +42,7 @@ import {
   type KindOrOther,
 } from "@/lib/kinds";
 
-type Note = { id: string; text: string; created: number };
+type Note = { id: string; text: string; created: number; pinned: boolean };
 type Me = { username: string; name: string; place: string };
 type CalData = {
   calendars: { name: string; color: string }[];
@@ -257,6 +258,9 @@ export default function Dashboard() {
   const [traffic, setTraffic] = useState<Traffic | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  // Pinned notes first (and on Today), newest first within each.
+  const sortedNotes = [...notes].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.created - a.created);
+  const pinned = sortedNotes.filter((n) => n.pinned);
   const [view, setView] = useState<View>("today");
   const [range, setRange] = useState<Range>("days");
   const [cmd, setCmd] = useState("");
@@ -809,6 +813,16 @@ export default function Dashboard() {
       setFlash((err as Error).message);
     }
   }
+  async function pinNote(n: Note) {
+    const flip = (v: boolean) => setNotes((l) => l.map((x) => (x.id === n.id ? { ...x, pinned: v } : x)));
+    flip(!n.pinned);
+    try {
+      await api(`/api/notes/${n.id}`, "PATCH", { pinned: !n.pinned });
+    } catch (err) {
+      flip(n.pinned);
+      setFlash((err as Error).message);
+    }
+  }
   async function removeNote(n: Note) {
     setNotes((l) => l.filter((x) => x.id !== n.id));
     await api(`/api/notes/${n.id}`, "DELETE").catch(() => {});
@@ -1304,6 +1318,22 @@ export default function Dashboard() {
               </button>
             </section>
 
+            {pinned.length > 0 && (
+              <section className="card pinned-card">
+                <h2>Pinned</h2>
+                <ul className="list pinned-list">
+                  {pinned.slice(0, 4).map((n) => (
+                    <li key={n.id}>
+                      <p>{n.text}</p>
+                    </li>
+                  ))}
+                </ul>
+                <button className="link" onClick={() => go("notes")}>
+                  {pinned.length > 4 ? `All ${pinned.length} pinned notes →` : "All notes →"}
+                </button>
+              </section>
+            )}
+
             <StudyCard onMore={() => go("study")} />
             <ShoppingCard
               onMore={() => go("kitchen", "list")}
@@ -1408,6 +1438,7 @@ export default function Dashboard() {
           {finPart === "portfolio" && (
             <div className="single">
               <Portfolio />
+              <Dca />
             </div>
           )}
           {finPart === "budget" && (
@@ -1517,20 +1548,32 @@ export default function Dashboard() {
             </p>
           )}
           <div className="notes-grid">
-            {notes.map((n) => (
-              <article key={n.id} className="card note">
+            {sortedNotes.map((n) => (
+              <article key={n.id} className={`card note${n.pinned ? " pinned" : ""}`}>
                 <p>{n.text}</p>
                 <footer>
                   <small className="muted">
+                    {n.pinned ? "Pinned · " : ""}
                     {dayLabel(ymd(new Date(n.created)), today)}
                   </small>
-                  <button
-                    className="x"
-                    aria-label="Delete note"
-                    onClick={() => removeNote(n)}
-                  >
-                    ×
-                  </button>
+                  <span className="note-btns">
+                    <button
+                      className="pin"
+                      aria-pressed={n.pinned}
+                      aria-label={n.pinned ? "Unpin note" : "Pin note to the top and to Today"}
+                      title={n.pinned ? "Unpin" : "Pin to the top and to Today"}
+                      onClick={() => pinNote(n)}
+                    >
+                      {n.pinned ? "Unpin" : "Pin"}
+                    </button>
+                    <button
+                      className="x"
+                      aria-label="Delete note"
+                      onClick={() => removeNote(n)}
+                    >
+                      ×
+                    </button>
+                  </span>
                 </footer>
               </article>
             ))}

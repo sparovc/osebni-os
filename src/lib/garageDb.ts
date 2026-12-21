@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { fuelStale, fuelView, savedFuel } from "./fuelDb";
 import { groqChat, groqConfigured } from "./groq";
 import { fetchPublicText } from "./safeFetch";
 import { sendToUser } from "./push";
@@ -103,8 +104,9 @@ export async function loadGarage(userId: string) {
     sql`select id, car_id, to_char(day, 'YYYY-MM-DD') as day, km, what, cost,
           to_char(next_day, 'YYYY-MM-DD') as next_day, next_km
         from garage_service where user_id = ${userId} order by day desc, created_at desc`,
-    sql`select garage_prefs from users where id = ${userId}`,
+    sql`select garage_prefs, lat, lon, place from users where id = ${userId}`,
   ]);
+  const fuel = await savedFuel().catch(() => null);
   const hist = new Map<string, { at: string; price: number }[]>();
   for (const p of prices) {
     const list = hist.get(p.ad_id) ?? [];
@@ -154,7 +156,19 @@ export async function loadGarage(userId: string) {
   return {
     cars: out,
     prefs: cleanPrefs(u?.garage_prefs),
-    defaults: { fuelPrices: FUEL_PRICES, fuelPricesFrom: FUEL_PRICES_FROM, vignette: VIGNETTE, kmYear: DEFAULT_KM_YEAR },
+    defaults: {
+      // Today's typical price at Slovenian stations (goriva.si) where known, else the last regulated price.
+      fuelPrices: {
+        ...FUEL_PRICES,
+        ...Object.fromEntries(Object.entries(fuel?.summary ?? {}).map(([k, v]) => [k, v.median])),
+      } as Record<Fuel, number | null>,
+      fuelPricesFrom: FUEL_PRICES_FROM,
+      vignette: VIGNETTE,
+      kmYear: DEFAULT_KM_YEAR,
+    },
+    fuel: fuelView(fuel, u?.lat == null ? null : Number(u.lat), u?.lon == null ? null : Number(u.lon)),
+    place: (u?.place as string | null) ?? null,
+    fuelStale: fuelStale(fuel),
     ai: groqConfigured(),
   };
 }

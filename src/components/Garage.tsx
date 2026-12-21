@@ -14,13 +14,29 @@ import {
   type Fuel,
 } from "@/lib/garage";
 import type { Ad, Car, CarCosts, GaragePrefs, Service } from "@/lib/garageDb";
+import type { FuelView } from "@/lib/fuelDb";
 
 type Data = {
   cars: Car[];
   prefs: GaragePrefs;
   defaults: { fuelPrices: Record<Fuel, number | null>; fuelPricesFrom: string; vignette: number; kmYear: number };
+  /** Today's prices at Slovenian stations (goriva.si), when read. */
+  fuel: FuelView | null;
+  place: string | null;
   ai: boolean;
 };
+
+/** "21 Dec 08:15": when the station prices were read. */
+const readAt = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+    new Date(iso),
+  );
+
+/** Where a default fuel price comes from, for the settings and the cost note. */
+function fuelSource(data: Data, f: Fuel) {
+  const s = f !== "electric" ? data.fuel?.summary[f] : undefined;
+  return s ? `the typical price at ${s.count} stations on goriva.si, ${readAt(data.fuel!.at)}` : `the regulated price of ${data.defaults.fuelPricesFrom}`;
+}
 
 const eur = (v: number | null | undefined, digits = 0) =>
   v == null
@@ -175,8 +191,9 @@ function CostSettings({ data, act, onDone }: { data: Data; act: Act; onDone: () 
           ))}
         </div>
         <small className="muted">
-          Empty = the price from {data.defaults.fuelPricesFrom} (petrol 95 and diesel). Slovenia stopped
-          regulating fuel prices that day, so stations now set their own.
+          {data.fuel
+            ? `Empty = today's typical (median) price at Slovenian stations from goriva.si, the ministry's price portal, read ${readAt(data.fuel.at)}. Stations set their own prices since 16 Dec 2026.`
+            : `Empty = the price from ${data.defaults.fuelPricesFrom} (petrol 95 and diesel), until today's station prices from goriva.si are read. Stations set their own prices since 16 Dec 2026.`}
         </small>
       </fieldset>
       <div className="row-btns">
@@ -942,10 +959,28 @@ function CostPanel({ car, data, act }: { car: Car; data: Data; act: Act }) {
       </table>
       <p className="small muted">
         For {int(data.prefs.kmYear)} km a year{price != null ? ` and a price of ${eur(price)}` : ""}.{" "}
-        {fuelPrice != null && car.fuel !== "electric" && `${FUEL_LABEL[car.fuel]} ${fuelPrice.toFixed(3)} € / l. `}
+        {fuelPrice != null &&
+          car.fuel !== "electric" &&
+          `${FUEL_LABEL[car.fuel]} ${fuelPrice.toFixed(3)} € / l (${data.prefs.fuelPrices[car.fuel] != null ? "your price" : fuelSource(data, car.fuel)}). `}
         Road-use charge by engine size (decree, 2025 rates); vignette {eur(data.defaults.vignette, 2)} (2026).
         {cost.missing.length > 0 && ` Not counted yet: ${cost.missing.join(", ").toLowerCase()}.`}
       </p>
+      {car.fuel !== "electric" && data.fuel?.near?.[car.fuel] && (
+        <div className="gr-near small">
+          <b>Cheapest {FUEL_LABEL[car.fuel].toLowerCase()} near {data.place || "home"}</b>
+          <ul>
+            {data.fuel.near[car.fuel]!.map((s) => (
+              <li key={`${s.name}-${s.address}`}>
+                <span>
+                  {s.name}
+                  <small className="muted"> · {s.address} · {s.km.toLocaleString("en-GB")} km</small>
+                </span>
+                <b>{s.price.toFixed(3)} €</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="row-btns">
         <button className="btn ghost" onClick={save}>
           Save these numbers

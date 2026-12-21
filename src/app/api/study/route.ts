@@ -2,8 +2,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, DAY_RE, optTime, str, UUID_RE } from "@/lib/http";
 import { normalizeCalendarUrl } from "@/lib/safeFetch";
-import { courseKeyOf, EXAM_KINDS, type ExamKind } from "@/lib/study";
-import { cleanStudyPrefs, courseKey, loadStudy } from "@/lib/studyDb";
+import { courseKeyOf, EXAM_KINDS, findCourse, type ExamKind } from "@/lib/study";
+import { cleanStudyPrefs, courseKey, loadStudy, localDay } from "@/lib/studyDb";
 import { initials } from "@/lib/titles";
 
 export const dynamic = "force-dynamic";
@@ -119,25 +119,33 @@ export async function POST(req: Request) {
   if (b.type === "course" || b.type === "courses") {
     const existing = await sql<{ id: string; name: string; ects: string | null; grade: number | null; year: number | null; status: string }[]>`
       select id, name, ects, grade, year, status from courses where user_id = ${u.id}`;
-    // names: from the timetable; items: a pasted list of passed courses ({ name, ects, grade, year }).
+    // names: from the timetable; items: a pasted list ({ name, ects, grade, year, status?, exam? }). A pasted line
+    // without a status is a passed course; AIPS says "active" for one not passed yet and gives its exam date.
+    const pasted = b.type === "courses" && Array.isArray(b.items);
     const raw: Record<string, unknown>[] =
       b.type === "courses"
-        ? Array.isArray(b.items)
-          ? (b.items as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({ ...x, status: "passed" }))
+        ? pasted
+          ? (b.items as unknown[])
+              .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+              .map((x) => ({ ...x, status: x.status === "active" ? "active" : "passed" }))
           : (Array.isArray(b.names) ? b.names : []).map((name) => ({ name }))
         : [b];
     const items = raw.slice(0, 60);
     if (!items.length) return bad("Nothing to add.");
+    const today = localDay();
     const rows: Record<string, unknown>[] = [];
     const updates: { id: string; f: Record<string, unknown> }[] = [];
+    // Upcoming exams from the list: for a course you have (id) or one added now (name).
+    const exams: { id?: string; name?: string; day: string }[] = [];
     const seen = new Set<string>();
     for (const it of items) {
+      const examDay = pasted && it.status === "active" && typeof it.exam === "string" && DAY_RE.test(it.exam) && it.exam >= today ? it.exam : null;
       const f = courseFields(it, false);
       if (typeof f === "string") return bad(items.length > 1 ? `${String(it.name ?? "").slice(0, 60)}: ${f}` : f);
       const key = courseKeyOf(f.name as string);
       if (seen.has(key)) continue;
       seen.add(key);
-      const same = existing.find((c) => courseKeyOf(c.name) === key);
+      const same = findCourse(f.name as string, existing);
       if (!same) {
         // Every row needs the same columns for one insert.
         rows.push({
@@ -151,21 +159,38 @@ export async function POST(req: Request) {
           link: f.link ?? null,
           note: f.note ?? null,
         });
+        if (examDay) exams.push({ name: f.name as string, day: examDay });
         continue;
       }
       if (b.type === "course") return bad(`“${same.name}” is already in your courses.`);
-      // A pasted line for a course you have fills in what it lacks (ECTS, grade, year) and marks it passed.
+      // A pasted line for a course you have fills in what it lacks (ECTS, grade, year) and marks it passed if it is.
       const fill: Record<string, unknown> = {};
       if (same.ects == null && f.ects != null) fill.ects = f.ects;
       if (same.grade == null && f.grade != null) fill.grade = f.grade;
       if (same.year == null && f.year != null) fill.year = f.year;
-      if (Array.isArray(b.items) && same.status !== "passed" && (f.grade == null || Number(f.grade) >= 6)) fill.status = "passed";
+      if (pasted && f.status === "passed" && same.status !== "passed" && (f.grade == null || Number(f.grade) >= 6)) fill.status = "passed";
       if (Object.keys(fill).length) updates.push({ id: same.id, f: fill });
+      if (examDay) exams.push({ id: same.id, day: examDay });
     }
     if (existing.length + rows.length > LIMITS.courses) return bad(`At most ${LIMITS.courses} courses.`);
     await sql.begin(async (tx) => {
-      if (rows.length) await tx`insert into courses ${tx(rows)}`;
+      const added = rows.length ? await tx<{ id: string; name: string }[]>`insert into courses ${tx(rows)} returning id, name` : [];
       for (const x of updates) await tx`update courses set ${tx(x.f)} where id = ${x.id} and user_id = ${u.id}`;
+      if (!exams.length) return;
+      // One exam per course and day: an exam you already have that day (from the calendar or by hand) is enough.
+      const have = await tx<{ course_id: string | null; day: string; source: string | null }[]>`
+        select course_id, to_char(day, 'YYYY-MM-DD') as day, source from exams where user_id = ${u.id}`;
+      if (have.length + exams.length > LIMITS.exams) return;
+      const examRows = exams
+        .map((x) => {
+          const course = x.id ? existing.find((c) => c.id === x.id) : added.find((c) => c.name === x.name);
+          if (!course) return null;
+          const source = `aips:${courseKeyOf(course.name)}:${x.day}`.slice(0, 300);
+          if (have.some((h) => h.source === source || (h.course_id === course.id && h.day === x.day))) return null;
+          return { user_id: u.id, course_id: course.id, title: "Exam", kind: "exam", day: x.day, source };
+        })
+        .filter((x) => x !== null);
+      if (examRows.length) await tx`insert into exams ${tx(examRows)}`;
     });
     return Response.json(await loadStudy(u.id));
   }
