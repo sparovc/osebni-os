@@ -118,9 +118,9 @@ a { color: var(--hi); }
 .brief { margin-top: 16px; }
 .brief p { margin: 0; font-size: 17px; font-weight: 500; }
 
-/* Today: the schedule, then the other cards. On a tablet the schedule is on top and the cards fill two
-   columns under it; on a computer the schedule is the left column and the cards two columns beside it.
-   The card columns fill top to bottom (CSS columns), so short and tall cards leave no holes. */
+/* Today: the schedule first, then the other cards. Phone: one column. Tablet: the schedule across the top and
+   the cards in two columns under it. Computer: every card, the schedule too, flows top to bottom through three
+   columns (CSS columns), so a short schedule leaves no empty column and short or tall cards leave no holes. */
 .grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .today-rest { display: grid; gap: var(--gap); }
 @media (min-width: 820px) {
@@ -128,7 +128,9 @@ a { color: var(--hi); }
   .today-rest > * { break-inside: avoid; margin: 0 0 var(--gap); }
 }
 @media (min-width: 1180px) {
-  .grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr); }
+  .grid { display: block; columns: 3; column-gap: var(--gap); }
+  .grid > .today-rest { display: contents; }
+  .grid > .agenda { break-inside: avoid; margin: 0 0 var(--gap); }
 }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .head h2 { margin: 0; }
@@ -639,7 +641,7 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .wear .head { flex-wrap: wrap; gap: 8px; }
 .wear .ai { font: 700 12px var(--f-sub); background: var(--deep); color: var(--lime); border-radius: calc(var(--r-m) * .4); padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
 .wear-cond { margin: 2px 0 8px; }
-.wear-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.wear-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
 .wear-list li { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-m); background: var(--bg); border: var(--bd-in); }
 .wear-list li.generic b { font-weight: 600; }
 .wear-list small { font: 700 11px var(--f-sub); text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
