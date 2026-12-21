@@ -5,6 +5,7 @@ import type { CalEvent } from "@/lib/calendars";
 import { ymd } from "@/lib/command";
 import { KIND_META, kindOf, type KindOrOther } from "@/lib/kinds";
 import KindLegend, { kindStyle } from "./KindLegend";
+import Seg from "./Seg";
 
 export type Task = { id: string; title: string; date: string | null; time: string | null; done: boolean; created: number; synced?: boolean };
 type CalData = { calendars: { name: string; color: string }[]; events: CalEvent[]; errors: string[] };
@@ -320,13 +321,13 @@ export default function WeekCalendar(props: {
           <button className="btn ghost" aria-label="Previous" onClick={() => step(-1)}>‹</button>
           <button className="btn ghost" onClick={() => setAnchor(home())}>Today</button>
           <button className="btn ghost" aria-label="Next" onClick={() => step(1)}>›</button>
-          <div className="tabs" role="tablist" aria-label="View">
+          <Seg value={mode} role="tablist" aria-label="View">
             {(["day", "week", "month"] as const).map((m) => (
               <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} onClick={() => switchMode(m)}>
                 {m === "day" ? "Day" : m === "month" ? "Month" : wide ? "Week" : "3 days"}
               </button>
             ))}
-          </div>
+          </Seg>
         </div>
       </div>
       <p className="small muted wk-hint">
@@ -411,7 +412,10 @@ export default function WeekCalendar(props: {
             <div className="wk-hours">
               {todayIdx >= 0 && <em className="wk-nowlbl" style={{ top: (nowMin / 60) * HOUR }}>{toHm(nowMin)}</em>}
               {Array.from({ length: 24 }, (_, h) => (
-                <span key={h} style={{ top: h * HOUR }}>{h ? `${String(h).padStart(2, "0")}:00` : ""}</span>
+                // The "now" label covers the hour label next to it: hide that one instead of overlapping.
+                <span key={h} style={{ top: h * HOUR }} className={todayIdx >= 0 && Math.abs(h * 60 - nowMin) < 20 ? "under-now" : undefined}>
+                  {h ? `${String(h).padStart(2, "0")}:00` : ""}
+                </span>
               ))}
             </div>
             {days.map((d, i) => (

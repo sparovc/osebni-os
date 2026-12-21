@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Portfolio as P, Position } from "@/lib/portfolio";
 import { COMMODITIES, TROY_OUNCE_G, commodity } from "@/lib/commodities";
+import Seg from "./Seg";
 
 async function call<T>(
   url: string,
@@ -175,7 +176,7 @@ function AddHolding({ onDone }: { onDone: (p: P) => void }) {
 
   return (
     <div className="tr-set pf-add">
-      <div className="tabs" role="tablist" aria-label="Kind of holding">
+      <Seg value={mode} role="tablist" aria-label="Kind of holding">
         <button
           role="tab"
           aria-selected={mode === "symbol"}
@@ -200,7 +201,7 @@ function AddHolding({ onDone }: { onDone: (p: P) => void }) {
         >
           Other (value only)
         </button>
-      </div>
+      </Seg>
       {mode === "symbol" ? (
         <>
           <label>

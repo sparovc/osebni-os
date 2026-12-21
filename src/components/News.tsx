@@ -26,6 +26,7 @@ import {
   type FilterContext,
   type NewsFilters,
 } from "@/lib/newsFilter";
+import Seg from "./Seg";
 
 type Data = {
   stories: Story[];
@@ -907,7 +908,7 @@ export default function News({
       {d && (
         <>
           <div className="nw-top">
-            <div className="tabs nw-view" role="group" aria-label="Show">
+            <Seg value={f.view} className="nw-view" role="group" aria-label="Show">
               {(
                 [
                   { id: "all", name: "All", n: null },
@@ -932,7 +933,7 @@ export default function News({
                   {v.n != null && <small>{v.n}</small>}
                 </button>
               ))}
-            </div>
+            </Seg>
             <input
               className="nw-q"
               type="search"
@@ -949,8 +950,9 @@ export default function News({
           {!savedView && (
             <>
               <div className="nw-filters">
-                <div
-                  className="tabs nw-lv"
+                <Seg
+                  value={String(min)}
+                  className="nw-lv"
                   role="group"
                   aria-label="Lowest level shown"
                 >
@@ -965,7 +967,7 @@ export default function News({
                       {n < 5 ? `${n}+` : "5"} <small>{facets.level[n - 1]}</small>
                     </button>
                   ))}
-                </div>
+                </Seg>
                 <select
                   aria-label="Time"
                   value={f.hours}

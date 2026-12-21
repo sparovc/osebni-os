@@ -46,6 +46,7 @@ import {
   type Kind,
   type KindOrOther,
 } from "@/lib/kinds";
+import Seg from "./Seg";
 
 type Note = { id: string; text: string; created: number; pinned: boolean };
 type Me = { username: string; name: string; place: string };
@@ -1190,7 +1191,7 @@ export default function Dashboard() {
                 )}
               </h2>
               <div className="brief-tools">
-                <div className="tabs" role="tablist" aria-label="Briefing for">
+                <Seg value={briefFor} role="tablist" aria-label="Briefing for">
                   {(["today", "tomorrow"] as const).map((k) => (
                     <button
                       key={k}
@@ -1202,7 +1203,7 @@ export default function Dashboard() {
                       {k === "today" ? "Today" : "Tomorrow"}
                     </button>
                   ))}
-                </div>
+                </Seg>
                 <button
                   className="re"
                   onClick={refreshBrief}
@@ -1225,7 +1226,7 @@ export default function Dashboard() {
             <section className="card agenda">
               <div className="head">
                 <h2>Schedule</h2>
-                <div className="tabs" role="tablist">
+                <Seg value={range} role="tablist" aria-label="Schedule range">
                   {(["days", "week"] as Range[]).map((t) => (
                     <button
                       key={t}
@@ -1237,7 +1238,7 @@ export default function Dashboard() {
                       {t === "days" ? "Today & tomorrow" : "7 days"}
                     </button>
                   ))}
-                </div>
+                </Seg>
               </div>
               {!cal && !calErr && <p className="muted">Loading calendars…</p>}
               {calErr && (
@@ -1305,62 +1306,64 @@ export default function Dashboard() {
               )}
             </section>
 
-            <section className="card">
-              <h2>Tasks · {dueNow.length} for now</h2>
-              {dueNow.length === 0 && (
-                <p className="muted">
-                  Nothing due. Add a task in the line above.
-                </p>
-              )}
-              <ul className="list tasks">
-                {[...dueNow]
-                  .sort(
-                    (a, b) =>
-                      (a.date ?? "9").localeCompare(b.date ?? "9") ||
-                      a.created - b.created,
-                  )
-                  .slice(0, 8)
-                  .map(taskRow)}
-              </ul>
-              <button className="link" onClick={() => go("tasks")}>
-                All tasks →
-              </button>
-            </section>
-
-            {pinned.length > 0 && (
-              <section className="card pinned-card">
-                <h2>Pinned</h2>
-                <ul className="list pinned-list">
-                  {pinned.slice(0, 4).map((n) => (
-                    <li key={n.id}>
-                      <p>{n.text}</p>
-                    </li>
-                  ))}
+            <div className="today-rest">
+              <section className="card">
+                <h2>Tasks · {dueNow.length} for now</h2>
+                {dueNow.length === 0 && (
+                  <p className="muted">
+                    Nothing due. Add a task in the line above.
+                  </p>
+                )}
+                <ul className="list tasks">
+                  {[...dueNow]
+                    .sort(
+                      (a, b) =>
+                        (a.date ?? "9").localeCompare(b.date ?? "9") ||
+                        a.created - b.created,
+                    )
+                    .slice(0, 8)
+                    .map(taskRow)}
                 </ul>
-                <button className="link" onClick={() => go("notes")}>
-                  {pinned.length > 4 ? `All ${pinned.length} pinned notes →` : "All notes →"}
+                <button className="link" onClick={() => go("tasks")}>
+                  All tasks →
                 </button>
               </section>
-            )}
 
-            <StudyCard onMore={() => go("study")} />
-            <ShoppingCard
-              onMore={() => go("kitchen", "list")}
-              onWeek={() => go("kitchen", "week")}
-              refreshKey={shopKey}
-            />
-            <MealsCard onMore={() => go("kitchen", "meals")} />
-            <MusicCard onMore={(p) => go("music", p)} />
-            <DiyCard onMore={() => go("diy")} />
-            <News compact onMore={() => go("news")} />
-            <Budget compact onMore={() => go("markets", "budget")} />
-            <WeatherCard
-              w={w}
-              today={today}
-              onMore={() => go("outside", "weather")}
-            />
-            <WhatToWear onWardrobe={() => go("wardrobe", "clothes")} />
-            <TrafficCard t={traffic} onMore={() => go("outside", "traffic")} />
+              {pinned.length > 0 && (
+                <section className="card pinned-card">
+                  <h2>Pinned</h2>
+                  <ul className="list pinned-list">
+                    {pinned.slice(0, 4).map((n) => (
+                      <li key={n.id}>
+                        <p>{n.text}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="link" onClick={() => go("notes")}>
+                    {pinned.length > 4 ? `All ${pinned.length} pinned notes →` : "All notes →"}
+                  </button>
+                </section>
+              )}
+
+              <StudyCard onMore={() => go("study")} />
+              <ShoppingCard
+                onMore={() => go("kitchen", "list")}
+                onWeek={() => go("kitchen", "week")}
+                refreshKey={shopKey}
+              />
+              <MealsCard onMore={() => go("kitchen", "meals")} />
+              <MusicCard onMore={(p) => go("music", p)} />
+              <DiyCard onMore={() => go("diy")} />
+              <News compact onMore={() => go("news")} />
+              <Budget compact onMore={() => go("markets", "budget")} />
+              <WeatherCard
+                w={w}
+                today={today}
+                onMore={() => go("outside", "weather")}
+              />
+              <WhatToWear onWardrobe={() => go("wardrobe", "clothes")} />
+              <TrafficCard t={traffic} onMore={() => go("outside", "traffic")} />
+            </div>
           </div>
         </>
       )}

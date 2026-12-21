@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Heatmap from "./Heatmap";
 import { COMMODITIES } from "@/lib/commodities";
+import Seg from "./Seg";
 
 type Quote = {
   symbol: string;
@@ -317,7 +318,7 @@ export default function Markets() {
       )}
 
       <div className="mk-top">
-        <div className="tabs" role="tablist" aria-label="Period">
+        <Seg value={range} role="tablist" aria-label="Period">
           {RANGES.map((r) => (
             <button
               key={r.id}
@@ -329,7 +330,7 @@ export default function Markets() {
               {r.label}
             </button>
           ))}
-        </div>
+        </Seg>
         <p className="small muted">
           Change over the period. Prices from Yahoo Finance, may be delayed. Not
           investment advice.

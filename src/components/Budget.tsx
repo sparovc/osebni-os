@@ -52,7 +52,7 @@ const dayFmt = new Intl.DateTimeFormat("en-GB", {
 });
 const COMMON = ["Food", "Transport", "Going out", "Shopping", "Bills", "Study"];
 
-/** Spent vs limit as a bar; over the limit it fills red and says by how much. */
+/** Spent vs limit as a bar: plain while there is room, warning colour from 85 %, red over the limit. */
 function Meter({
   spent,
   limit,
@@ -65,9 +65,10 @@ function Meter({
   if (!limit) return null;
   const share = Math.min(1, spent / limit);
   const over = spent > limit;
+  const near = !over && share >= 0.85;
   return (
     <div
-      className={`bd-bar ${small ? "small" : ""} ${over ? "over" : ""}`}
+      className={`bd-bar ${small ? "small" : ""} ${over ? "over" : near ? "near" : ""}`}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={limit}

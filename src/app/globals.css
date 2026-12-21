@@ -61,6 +61,8 @@
   --map-si-stroke: light-dark(#5b6170, #9aa0ae);
   /* Backdrop texture of the page (none in Classic). */
   --tex: none;
+  /* Space between cards (phone 12, computer 18). */
+  --gap: 14px;
   accent-color: var(--blue);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -79,10 +81,11 @@ button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--hi); outline-offset: 2px; }
 a { color: var(--hi); }
 
+/* Wide on a computer: up to 1680 px, with side margins that grow with the window. */
 .app {
-  max-width: 1280px;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
+  padding: max(16px, env(safe-area-inset-top)) max(clamp(16px, 2.2vw, 40px), env(safe-area-inset-right)) 32px max(clamp(16px, 2.2vw, 40px), env(safe-area-inset-left));
 }
 .top {
   display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
@@ -106,21 +109,34 @@ a { color: var(--hi); }
 .flash { margin: 10px 4px 0; font-size: 14px; color: var(--mut); }
 
 .card { background: var(--card); border: var(--card-bd); border-radius: var(--r-card); padding: 16px 18px; box-shadow: var(--card-sh); }
-.card.lime { background: var(--lime); color: var(--on-acc); border-color: var(--on-acc); }
-.card.lime h2 { color: color-mix(in oklab, var(--on-acc) 78%, var(--lime)); }
+/* The briefing (and the settings intro) is tinted with the accent, not filled with it: accents stay for emphasis. */
+.card.lime {
+  background: light-dark(color-mix(in oklab, var(--lime) 32%, var(--card)), color-mix(in oklab, var(--lime) 9%, var(--card)));
+  border-color: light-dark(color-mix(in oklab, var(--lime) 55%, var(--line)), color-mix(in oklab, var(--lime) 30%, var(--line)));
+}
+.card.lime h2 { color: var(--mut); }
 .brief { margin-top: 16px; }
 .brief p { margin: 0; font-size: 17px; font-weight: 500; }
 
-.grid { display: grid; gap: 14px; margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
+/* Today: the schedule, then the other cards. On a tablet the schedule is on top and the cards fill two
+   columns under it; on a computer the schedule is the left column and the cards two columns beside it.
+   The card columns fill top to bottom (CSS columns), so short and tall cards leave no holes. */
+.grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.today-rest { display: grid; gap: var(--gap); }
 @media (min-width: 820px) {
-  .grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .agenda { grid-row: span 3; }
+  .today-rest { display: block; columns: 2; column-gap: var(--gap); }
+  .today-rest > * { break-inside: avoid; margin: 0 0 var(--gap); }
+}
+@media (min-width: 1180px) {
+  .grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr); }
 }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .head h2 { margin: 0; }
-.tabs { display: flex; gap: 4px; background: var(--bg); border-radius: var(--r-pill); padding: 3px; }
-.tabs button { border: 0; background: transparent; border-radius: var(--r-pill); padding: 6px 14px; min-height: 36px; font-weight: 600; font-size: 14px; }
-.tabs button.on { background: var(--ink); color: var(--bg); }
+/* Segmented switches (Seg.tsx): the picked option's fill is a marker that slides (.glide); --seg-bg/--seg-fg say its colours. */
+.tabs { --seg-bg: var(--ink); --seg-fg: var(--bg); position: relative; isolation: isolate; display: flex; gap: 4px; background: var(--bg); border-radius: var(--r-pill); padding: 3px; }
+.tabs button { position: relative; z-index: 1; border: 0; background: transparent; border-radius: var(--r-pill); padding: 6px 14px; min-height: 36px; font-weight: 600; font-size: 14px; transition: color .25s; }
+.tabs button.on { background: var(--seg-bg); color: var(--seg-fg); }
+.tabs.glides > button.on { background: transparent; }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: var(--row-bd); }
@@ -269,7 +285,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); f
 .settings select { font-size: 16px; padding: 11px 12px; border-radius: var(--r-m); border: var(--bd-in); background: var(--bg); color: var(--ink); width: 100%; }
 .brief .head { margin-bottom: 4px; }
 .brief .ai { font: 700 12px var(--f-sub); background: var(--deep); color: var(--lime); border-radius: calc(var(--r-m) * .4); padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
-.brief .re { border: 1px solid var(--on-acc); background: transparent; color: var(--on-acc); border-radius: var(--r-pill); padding: 4px 12px; min-height: 36px; font-weight: 700; font-size: 13px; }
+.brief .re { border: 1px solid var(--ink); background: transparent; color: var(--ink); border-radius: var(--r-pill); padding: 4px 12px; min-height: 36px; font-weight: 700; font-size: 13px; }
 .brief .re:disabled { opacity: .5; }
 .settings input[type="checkbox"] { width: 22px; height: 22px; padding: 0; flex: none; }
 
@@ -283,7 +299,7 @@ textarea { font: inherit; color: inherit; }
 }
 .views button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); box-shadow: 3px 3px 0 var(--blue); }
 .views .count { background: var(--alert); color: var(--on-alert); border-radius: var(--r-pill); font-size: 12px; padding: 0 7px; line-height: 20px; }
-.single { margin-top: 6px; display: grid; gap: 14px; }
+.single { margin-top: var(--gap); display: grid; gap: var(--gap); }
 .views + .brief { margin-top: 6px; }
 
 .confirm { margin-top: 12px; border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--alert); }
@@ -333,6 +349,7 @@ textarea { font: inherit; color: inherit; }
 .wk-body { position: relative; }
 .wk-hours { position: relative; }
 .wk-hours span { position: absolute; right: 6px; transform: translateY(-50%); font: 500 11px var(--f-sub); color: var(--mut); }
+.wk-hours .under-now { visibility: hidden; }
 .wk-nowlbl { position: absolute; right: 2px; transform: translateY(-50%); background: var(--now); color: #fff; font: 700 11px var(--f-sub); font-style: normal; border-radius: calc(var(--r-m) * .4); padding: 1px 4px; z-index: 3; }
 .wk-col {
   position: relative; border-left: 1px solid var(--line); touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none;
@@ -615,9 +632,8 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .tr-delay.ok { background: light-dark(#dff5e3, #17331d); color: light-dark(#1b5e20, #9be3a5); }
 .wx-extra { display: block; font-size: 12px; }
 .brief-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.brief .tabs { background: color-mix(in oklab, var(--on-acc) 9%, transparent); }
-.brief .tabs button { color: var(--on-acc); min-height: 32px; padding: 4px 12px; font-size: 13px; }
-.brief .tabs button.on { background: var(--deep); color: var(--lime); }
+.brief .tabs { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+.brief .tabs button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 
 /* What to wear */
 .wear .head { flex-wrap: wrap; gap: 8px; }
@@ -705,10 +721,14 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .bd-fig b { font: var(--w-head) 34px/1 var(--f-head); font-variant-numeric: tabular-nums; }
 .bd.compact .bd-fig b { font-size: 30px; }
 .bd-bar { height: 10px; border-radius: var(--r-pill); background: color-mix(in oklab, var(--line) 80%, transparent); overflow: hidden; margin: 6px 0; }
-.bd-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--hi); }
+/* Spent so far is plain ink; colour only when it matters: close to the limit (warn) or over it. */
+.bd-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: color-mix(in oklab, var(--ink) 62%, var(--card)); }
+.bd-bar.near i { background: var(--warn); }
 .bd-bar.over i { background: var(--down); }
 .bd-bar.small { height: 6px; grid-column: 1 / -1; margin: 0; }
 .bd-cats { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; gap: 10px; }
+/* Wide screens: categories in two columns so the bars stay a readable length. */
+@media (min-width: 1100px) { .bd:not(.compact) .bd-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; } }
 .bd-cats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-items: baseline; }
 .bd-cat { overflow-wrap: anywhere; }
 .bd-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -737,6 +757,8 @@ button.radar-dry { cursor: pointer; text-decoration: underline; }
 .nw-lv button { padding: 6px 10px; }
 .nw-lv small { font-weight: 400; opacity: .7; margin-left: 2px; }
 .nw-list, .nw-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* Wide screens: two columns of stories, so a headline is not a 1600 px line. */
+@media (min-width: 1300px) { .nw:not(.nw-compact) .nw-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; } }
 .nw-item { --p: 12%; --lc: color-mix(in oklab, var(--alert) var(--p), var(--line)); display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 11px 4px 11px 10px; border-left: 4px solid var(--lc); }
 .nw-item + .nw-item { border-top: 1px solid var(--line); }
 .nw-item.l2 { --p: 32%; } .nw-item.l3 { --p: 55%; } .nw-item.l4 { --p: 80%; } .nw-item.l5 { --p: 100%; }
