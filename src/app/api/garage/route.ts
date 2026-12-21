@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { after } from "next/server";
+import { refreshFuel } from "@/lib/fuelDb";
 import { requireUser } from "@/lib/auth";
 import { bad, body, optDay, str, UUID_RE } from "@/lib/http";
 import { normalizeCalendarUrl } from "@/lib/safeFetch";
@@ -138,7 +140,10 @@ function serviceFields(b: Fields, partial: boolean): Fields | string {
 export async function GET() {
   const u = await requireUser();
   if (u instanceof Response) return u;
-  return Response.json(await loadGarage(u.id));
+  const g = await loadGarage(u.id);
+  // Fuel prices older than 6 hours are read again after this answer (the next visit shows them).
+  if (g.fuelStale) after(() => refreshFuel());
+  return Response.json(g);
 }
 
 /** Add { type: "car" | "ad" | "service", ... }. */

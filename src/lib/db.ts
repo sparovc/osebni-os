@@ -165,6 +165,28 @@ create table if not exists holdings (
   created_at timestamptz not null default now()
 );
 create index if not exists holdings_user on holdings (user_id);
+-- Monthly investing plans (cost averaging into an ETF): amount, day of the month, and the months done.
+create table if not exists dca_plans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  symbol text not null,
+  name text not null default '',
+  amount numeric(10,2) not null,
+  day int not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists dca_plans_user on dca_plans (user_id);
+create table if not exists dca_log (
+  plan_id uuid not null references dca_plans(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  month text not null,
+  amount numeric(10,2) not null,
+  price numeric,
+  shares numeric,
+  created_at timestamptz not null default now(),
+  primary key (plan_id, month)
+);
 -- Budget: expenses entered on the site (ones in the financial plan are read from it) and the monthly limit.
 create table if not exists expenses (
   id uuid primary key default gen_random_uuid(),
@@ -222,6 +244,13 @@ create table if not exists notes (
   user_id uuid not null references users(id) on delete cascade,
   text text not null,
   created_at timestamptz not null default now()
+);
+alter table notes add column if not exists pinned boolean not null default false;
+create table if not exists fuel_prices (
+  k text primary key,
+  at timestamptz not null default now(),
+  source text not null default '',
+  data jsonb not null
 );
 create table if not exists traffic_prefs (
   user_id uuid primary key references users(id) on delete cascade,

@@ -99,7 +99,7 @@ import { ljTime, nearSpin, parseIncidents, parseMajor } from "../src/lib/spin";
 import { placeFromReverse } from "../src/lib/geo";
 import { aisleOf, avoidedIn, fillWeek, isDay, isoMinutes, itemKey, mealCost, mondayOf, parseRecipeHtml, parseRecipeText, perServing, scaleLine, servingsOf, splitItems, splitQty, weekCost, weekIngredients, weekOf, type PlannedMeal } from "../src/lib/kitchen";
 import { dishName, eur, fmtKm, isHoliday, niceName, openState, parseDetails, parseHours, parseMenu, parsePlaces, parseRanges } from "../src/lib/meals";
-import { average, countdown, courseFromEvent, courseKeyOf, daysUntil, examKind, examLabel, matchCourse, parseCourseList, reminderToday, sameName, shortDate, urgency } from "../src/lib/study";
+import { average, classWhen, countdown, courseFromEvent, courseKeyOf, daysUntil, examKind, examLabel, findCourse, localDayTime, matchCourse, parseCourseList, reminderToday, sameName, shortDate, unshout, urgency } from "../src/lib/study";
 import { studyFrom } from "../src/lib/studyDb";
 import { cleanStudyPrefs } from "../src/lib/studyDb";
 import {
@@ -128,6 +128,8 @@ import {
 } from "../src/lib/music";
 import { cleanPlan, parseLines, parsePrice, projectSums, totals, type DiyItem, type DiyProject } from "../src/lib/diy";
 import { cleanMusicPrefs } from "../src/lib/musicDb";
+import { cheapestNear, cleanStations, fuelSummary, km, mergeStations, stationName } from "../src/lib/fuel";
+import { cleanDca, dcaStatus, dcaSummary, isMonth, nextMonth, reminderStage, sharesFor } from "../src/lib/dca";
 import { cleanLink, cleanPrice, cleanWish, isJpeg, shopOf, wishTotals, type Wish } from "../src/lib/wishlist";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
@@ -1463,6 +1465,12 @@ console.log("Kaj obleči: OK");
   assert.equal(shortTitle("Teorije organizacije in managementa", "lecture"), "TOM");
   assert.equal(shortTitle("Teorije organizacije in managementa", "electure"), "TOM");
   assert.equal(shortTitle("Vaje: Organizacijsko vedenje-1. skupina", "exercise"), "OV");
+  // Groups of students (2.b, 3.a …) are one course too; "Matematika 2" stays its own course.
+  for (const t of ["Organizacijsko vedenje-2.b skupina", "Organizacijsko vedenje 3.a skupina", "Organizacijsko vedenje (V-) 2.b skupina UNI-redni", "Organizacijsko vedenje - skupina 3.A", "Organizacijsko vedenje, 2b skup.", "Organizacijsko vedenje skupina B", "Organizacijsko vedenje gr. 2", "Organizacijsko vedenje 2.b skupina, VS-redni"])
+    assert.equal(courseName(t), "Organizacijsko vedenje", t);
+  assert.equal(courseName("Matematika 2"), "Matematika 2");
+  assert.equal(courseName("Skupinska dinamika"), "Skupinska dinamika");
+  assert.equal(courseName("Integr. 2 sistemi"), "Integr. 2 sistemi");
   assert.equal(shortTitle("Kava z Majo", "personal"), "Kava z Majo");
   assert.equal(shortTitle("Kava z Majo"), "Kava z Majo");
   assert.equal(initials("Matematika 2"), "M2");
@@ -2667,6 +2675,70 @@ console.log("Študentski boni: OK");
     ],
   );
   assert.deepEqual(pl.bad.map((b) => b.line), [7, 10]);
+  // The course list copied from AIPS (made-up courses and grades, same layout).
+  const aips = parseCourseList(
+    [
+      "2",
+      "STATISTIKA V POSLOVANJU (7001)",
+      "Datum izpita: 14.1.2027",
+      "Vrsta UE: Obvezna",
+      "ECTS: 6",
+      "Status UE: Opravljeno",
+      "07",
+      "2",
+      "UVOD V IKT IN ERP SISTEME II (7002)",
+      "Datum izpita:",
+      "Vrsta UE: Izbirna",
+      "ECTS: 5",
+      "Status UE: -",
+      "-",
+      "Anketa",
+      "2",
+      "ETIKA V MANAGEMENTU - 2.b skupina (7003)",
+      "Datum izpita: 03.02.2027",
+      "Vrsta UE: Obvezna",
+      "ECTS: 4",
+      "Status UE: Odprta prijava",
+      "-",
+      "Anketa",
+      "",
+      "2",
+      "PODATKOVNE BAZE (7004)",
+      "Datum izpita: 10.12.2026",
+      "ECTS: 6",
+      "Status UE: Ni opravljeno",
+      "05",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    aips.items.map((i) => [i.name, i.ects, i.grade, i.year, i.status, i.exam]),
+    [
+      ["Statistika v poslovanju", 6, 7, 2, "passed", null],
+      ["Uvod v IKT in ERP sisteme II", 5, null, 2, "active", null],
+      ["Etika v managementu", 4, null, 2, "active", "2027-02-03"],
+      ["Podatkovne baze", 6, null, 2, "active", "2026-12-10"],
+    ],
+  );
+  assert.equal(aips.bad.length, 0);
+  assert.equal(unshout("PRAVO V ORGANIZACIJI"), "Pravo v organizaciji");
+  assert.equal(unshout("Pravo v organizaciji"), "Pravo v organizaciji");
+  assert.equal(unshout("ANGLEŠKI POSLOVNI JEZIK"), "Angleški poslovni jezik");
+  // The timetable's shorter name and the official one are one course; numbered courses are not.
+  const cs = [
+    { id: "a", name: "Teorije organizacije" },
+    { id: "b", name: "Matematika 1" },
+    { id: "c", name: "Etika" },
+  ];
+  assert.equal(findCourse("Teorije organizacije in managementa", cs)?.id, "a");
+  assert.equal(findCourse("TEORIJE ORGANIZACIJE (P-)", cs)?.id, "a");
+  assert.equal(findCourse("Matematika 2", cs), undefined);
+  assert.equal(findCourse("Matematika 1 in statistika 2", cs), undefined);
+  assert.equal(findCourse("Etika v managementu", cs), undefined);
+  // The next class says which day it is.
+  assert.equal(classWhen("2026-12-21T09:45:00Z", "2026-12-21"), "Mon 21 Dec 10:45 (today)");
+  assert.equal(classWhen("2026-12-22T08:00:00Z", "2026-12-21"), "Tue 22 Dec 09:00 (tomorrow)");
+  assert.equal(classWhen("2027-01-11T09:45:00Z", "2026-12-21"), "Mon 11 Jan 10:45 (in 3 weeks)");
+  assert.equal(localDayTime("2026-07-01T22:30:00Z").day, "2026-07-02");
 }
 console.log("Študij: OK");
 
@@ -2948,3 +3020,73 @@ console.log("Glasba: OK");
   });
 }
 console.log("DIY: OK");
+
+// Mesečni nakupi (DCA), izmišljeni zneski
+{
+  const plan = { day: 5, active: true };
+  const none = new Set<string>();
+  assert.deepEqual(dcaStatus(plan, "2027-03-02", none), { next: "2027-03-05", due: false, late: 0, doneNow: false });
+  assert.deepEqual(dcaStatus(plan, "2027-03-05", none), { next: "2027-03-05", due: true, late: 0, doneNow: false });
+  assert.deepEqual(dcaStatus(plan, "2027-03-09", none), { next: "2027-03-05", due: true, late: 4, doneNow: false });
+  assert.deepEqual(dcaStatus(plan, "2027-03-09", new Set(["2027-03"])), { next: "2027-04-05", due: false, late: 0, doneNow: true });
+  assert.deepEqual(dcaStatus({ day: 28, active: true }, "2027-12-28", new Set(["2027-12"])).next, "2028-01-28");
+  assert.equal(dcaStatus({ day: 5, active: false }, "2027-03-09", none).due, false);
+  assert.deepEqual(
+    ["2027-03-04", "2027-03-05", "2027-03-07", "2027-03-08", "2027-03-10", "2027-03-11"].map((d) => reminderStage(plan, d, none)),
+    [0, 1, 1, 2, 2, 0],
+  );
+  assert.equal(reminderStage(plan, "2027-03-05", new Set(["2027-03"])), 0);
+  assert.equal(sharesFor(50, 37.5), 1.3333);
+  assert.equal(sharesFor(50, null), null);
+  assert.deepEqual(
+    dcaSummary([
+      { month: "2027-02", amount: 40, price: 20, shares: 2 },
+      { month: "2027-01", amount: 40, price: 40, shares: 1 },
+      { month: "2026-12", amount: 40, price: null, shares: null },
+    ]),
+    { months: 3, invested: 120, shares: 3, avgPrice: 26.67 },
+  );
+  assert.deepEqual(cleanDca({ symbol: " abcd.de ", amount: "25,5", day: 3 }), { symbol: "ABCD.DE", name: "", amount: 25.5, day: 3 });
+  assert.equal(typeof cleanDca({ symbol: "ABCD.DE", amount: 25, day: 30 }), "string");
+  assert.equal(typeof cleanDca({ symbol: "ABCD.DE", amount: 0, day: 3 }), "string");
+  assert.equal(typeof cleanDca({ symbol: "a b", amount: 10, day: 3 }), "string");
+  assert.deepEqual(cleanDca({ day: 12 }, true), { day: 12 });
+  assert.ok(isMonth("2027-01") && !isMonth("2027-13") && !isMonth("2027-1"));
+  assert.equal(nextMonth("2027-12"), "2028-01");
+}
+console.log("Mesečni nakupi: OK");
+
+// Cene goriva (goriva.si), izmišljene postaje
+{
+  const raw = {
+    count: 7,
+    next: null,
+    results: [
+      { pk: 1, name: "PETROL TEST - SEVER", address: "Cesta 1", lat: 46.3, lng: 14.3, prices: { "95": 1.5, dizel: 1.6, "avtoplin-lpg": null } },
+      { pk: 2, name: "BS MOL TEST", address: "Cesta 2", lat: 46.31, lng: 14.31, prices: { "95": 1.45, dizel: "1.62", "avtoplin-lpg": 0.95 } },
+      { pk: 3, name: "OMV Daleč", address: "Cesta 3", lat: 45.6, lng: 15.2, prices: { "95": 1.4, dizel: 1.55 } },
+      { pk: 4, name: "Napaka", address: "", lat: 46.3, lng: 14.3, prices: { "95": 0.001, dizel: null } },
+      { pk: 5, name: "Brez kraja", address: "", lat: 0, lng: 0, prices: { "95": 1.5 } },
+      { pk: 6, name: "Četrta", address: "Cesta 6", lat: 46.32, lng: 14.29, prices: { "95": 1.55, dizel: 1.7 } },
+      { pk: 7, name: "Peta", address: "Cesta 7", lat: 46.29, lng: 14.32, prices: { "95": 1.45, dizel: 1.64 } },
+    ],
+  };
+  const st = cleanStations(raw);
+  assert.deepEqual(st.map((s) => s.id), [1, 2, 3, 6, 7]);
+  assert.deepEqual(st[1].prices, { petrol: 1.45, diesel: 1.62, lpg: 0.95 });
+  assert.equal(mergeStations(new Map(st.map((s) => [s.id, s])), [{ ...st[0], name: "x" }]).size, 5);
+  const sum = fuelSummary(st);
+  assert.deepEqual(sum.petrol, { median: 1.45, low: 1.4, count: 5 });
+  assert.deepEqual(sum.diesel, { median: 1.62, low: 1.55, count: 5 });
+  assert.equal(sum.lpg, undefined); // too few stations to say
+  const near = cheapestNear(st, 46.3, 14.3, "petrol", 15, 3);
+  assert.deepEqual(near.map((s) => [s.name, s.price]), [["BS MOL TEST", 1.45], ["Peta", 1.45], ["PETROL TEST - SEVER", 1.5]]);
+  assert.ok(near[0].km < 2);
+  assert.ok(Math.abs(km(46.05, 14.5, 46.24, 14.36) - 23.6) < 1);
+  assert.equal(stationName("PETROL TEST - SEVER"), "Petrol Test - Sever");
+  assert.equal(stationName("BS MOL TEST"), "BS MOL Test");
+  assert.equal(stationName("OMV Daleč"), "OMV Daleč");
+  assert.equal(stationName("BS SELNICA OB DRAVI"), "BS Selnica ob Dravi");
+  assert.deepEqual(cleanStations(null), []);
+}
+console.log("Cene goriva: OK");

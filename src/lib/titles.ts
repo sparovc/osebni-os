@@ -71,6 +71,19 @@ const WORDS =
 const MODE_ANY =
   /[\s,;/–-]*\b(?:UNI|VSŠ|VS|MAG)(?:[\s-]*(?:redni|izredni)\b|(?=\s*(?:[,;/]|$)))|[\s,;/–-]*\b(?:izredni|redni)\b(?=\s*(?:[,;/]|$))/giu;
 
+// A group of students is about the slot, not the course: "2. skupina", "2.b skupina", "3.a skupina", "2b skup.",
+// "Skupina 3.A", "skupina 2", "skupina B", "sk. 1", "gr. 2", "group 2B". Everything after "N. skupina" goes too
+// (study mode). The word must be there: "Matematika 2" is a course of its own.
+const GROUP_WORD = String.raw`(?<![\p{L}\p{N}])(?:skupin[aei]|skup\.?|sk\.|gr\.|group)`;
+const GROUP_AFTER = new RegExp(
+  String.raw`\s*[-–,;/]?\s*\(?\s*\d+\s*\.?\s*[a-zčšž]?\s*\.?\s*${GROUP_WORD}\)?(?![\p{L}]).*$`,
+  "iu",
+);
+const GROUP_BEFORE = new RegExp(
+  String.raw`\s*[-–,;/]?\s*\(?\s*${GROUP_WORD}\s*(?:\d+\s*\.?\s*[a-zčšž]?|[a-zčšž])\.?\)?(?![\p{L}\p{N}])`,
+  "iu",
+);
+
 type Code = "P" | "eP" | "V";
 const codeOf = (e: string | undefined, t: string): Code => (/^p/i.test(t) ? (e ? "eP" : "P") : "V");
 
@@ -137,8 +150,8 @@ export function courseName(s: string): string {
   if (w && /\p{L}{3}/u.test(name.slice(0, w.index))) name = name.slice(0, w.index);
   return name
     .replace(/^\s*(predavanj[aeu]?|e-?predavanj[aeu]?|vaje|lecture|exercises?)\s*[:–-]\s*/i, "")
-    .replace(/\s*[-–,]?\s*\(?\d+\s*\.?\s*skupina\)?.*$/i, "")
-    .replace(/\s*[-–,]?\s*\(?skupina\s*\d+\)?/i, "")
+    .replace(GROUP_AFTER, "")
+    .replace(GROUP_BEFORE, "")
     .replace(MODE_ANY, "")
     .replace(/\(\s*\)|\[\s*\]/g, "")
     .replace(/\s{2,}/g, " ")

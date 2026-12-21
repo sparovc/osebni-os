@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { loadUserEvents, TZ, type CalEvent } from "./calendars";
-import { average, courseFromEvent, courseKeyOf, examKind, matchCourse, type Course, type Exam, type ExamKind } from "./study";
+import { average, courseFromEvent, courseKeyOf, examKind, findCourse, matchCourse, type Course, type Exam, type ExamKind } from "./study";
 import { courseName, initials } from "./titles";
 
 export type StudyPrefs = { remind: number[]; ignored: string[] };
@@ -144,7 +144,7 @@ export async function loadStudy(userId: string, withCalendar = true) {
     }
     const name = courseFromEvent(e.title, e.kind);
     if (!name) continue;
-    const course = list.find((c) => courseKeyOf(c.name) === courseKeyOf(name));
+    const course = findCourse(name, list);
     if (course) {
       if (!e.allDay && e.start >= nowIso && !next[course.id])
         next[course.id] = { start: e.start, code: e.kind === "exercise" ? "V" : e.kind === "electure" ? "eP" : "P", place: e.location ?? null };
