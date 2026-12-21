@@ -18,7 +18,6 @@
   --line: light-dark(#cdd3de, #2b303c);
   --blue: light-dark(#2433ff, #8f99ff);
   --lime: #cfc2ff;
-  --pink: #ff4fb8;
   --hi: light-dark(#2433ff, #a9b1ff);
   --deep: #0d1020;
   --on-deep: #eef0ff;
@@ -40,6 +39,31 @@
   --card-bd: 1px solid var(--line);
   /* Shadows take the page's blue, not grey. */
   --card-sh: inset 0 1px 0 light-dark(#ffffff, #ffffff12), 0 12px 28px -18px light-dark(#2433ff59, #000000cc);
+  --alert: #ff4fb8; --on-alert: #14132b;
+  --ok: light-dark(#0a7f63, #45e0b0);
+  --warn: light-dark(#a3530a, #ffbe5c);
+  --danger: light-dark(#d4246e, #ff6fa8);
+  --now: light-dark(#d4246e, #ff6fa8);
+  --up: light-dark(#0a7f63, #45e0b0);
+  --down: light-dark(#d4246e, #ff6fa8);
+  --star: light-dark(#6b4ef0, #cfc2ff);
+  --cold: #5ad8e6; --warm: #cfc2ff;
+  --k-lecture: var(--blue); --ki-lecture: light-dark(#fff, #0d1020);
+  --k-electure: #cfc2ff; --ki-electure: #14132b;
+  --k-exercise: light-dark(#2bb7cc, #67dcea); --ki-exercise: #0d1020;
+  --k-work: #ff4fb8; --ki-work: #14132b;
+  --k-personal: light-dark(#0d1020, #eef0ff); --ki-personal: light-dark(#fff, #0d1020);
+  --k-other: light-dark(#7c8499, #8d95aa); --ki-other: light-dark(#fff, #0d1020);
+  --map-bg: light-dark(#dfe6f2, #0b1120);
+  --map-land: light-dark(#f7f9fd, #1a1f2e);
+  --map-stroke: light-dark(#b8c0d0, #343b50);
+  --map-si: light-dark(#ece8ff, #27264a);
+  --map-si-stroke: light-dark(#4d55a0, #a9b1ff);
+  /* A soft light from the top left, like a polished surface. */
+  --tex: radial-gradient(1100px 620px at 8% -8%, light-dark(#ffffffcc, #2a335a66) 0%, transparent 62%);
+  --f-num: Michroma, Inter, sans-serif;
+  --w-num: 400;
+  --num-col: 62px;
 }
 [data-look="chrome"] .top { box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1f), 0 14px 30px -20px light-dark(#2433ff66, #000); }
 [data-look="chrome"] .clock { font-size: clamp(32px, 8vw, 52px); letter-spacing: 0; }
@@ -69,13 +93,13 @@
   --line: light-dark(#d2c9b4, #3b372d);
   --blue: light-dark(#1d56d6, #86adff);
   --lime: #ffd400;
-  --pink: light-dark(#d62828, #ff5a4f);
+  --alert: light-dark(#d62828, #ff5a4f);
   --hi: light-dark(#d62828, #ffd400);
   --deep: #151515;
   --on-deep: #f3eee2;
   --on-acc: #151515;
   --on-blue: light-dark(#fff, #151515);
-  --on-pink: light-dark(#fff, #151515);
+  --on-alert: light-dark(#fff, #151515);
   --chrome: var(--card);
   --f-body: Archivo, system-ui, sans-serif;
   --f-display: "Archivo Black", Archivo, sans-serif;
@@ -86,11 +110,35 @@
   --r-pill: 4px;
   --card-bd: 2px solid var(--ink);
   --card-sh: 4px 4px 0 light-dark(#151515, #000);
+  --ok: light-dark(#1d7a3a, #5fd38a);
+  --warn: light-dark(#a35a00, #ffd400);
+  --danger: light-dark(#d62828, #ff5a4f);
+  --now: light-dark(#d62828, #ff5a4f);
+  --up: light-dark(#1d7a3a, #5fd38a);
+  --down: light-dark(#d62828, #ff5a4f);
+  --star: light-dark(#151515, #ffd400);
+  --cold: #1d56d6; --warm: #ffd400;
+  --k-lecture: var(--blue); --ki-lecture: light-dark(#fff, #151515);
+  --k-electure: light-dark(#9db8ff, #c2d3ff); --ki-electure: #151515;
+  --k-exercise: #ffd400; --ki-exercise: #151515;
+  --k-work: light-dark(#d62828, #ff5a4f); --ki-work: light-dark(#fff, #151515);
+  --k-personal: light-dark(#151515, #f3eee2); --ki-personal: light-dark(#fffdf7, #151515);
+  --k-other: light-dark(#8a8270, #8f8775); --ki-other: light-dark(#fff, #151515);
+  --map-bg: light-dark(#e3dccb, #0f0e0a);
+  --map-land: light-dark(#fffdf7, #24221b);
+  --map-stroke: light-dark(#151515, #6b6553);
+  --map-si: light-dark(#fff3a8, #3a3416);
+  --map-si-stroke: light-dark(#151515, #ffd400);
+  /* Photocopy halftone dots. */
+  --tex: radial-gradient(light-dark(#1515150f, #f3eee20c) 1px, transparent 1.6px) 0 0 / 11px 11px;
+  --f-num: "Archivo Black", Archivo, sans-serif;
+  --w-num: 400;
+  --num-col: 56px;
 }
-[data-look="zine"] .top { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--pink); }
+[data-look="zine"] .top { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--alert); }
 [data-look="zine"] .clock { letter-spacing: -0.02em; text-transform: uppercase; }
 [data-look="zine"] h2 { font: 400 15px/1.2 "Special Elite", "Courier New", monospace; color: var(--ink); letter-spacing: .02em; }
-[data-look="zine"] .cmd { border-radius: 4px; box-shadow: 4px 4px 0 var(--pink); }
+[data-look="zine"] .cmd { border-radius: 4px; box-shadow: 4px 4px 0 var(--alert); }
 [data-look="zine"] .views button { background: var(--card); border: 2px solid var(--ink); font-family: var(--f-display); font-weight: 400; text-transform: uppercase; letter-spacing: .03em; }
 [data-look="zine"] .views button.on { background: var(--lime); color: var(--on-acc); border-color: var(--on-acc); box-shadow: 3px 3px 0 var(--ink); transform: rotate(-1.5deg); }
 [data-look="zine"] .views .count { border-radius: 999px; }
@@ -113,7 +161,7 @@
   --line: light-dark(#d8d2c6, #2a2a2a);
   --blue: light-dark(#b93a08, #ff6a33);
   --lime: #ff5a1f;
-  --pink: #ff5a1f;
+  --alert: #ff5a1f;
   --hi: light-dark(#b93a08, #ff6a33);
   --deep: #0b0b0b;
   --on-deep: #f2efe8;
@@ -128,6 +176,29 @@
   --r-top: 2px;
   --r-ctl: 2px;
   --r-pill: 2px;
+  --on-alert: #0b0b0b;
+  --ok: light-dark(#1f7a4a, #5fd38a);
+  --warn: light-dark(#b93a08, #ff8a5c);
+  --danger: light-dark(#c2260c, #ff6a33);
+  --now: #ff5a1f;
+  --up: light-dark(#1f7a4a, #5fd38a);
+  --down: light-dark(#c2260c, #ff6a33);
+  --star: light-dark(#b93a08, #ff6a33);
+  --cold: light-dark(#8f897f, #6b665d); --warm: #ff5a1f;
+  --k-lecture: #ff5a1f; --ki-lecture: #0b0b0b;
+  --k-electure: light-dark(#ffb08f, #ffc2a8); --ki-electure: #0b0b0b;
+  --k-exercise: light-dark(#0b0b0b, #f2efe8); --ki-exercise: light-dark(#f2efe8, #0b0b0b);
+  --k-work: light-dark(#6b665d, #9b968c); --ki-work: light-dark(#fff, #0b0b0b);
+  --k-personal: light-dark(#cfc9bc, #4a4740); --ki-personal: light-dark(#0b0b0b, #f2efe8);
+  --k-other: light-dark(#a8a296, #3a3834); --ki-other: light-dark(#0b0b0b, #f2efe8);
+  --map-bg: light-dark(#e6e2d8, #050505);
+  --map-land: light-dark(#fbfaf6, #161616);
+  --map-stroke: light-dark(#b4aea3, #3a3a3a);
+  --map-si: light-dark(#ffe1d3, #2a1a12);
+  --map-si-stroke: light-dark(#0b0b0b, #ff6a33);
+  --f-num: Anton, Impact, sans-serif;
+  --w-num: 400;
+  --num-col: 56px;
 }
 /* The header is a black bar in both modes. */
 [data-look="street"] .top { color: #f2efe8; border-color: light-dark(#0b0b0b, #2e2e2e); }
@@ -169,13 +240,13 @@
   --line: light-dark(#c9c1a8, #363a2c);
   --blue: light-dark(#8c2f2f, #e0b04a);
   --lime: #d8a630;
-  --pink: light-dark(#8c2f2f, #d8735a);
+  --alert: light-dark(#8c2f2f, #d8735a);
   --hi: light-dark(#8c2f2f, #e0b04a);
   --deep: #1d1f16;
   --on-deep: #ece6d3;
   --on-acc: #1d1f16;
   --on-blue: light-dark(#fff, #1d1f16);
-  --on-pink: light-dark(#fff, #1d1f16);
+  --on-alert: light-dark(#fff, #1d1f16);
   /* Flannel: two soft stripes crossing over the card colour. */
   --chrome:
     repeating-linear-gradient(90deg, light-dark(#5b6b3a1f, #8c9a5a1a) 0 22px, transparent 22px 44px),
@@ -189,17 +260,39 @@
   --r-top: 8px;
   --r-ctl: 6px;
   --card-sh: 0 2px 0 light-dark(#c9c1a8, #0b0c08);
-}
-/* Grain on the page, drawn once as a small tile; the sticky tab bar wears it too, so it shows no band. */
-[data-look="grunge"] body, [data-look="grunge"] .views, [data-look="grunge"] .set-nav {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .05 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ok: light-dark(#4f6b1f, #a8c46a);
+  --warn: light-dark(#8a5a00, #e0b04a);
+  --danger: light-dark(#8c2f2f, #e07a5f);
+  --now: light-dark(#8c2f2f, #e07a5f);
+  --up: light-dark(#4f6b1f, #a8c46a);
+  --down: light-dark(#8c2f2f, #e07a5f);
+  --star: light-dark(#8a5a00, #e0b04a);
+  --cold: light-dark(#5b6b3a, #8c9a5a); --warm: #d8a630;
+  --k-lecture: light-dark(#8c2f2f, #d8735a); --ki-lecture: light-dark(#fff, #1d1f16);
+  --k-electure: light-dark(#c98478, #e3a08f); --ki-electure: #1d1f16;
+  --k-exercise: light-dark(#55683a, #a3b86a); --ki-exercise: light-dark(#fff, #1d1f16);
+  --k-work: #d8a630; --ki-work: #1d1f16;
+  --k-personal: light-dark(#1d1f16, #ece6d3); --ki-personal: light-dark(#f2eddf, #1d1f16);
+  --k-other: light-dark(#8a8571, #7d7864); --ki-other: light-dark(#fff, #1d1f16);
+  --map-bg: light-dark(#d8d1bc, #0e100a);
+  --map-land: light-dark(#f2eddf, #23261c);
+  --map-stroke: light-dark(#a39b80, #4a4f3a);
+  --map-si: light-dark(#efe0b4, #3a3520);
+  --map-si-stroke: light-dark(#55683a, #d8a630);
+  --f-num: Oswald, "Archivo Narrow", sans-serif;
+  --w-num: 600;
+  /* Grain, drawn once as a small tile. */
+  --tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .05 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-look="grunge"] .clock { font-family: "Rubik Dirt", Oswald, sans-serif; font-weight: 400; letter-spacing: 0; }
 [data-look="grunge"] h2 { font: 600 14px/1.2 var(--f-narrow); letter-spacing: .07em; text-transform: uppercase; }
-[data-look="grunge"] .cmd { border-radius: 6px; box-shadow: 4px 4px 0 var(--pink); }
+[data-look="grunge"] .cmd { border-radius: 6px; box-shadow: 4px 4px 0 var(--alert); }
 [data-look="grunge"] .views button { background: var(--card); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 [data-look="grunge"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 3px 3px 0 var(--lime); }
 [data-look="grunge"] .card.lime h2 { color: #3a3520; }
+
+/* ---------- Page texture: each look's backdrop; the sticky tab bars wear it too, so they show no band ---------- */
+body, .views, .set-nav { background: var(--tex), var(--bg); background-attachment: fixed; }
 
 /* ---------- Sliding indicators (useGlide) ---------- */
 .glide { display: none; position: absolute; z-index: 0; pointer-events: none; }
@@ -281,4 +374,141 @@ code, kbd, pre { font-variant-numeric: slashed-zero; }
 .lk-undo .as-link { color: var(--hi); font-weight: 700; text-decoration: underline; min-height: 32px; }
 @media (prefers-reduced-motion: reduce) {
   .lk-check circle, .lk-check path { animation: none; stroke-dashoffset: 0; }
+}
+
+/* ======================================================================================
+ * One palette per look: the pieces below take their colours, type and shapes from the look's tokens,
+ * so a look reaches every corner (event cards, calendar, maps, inputs), not only the header.
+ * ====================================================================================== */
+::selection { background: var(--lime); color: var(--on-acc); }
+html { scrollbar-color: color-mix(in oklab, var(--mut) 60%, transparent) transparent; }
+
+/* Event cards: tinted with their type's colour; times in the look's number font. */
+.sp-ev { background: color-mix(in oklab, var(--k) 8%, var(--card)); }
+.sp-ev.now { background: color-mix(in oklab, var(--k) 15%, var(--card)); box-shadow: 0 0 0 2px var(--k), 0 10px 24px -16px var(--k); }
+.sp-chip { background: color-mix(in oklab, var(--k) 8%, var(--card)); }
+.sp-time b { font: var(--w-num) 16px/1.1 var(--f-num); }
+.sp-on { color: color-mix(in oklab, var(--k) 70%, var(--ink)); }
+.sp-free { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 45%, var(--line)); }
+.wk-ev, .wk-chip, .mo-ev { border-radius: min(8px, var(--r-card)); }
+.mo-ev { border-left-color: var(--hi); }
+.st-code, .bd-fig b, .mk-price { font-family: var(--f-num); }
+
+/* Ticks everywhere: a box in the look's colours; the tick springs in when it's checked. Sizes stay as each list sets them. */
+input[type="checkbox"] {
+  appearance: none; border: 2px solid var(--mut); border-radius: min(6px, var(--r-card)); background: var(--card);
+  display: inline-grid; place-content: center; cursor: pointer; transition: background .15s, border-color .15s;
+}
+input[type="checkbox"]::before {
+  content: ""; width: 12px; height: 12px; background: var(--on-blue); transform: scale(0);
+  clip-path: polygon(12% 48%, 0 64%, 42% 100%, 100% 18%, 86% 4%, 40% 70%); transition: transform .2s cubic-bezier(.3, 1.7, .5, 1);
+}
+input[type="checkbox"]:hover { border-color: var(--ink); }
+input[type="checkbox"]:checked { background: var(--blue); border-color: var(--blue); }
+input[type="checkbox"]:checked::before { transform: scale(1); }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+.sp-tasks input[type="checkbox"], .wk-chip input[type="checkbox"] { width: 18px; height: 18px; }
+
+/* The ticker strip follows the card shape of the look. */
+.tape { border-radius: min(14px, var(--r-card)); }
+[data-look="zine"] .tape { border: 2px solid var(--ink); }
+[data-look="street"] .tape { border-width: 1px 0; border-radius: 0; background: transparent; }
+[data-look="grunge"] .tape { box-shadow: var(--card-sh); }
+
+/* Busy buttons turn into their own progress bar, then back. */
+:is(.brief .re, .cmd button)[aria-busy="true"] { position: relative; overflow: hidden; isolation: isolate; opacity: 1; }
+:is(.brief .re, .cmd button)[aria-busy="true"]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: currentColor; opacity: .22;
+  transform-origin: left; animation: fillbar 7s cubic-bezier(.1, .65, .2, 1) forwards;
+}
+@keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(.94); } }
+
+/* The tab bar compacts and lifts off the page once it sticks to the top. */
+.views-pin { height: 1px; margin-bottom: -1px; }
+.views { transition: padding .2s ease, box-shadow .2s ease; }
+.views > button { transition: min-height .2s ease, padding .2s ease, background .15s, color .15s; }
+.views.stuck { padding-block: 5px; box-shadow: 0 12px 16px -16px color-mix(in oklab, var(--ink) 70%, transparent); }
+.views.stuck > button { min-height: 38px; }
+
+/* The clock: changed digits roll in (each look picks its own motion below). */
+.odo { display: inline-flex; }
+.odo .dg { display: inline-block; overflow: clip; overflow-clip-margin: 4px; }
+.odo .dg i { display: inline-block; font-style: normal; animation: roll .42s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes roll { from { transform: translateY(70%); opacity: 0; } }
+[data-look="street"] .odo .dg { overflow: visible; perspective: 400px; }
+[data-look="street"] .odo .dg i { transform-origin: 50% 0; animation-name: flip; animation-duration: .5s; }
+@keyframes flip { from { transform: rotateX(-95deg); opacity: .2; } 60% { transform: rotateX(12deg); opacity: 1; } }
+[data-look="zine"] .odo .dg i { animation-name: slap; animation-timing-function: cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes slap { from { transform: translateY(-45%) rotate(-9deg); opacity: 0; } }
+[data-look="grunge"] .odo .dg { overflow: visible; }
+[data-look="grunge"] .odo .dg i { animation-name: stamp; animation-duration: .5s; }
+@keyframes stamp { from { transform: scale(1.45); opacity: 0; filter: blur(3px); } }
+[data-look="chrome"] .odo .dg i { animation-name: shine; animation-duration: .5s; }
+@keyframes shine { from { transform: translateY(60%); opacity: 0; filter: blur(4px); } }
+
+/* Cards and sections rise into place one after another when a tab opens. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.grid, .single) > * { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+  :is(.grid, .single) > :nth-child(2) { animation-delay: .05s; }
+  :is(.grid, .single) > :nth-child(3) { animation-delay: .1s; }
+  :is(.grid, .single) > :nth-child(4) { animation-delay: .15s; }
+  :is(.grid, .single) > :nth-child(5) { animation-delay: .2s; }
+  :is(.grid, .single) > :nth-child(n + 6) { animation-delay: .25s; }
+  .sp-list > li { animation: rise .35s cubic-bezier(.2, .7, .2, 1) backwards; }
+  .sp-list > li:nth-child(2) { animation-delay: .04s; }
+  .sp-list > li:nth-child(3) { animation-delay: .08s; }
+  .sp-list > li:nth-child(n + 4) { animation-delay: .12s; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- Y2K chrome extras: gloss on event cards, a light that runs along the card edge ---------- */
+[data-look="chrome"] .sp-ev {
+  border-radius: 14px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--k) 5%, var(--card)), color-mix(in oklab, var(--k) 14%, var(--card)));
+  box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff14);
+}
+[data-look="chrome"] .sp-time b { font-size: 13px; letter-spacing: .02em; }
+[data-look="chrome"] .sp-ev.now { box-shadow: 0 0 0 2px var(--k), 0 10px 26px -12px var(--k); }
+[data-look="chrome"] .card { position: relative; }
+[data-look="chrome"] .card::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), var(--hi), color-mix(in oklab, var(--lime) 60%, transparent) 40%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .25s;
+}
+[data-look="chrome"] .card:hover::after { opacity: 1; }
+[data-look="chrome"] :focus-visible { outline-color: var(--hi); box-shadow: 0 0 0 6px color-mix(in oklab, var(--hi) 25%, transparent); }
+
+/* ---------- Skate zine extras: everything you can press is a sticker that pushes in ---------- */
+[data-look="zine"] .sp-ev { border: 2px solid var(--ink); border-left: 8px solid var(--k); border-radius: 3px; box-shadow: 3px 3px 0 var(--ink); transition: transform .12s, box-shadow .12s; }
+[data-look="zine"] .sp-ev.now { box-shadow: 4px 4px 0 var(--k); }
+[data-look="zine"] .sp-ev:has(.sp-btn:hover) { transform: translate(-2px, -2px) rotate(-.4deg); box-shadow: 5px 5px 0 var(--ink); }
+[data-look="zine"] :is(.btn, .chip, .views button, .sp-ev, .me):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+[data-look="zine"] .views button { transition: transform .12s, box-shadow .12s; }
+[data-look="zine"] .views button:not(.on):hover { transform: rotate(1deg); }
+[data-look="zine"] .sp-badge { border-radius: 2px; text-transform: uppercase; letter-spacing: .04em; }
+[data-look="zine"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-radius: 3px; }
+[data-look="zine"] .sp-head h3 { font-family: var(--f-display); font-weight: 400; }
+[data-look="zine"] :focus-visible { outline-style: dashed; }
+
+/* ---------- Streetwear extras: flat bars, big numbers, square everything ---------- */
+[data-look="street"] .sp-ev { border: 0; border-left: 4px solid var(--k); border-radius: 0; background: color-mix(in oklab, var(--k) 7%, var(--card)); }
+[data-look="street"] .sp-ev.now { box-shadow: inset 0 0 0 1px var(--k); }
+[data-look="street"] .sp-time b { font-size: 21px; letter-spacing: .01em; }
+[data-look="street"] .sp-badge { border-radius: 0; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; padding: 2px 6px; }
+[data-look="street"] .sp-head h3 { letter-spacing: .12em; font-weight: 700; font-size: 13px; }
+[data-look="street"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, .wk-ev, .wk-chip, .mo-ev, .sp-free) { border-radius: 0; }
+[data-look="street"] .btn:hover, [data-look="street"] .chip:hover { background: var(--lime); color: var(--on-acc); border-color: var(--lime); }
+
+/* ---------- Grunge extras: worn edges, stamped labels ---------- */
+[data-look="grunge"] .sp-ev { border-radius: 4px; border-left-width: 7px; box-shadow: 0 2px 0 light-dark(#c9c1a8, #0b0c08); }
+[data-look="grunge"] .sp-badge { border-radius: 3px; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-narrow); }
+[data-look="grunge"] .sp-head h3 { font-family: var(--f-narrow); font-weight: 600; letter-spacing: .08em; }
+[data-look="grunge"] .sp-time b { font-size: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .odo .dg i, :is(.brief .re, .cmd button)[aria-busy="true"]::before { animation: none; }
+  :is(.brief .re, .cmd button)[aria-busy="true"]::before { transform: scaleX(.5); }
+  [data-look="zine"] .sp-ev:has(.sp-btn:hover), [data-look="zine"] .views button:not(.on):hover { transform: none; }
 }

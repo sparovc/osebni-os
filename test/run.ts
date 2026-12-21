@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LOOKS, LOOK_BOOT, fontHref, isLook, isMode } from "../src/lib/looks";
+import { KIND_META } from "../src/lib/kinds";
 import { parseCommand } from "../src/lib/command";
 import {
   calendarZone,
@@ -3113,5 +3114,13 @@ console.log("Cene goriva: OK");
   const css = readFileSync(new URL("../src/app/looks.css", import.meta.url), "utf8");
   const inCss = new Set([...css.matchAll(/:root\[data-look="(\w+)"\]\s*\{/g)].map((m) => m[1]));
   assert.deepEqual([...inCss].sort(), LOOKS.filter((l) => l.id !== "classic").map((l) => l.id).sort());
+  // Every look paints every role: event types, status and maps (Classic in globals.css), so no corner keeps another look's colours.
+  const roles = ["--k-lecture", "--k-electure", "--k-exercise", "--k-work", "--k-personal", "--k-other", "--up", "--down", "--danger", "--ok", "--now", "--map-land", "--map-si", "--alert"];
+  const globals = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const blocks: Record<string, string> = { classic: [...globals.matchAll(/^:root\s*\{([^}]*)\}/gm)].map((m) => m[1]).join("\n") };
+  for (const m of css.matchAll(/:root\[data-look="(\w+)"\]\s*\{([^}]*)\}/g)) blocks[m[1]] = m[2];
+  for (const [look, body] of Object.entries(blocks)) for (const r of roles) assert.ok(body.includes(`${r}:`), `${look} ${r}`);
+  assert.ok(Object.values(KIND_META).every((k) => k.color.startsWith("var(--k-") && k.ink.startsWith("var(--ki-")));
+  assert.ok(!/#ff4fa3/i.test(globals), "Classic keeps no pink");
 }
 console.log("Videzi: OK");

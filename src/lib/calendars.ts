@@ -43,7 +43,7 @@ export function detectKind(...texts: (string | undefined)[]): Kind | undefined {
 export const WORK_RE = /^(delo|služba|sluzba|šiht|siht|izmena|work|shift)\b|(^|\s)(študentsko|studentsko) delo\b/i;
 
 export const OWN_COLOR = "#111114";
-export const CAL_COLORS = ["#2433ff", "#ff4fa3", "#16a34a", "#f59e0b", "#7c3aed", "#0ea5e9"];
+export const CAL_COLORS = ["#2433ff", "#f2600c", "#16a34a", "#f59e0b", "#7c3aed", "#0ea5e9"];
 
 const serverTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 

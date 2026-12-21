@@ -28,6 +28,8 @@ import DayPlan from "./DayPlan";
 import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
 import UpdateNotice from "./UpdateNotice";
+import Odometer from "./Odometer";
+import Spotlight from "./Spotlight";
 import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
@@ -267,6 +269,16 @@ export default function Dashboard() {
   const pinned = sortedNotes.filter((n) => n.pinned);
   const [view, setView] = useState<View>("today");
   const viewsRef = useGlide<HTMLElement>(view);
+  // The tab bar sticks to the top; once it does, it gets compact (a 1 px marker above it leaves the screen).
+  const pinRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = pinRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const [range, setRange] = useState<Range>("days");
   const [cmd, setCmd] = useState("");
   const [cmdBusy, setCmdBusy] = useState(false);
@@ -1009,7 +1021,7 @@ export default function Dashboard() {
     <div className="app">
       <header className="top">
         <div>
-          <div className="clock">{now ? timeFmt.format(now) : "--:--"}</div>
+          <div className="clock">{now ? <Odometer text={timeFmt.format(now)} /> : "--:--"}</div>
           <div className="date">{now ? dayFmt.format(now) : ""}</div>
         </div>
         <div className="top-r">
@@ -1069,7 +1081,7 @@ export default function Dashboard() {
           enterKeyHint="send"
           maxLength={500}
         />
-        <button type="submit" disabled={cmdBusy}>
+        <button type="submit" disabled={cmdBusy} aria-busy={cmdBusy}>
           {cmdBusy ? "…" : "Add"}
         </button>
       </form>
@@ -1150,7 +1162,8 @@ export default function Dashboard() {
         </section>
       )}
 
-      <nav ref={viewsRef} className="views" role="tablist" aria-label="Sections">
+      <div ref={pinRef} className="views-pin" aria-hidden="true" />
+      <nav ref={viewsRef} className={`views${stuck ? " stuck" : ""}`} role="tablist" aria-label="Sections">
         <i className="glide" aria-hidden="true" />
         {VIEWS.map((v) => (
           <button
@@ -1205,6 +1218,7 @@ export default function Dashboard() {
                   className="re"
                   onClick={refreshBrief}
                   disabled={briefBusy}
+                  aria-busy={briefBusy}
                   aria-label="Write the briefing again"
                 >
                   {briefBusy ? "Writing…" : "Refresh"}
@@ -1774,6 +1788,7 @@ export default function Dashboard() {
       )}
 
       <UpdateNotice />
+      <Spotlight />
       {undoItem && (
         <div className="toast" role="status">
           Deleted. <button onClick={undo}>Undo</button>
