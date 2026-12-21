@@ -45,7 +45,7 @@ function box(title: string, lines: string[], img?: string): HTMLElement {
 }
 
 /** Zoomable map of the user's traffic: home, events on watched roads or nearby, chosen cameras. */
-const TRIP = ["#7a3cff", "#00a3a3", "#d6336c", "#2b8a3e", "#e8590c"];
+const TRIP = ["#7a3cff", "#00a3a3", "#2433ff", "#2b8a3e", "#e8590c"];
 
 export default function TrafficMap({
   t,
