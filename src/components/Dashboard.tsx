@@ -14,6 +14,7 @@ import Outside, {
 import { briefTraffic, completeTraffic } from "@/lib/trafficBrowser";
 import { useHere } from "@/lib/useHere";
 import { useGlide } from "@/lib/useGlide";
+import { TabBar } from "./TabBar";
 import Markets from "./Markets";
 import WhatToWear from "./WhatToWear";
 import WardrobeTab from "./Wardrobe";
@@ -29,7 +30,7 @@ import WorkMonth from "./WorkMonth";
 import SettingsDrawer from "./SettingsDrawer";
 import UpdateNotice from "./UpdateNotice";
 import Odometer from "./Odometer";
-import Spotlight from "./Spotlight";
+import PointerFx from "./PointerFx";
 import Garage from "./Garage";
 import Kitchen, { ShoppingCard } from "./Kitchen";
 import Meals, { MealsCard } from "./Meals";
@@ -268,7 +269,6 @@ export default function Dashboard() {
   const sortedNotes = [...notes].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.created - a.created);
   const pinned = sortedNotes.filter((n) => n.pinned);
   const [view, setView] = useState<View>("today");
-  const viewsRef = useGlide<HTMLElement>(view);
   // The tab bar sticks to the top; once it does, it gets compact (a 1 px marker above it leaves the screen).
   const pinRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
@@ -1163,27 +1163,16 @@ export default function Dashboard() {
       )}
 
       <div ref={pinRef} className="views-pin" aria-hidden="true" />
-      <nav ref={viewsRef} className={`views${stuck ? " stuck" : ""}`} role="tablist" aria-label="Sections">
-        <i className="glide" aria-hidden="true" />
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            className={view === v.id ? "on" : ""}
-            onClick={() => go(v.id)}
-            title={`Key ${VIEWS.indexOf(v) + 1}`}
-          >
-            {v.label}
-            {v.id === "tasks" && dueNow.length > 0 && (
-              <span className="count" key={`t${dueNow.length}`}>{dueNow.length}</span>
-            )}
-            {v.id === "notes" && notes.length > 0 && (
-              <span className="count" key={`n${notes.length}`}>{notes.length}</span>
-            )}
-          </button>
-        ))}
-      </nav>
+      <TabBar
+        tabs={VIEWS.map((v) => ({
+          id: v.id,
+          label: v.label,
+          count: v.id === "tasks" ? dueNow.length : v.id === "notes" ? notes.length : 0,
+        }))}
+        value={view}
+        stuck={stuck}
+        onPick={(id) => go(id as View)}
+      />
 
       {view === "today" && (
         <>
@@ -1788,7 +1777,7 @@ export default function Dashboard() {
       )}
 
       <UpdateNotice />
-      <Spotlight />
+      <PointerFx />
       {undoItem && (
         <div className="toast" role="status">
           Deleted. <button onClick={undo}>Undo</button>

@@ -1,7 +1,14 @@
 /*
- * Looks. globals.css is the Classic look; each block here only swaps tokens (colours, type, shapes) and
- * restyles the few pieces that give a look its character: header, command bar, tabs, cards, briefing.
- * Mode: data-mode="light" or "dark" pins it, "auto" follows the device.
+ * Looks. globals.css is the Classic look; each block here swaps the tokens (colours, the three fonts, shapes)
+ * and then gives the look its character: the frame (header, tabs, cards), the inside of the cards (rows,
+ * figures, chips, tables, inputs) and its own effects. Mode: data-mode="light" or "dark" pins it, "auto"
+ * follows the device.
+ *
+ * Rules every look keeps:
+ * - Colour 60/30/10: the page and cards are the look's neutrals (all tinted with one hue), ink is the text,
+ *   one accent family carries actions and highlights. No pink anywhere.
+ * - Type: three roles only (--f-head, --f-sub, --f-body); a look may give two roles one family.
+ * - Hover effects only where there is a mouse, never on text you read, and no motion with reduced motion.
  */
 :root[data-mode="light"] { color-scheme: light; }
 :root[data-mode="dark"] { color-scheme: dark; }
@@ -9,7 +16,9 @@
 /* The look switch spreads out from the clicked control (looks.ts); the old page stays still under it. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
-/* ---------- Y2K chrome: silver gloss, lilac and blue, holographic briefing ---------- */
+/* ====================================================================================== tokens */
+
+/* ---------- Y2K chrome: silver gloss, periwinkle and lilac, a tangerine signal, holographic briefing ---------- */
 :root[data-look="chrome"] {
   --bg: light-dark(#e4e8ef, #0e1016);
   --card: light-dark(#ffffff, #1a1d25);
@@ -28,32 +37,35 @@
     light-dark(#f3f5f9, #2a2f3a) 52%, light-dark(#c4cbd7, #12141a) 100%);
   --holo: linear-gradient(115deg,
     light-dark(#d6f1ff, #18283f) 0%, light-dark(#e6dcff, #2a2150) 34%,
-    light-dark(#ffdcef, #3b1e3c) 66%, light-dark(#fff1c9, #34301c) 100%);
+    light-dark(#d9fbef, #143a34) 66%, light-dark(#fff3cf, #34301c) 100%);
+  --f-head: Michroma, Inter, sans-serif;
+  --w-head: 400;
+  --f-sub: Inter, system-ui, sans-serif;
   --f-body: Inter, system-ui, -apple-system, sans-serif;
-  --f-narrow: Inter, system-ui, sans-serif;
-  --f-display: Michroma, Inter, sans-serif;
-  --w-display: 400;
+  --f-card: var(--f-head);
   --r-card: 22px;
   --r-top: 28px;
   --r-ctl: 999px;
+  --r-m: 14px;
   --card-bd: 1px solid var(--line);
   /* Shadows take the page's blue, not grey. */
   --card-sh: inset 0 1px 0 light-dark(#ffffff, #ffffff12), 0 12px 28px -18px light-dark(#2433ff59, #000000cc);
-  --alert: #ff4fb8; --on-alert: #14132b;
+  /* The signal colour is tangerine (it was pink). */
+  --alert: light-dark(#b9530b, #ffa04d); --on-alert: light-dark(#fff, #1a0f05);
   --ok: light-dark(#0a7f63, #45e0b0);
   --warn: light-dark(#a3530a, #ffbe5c);
-  --danger: light-dark(#d4246e, #ff6fa8);
-  --now: light-dark(#d4246e, #ff6fa8);
+  --danger: light-dark(#c0341d, #ff7d66);
+  --now: light-dark(#c0341d, #ff7d66);
   --up: light-dark(#0a7f63, #45e0b0);
-  --down: light-dark(#d4246e, #ff6fa8);
-  --star: light-dark(#6b4ef0, #cfc2ff);
-  --cold: #5ad8e6; --warm: #cfc2ff;
+  --down: light-dark(#c0341d, #ff7d66);
+  --star: light-dark(#4a3ad6, #cfc2ff);
+  --cold: #5ad8e6; --warm: #ffa04d;
   --k-lecture: var(--blue); --ki-lecture: light-dark(#fff, #0d1020);
   --k-electure: #cfc2ff; --ki-electure: #14132b;
   --k-exercise: light-dark(#2bb7cc, #67dcea); --ki-exercise: #0d1020;
-  --k-work: #ff4fb8; --ki-work: #14132b;
+  --k-work: light-dark(#b9530b, #ffa04d); --ki-work: light-dark(#fff, #1a0f05);
   --k-personal: light-dark(#0d1020, #eef0ff); --ki-personal: light-dark(#fff, #0d1020);
-  --k-other: light-dark(#7c8499, #8d95aa); --ki-other: light-dark(#fff, #0d1020);
+  --k-other: light-dark(#6c7489, #8d95aa); --ki-other: light-dark(#fff, #0d1020);
   --map-bg: light-dark(#dfe6f2, #0b1120);
   --map-land: light-dark(#f7f9fd, #1a1f2e);
   --map-stroke: light-dark(#b8c0d0, #343b50);
@@ -61,27 +73,7 @@
   --map-si-stroke: light-dark(#4d55a0, #a9b1ff);
   /* A soft light from the top left, like a polished surface. */
   --tex: radial-gradient(1100px 620px at 8% -8%, light-dark(#ffffffcc, #2a335a66) 0%, transparent 62%);
-  --f-num: Michroma, Inter, sans-serif;
-  --w-num: 400;
-  --num-col: 62px;
-}
-[data-look="chrome"] .top { box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1f), 0 14px 30px -20px light-dark(#2433ff66, #000); }
-[data-look="chrome"] .clock { font-size: clamp(32px, 8vw, 52px); letter-spacing: 0; }
-[data-look="chrome"] .wx-t { font-size: 30px; }
-[data-look="chrome"] h2 { font: 400 11px/1.3 var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
-[data-look="chrome"] .cmd { border-radius: 999px; box-shadow: 0 10px 26px -12px color-mix(in oklab, var(--blue) 70%, transparent); }
-[data-look="chrome"] .cmd span { color: var(--lime); }
-[data-look="chrome"] .views button { background: var(--chrome); box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1a); }
-[data-look="chrome"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 0 6px 16px -8px color-mix(in oklab, var(--blue) 80%, transparent); }
-[data-look="chrome"] .card.lime { background: var(--holo); color: var(--ink); border-color: var(--line); }
-[data-look="chrome"] .card.lime h2 { color: var(--mut); }
-[data-look="chrome"] .brief .re { border-color: var(--ink); color: var(--ink); }
-[data-look="chrome"] .brief .tabs { background: color-mix(in oklab, var(--ink) 9%, transparent); }
-[data-look="chrome"] .brief .tabs button { color: var(--ink); }
-[data-look="chrome"] .brief .tabs button.on { color: var(--lime); }
-[data-look="chrome"] .btn.add, [data-look="chrome"] .login button {
-  background: linear-gradient(180deg, color-mix(in oklab, var(--blue) 80%, #fff), var(--blue));
-  box-shadow: 0 8px 18px -10px var(--blue);
+  --num-col: 58px;
 }
 
 /* ---------- 90s skate zine: paper, thick black lines, tape and stickers ---------- */
@@ -101,15 +93,21 @@
   --on-blue: light-dark(#fff, #151515);
   --on-alert: light-dark(#fff, #151515);
   --chrome: var(--card);
+  /* Headline type, typewriter labels, plain body. */
+  --f-head: "Archivo Black", Archivo, sans-serif;
+  --w-head: 400;
+  --f-sub: "Special Elite", "Courier New", monospace;
   --f-body: Archivo, system-ui, sans-serif;
-  --f-display: "Archivo Black", Archivo, sans-serif;
-  --w-display: 400;
+  --f-tab: var(--f-head);
   --r-card: 4px;
   --r-top: 6px;
   --r-ctl: 4px;
   --r-pill: 4px;
+  --r-m: 3px;
   --card-bd: 2px solid var(--ink);
   --card-sh: 4px 4px 0 light-dark(#151515, #000);
+  --bd-in: 2px solid var(--ink);
+  --row-bd: 2px dashed color-mix(in oklab, var(--ink) 22%, transparent);
   --ok: light-dark(#1d7a3a, #5fd38a);
   --warn: light-dark(#a35a00, #ffd400);
   --danger: light-dark(#d62828, #ff5a4f);
@@ -123,7 +121,7 @@
   --k-exercise: #ffd400; --ki-exercise: #151515;
   --k-work: light-dark(#d62828, #ff5a4f); --ki-work: light-dark(#fff, #151515);
   --k-personal: light-dark(#151515, #f3eee2); --ki-personal: light-dark(#fffdf7, #151515);
-  --k-other: light-dark(#8a8270, #8f8775); --ki-other: light-dark(#fff, #151515);
+  --k-other: light-dark(#7a7262, #8f8775); --ki-other: light-dark(#fff, #151515);
   --map-bg: light-dark(#e3dccb, #0f0e0a);
   --map-land: light-dark(#fffdf7, #24221b);
   --map-stroke: light-dark(#151515, #6b6553);
@@ -131,168 +129,131 @@
   --map-si-stroke: light-dark(#151515, #ffd400);
   /* Photocopy halftone dots. */
   --tex: radial-gradient(light-dark(#1515150f, #f3eee20c) 1px, transparent 1.6px) 0 0 / 11px 11px;
-  --f-num: "Archivo Black", Archivo, sans-serif;
-  --w-num: 400;
-  --num-col: 56px;
+  --num-col: 58px;
+  /* Special Elite has one weight: never fake a bold. */
+  font-synthesis: none;
 }
-[data-look="zine"] .top { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--alert); }
-[data-look="zine"] .clock { letter-spacing: -0.02em; text-transform: uppercase; }
-[data-look="zine"] h2 { font: 400 15px/1.2 "Special Elite", "Courier New", monospace; color: var(--ink); letter-spacing: .02em; }
-[data-look="zine"] .cmd { border-radius: 4px; box-shadow: 4px 4px 0 var(--alert); }
-[data-look="zine"] .views button { background: var(--card); border: 2px solid var(--ink); font-family: var(--f-display); font-weight: 400; text-transform: uppercase; letter-spacing: .03em; }
-[data-look="zine"] .views button.on { background: var(--lime); color: var(--on-acc); border-color: var(--on-acc); box-shadow: 3px 3px 0 var(--ink); transform: rotate(-1.5deg); }
-[data-look="zine"] .views .count { border-radius: 999px; }
-/* The briefing is a yellow sticker; its label is a strip of tape. */
-[data-look="zine"] .card.lime { border-color: var(--on-acc); }
-[data-look="zine"] .brief > .head h2 {
-  display: inline-block; color: var(--on-acc); background: #fffdf7d9; padding: 2px 10px;
-  transform: rotate(-2deg); box-shadow: 0 1px 2px #0003;
-}
-[data-look="zine"] .subtabs { border: 2px solid var(--ink); }
-[data-look="zine"] .chip { border-style: solid; border-width: 2px; border-color: var(--ink); }
-[data-look="zine"] .btn.add { box-shadow: 3px 3px 0 var(--ink); }
 
-/* ---------- Streetwear: black and bone, condensed type, one orange accent ---------- */
+/* ---------- Streetwear: a black-and-white lookbook, red drop accent, mono spec labels ---------- */
 :root[data-look="street"] {
-  --bg: light-dark(#f2efe8, #0b0b0b);
-  --card: light-dark(#fbfaf6, #151515);
-  --ink: light-dark(#0b0b0b, #f2efe8);
-  --mut: light-dark(#5c574f, #a09a90);
-  --line: light-dark(#d8d2c6, #2a2a2a);
-  --blue: light-dark(#b93a08, #ff6a33);
-  --lime: #ff5a1f;
-  --alert: #ff5a1f;
-  --hi: light-dark(#b93a08, #ff6a33);
-  --deep: #0b0b0b;
-  --on-deep: #f2efe8;
-  --on-acc: #0b0b0b;
-  --on-blue: light-dark(#fff, #0b0b0b);
-  --chrome: #0b0b0b;
+  --bg: light-dark(#f2f2ef, #0a0a0a);
+  --card: light-dark(#ffffff, #131313);
+  --ink: light-dark(#0a0a0a, #f2f2ef);
+  --mut: light-dark(#575757, #a3a3a0);
+  --line: light-dark(#d9d9d5, #2c2c2c);
+  --blue: light-dark(#d0101b, #ff4136);
+  /* The highlight is an inverted block: black on the light page, white on the dark one. */
+  --lime: light-dark(#0a0a0a, #f2f2ef);
+  --on-acc: light-dark(#fff, #0a0a0a);
+  --alert: light-dark(#d0101b, #ff4136); --on-alert: light-dark(#fff, #0a0a0a);
+  --hi: light-dark(#c20e18, #ff5c52);
+  --deep: #0a0a0a;
+  --on-deep: #f2f2ef;
+  --on-blue: light-dark(#fff, #0a0a0a);
+  --chrome: var(--card);
+  --f-head: "Inter Tight", Inter, system-ui, sans-serif;
+  --w-head: 900;
+  --f-sub: "IBM Plex Mono", ui-monospace, monospace;
   --f-body: "Inter Tight", Inter, system-ui, sans-serif;
-  --f-narrow: "Inter Tight", system-ui, sans-serif;
-  --f-display: Anton, Impact, "Arial Narrow", sans-serif;
-  --w-display: 400;
-  --r-card: 2px;
-  --r-top: 2px;
-  --r-ctl: 2px;
-  --r-pill: 2px;
-  --on-alert: #0b0b0b;
-  --ok: light-dark(#1f7a4a, #5fd38a);
-  --warn: light-dark(#b93a08, #ff8a5c);
-  --danger: light-dark(#c2260c, #ff6a33);
-  --now: #ff5a1f;
-  --up: light-dark(#1f7a4a, #5fd38a);
-  --down: light-dark(#c2260c, #ff6a33);
-  --star: light-dark(#b93a08, #ff6a33);
-  --cold: light-dark(#8f897f, #6b665d); --warm: #ff5a1f;
-  --k-lecture: #ff5a1f; --ki-lecture: #0b0b0b;
-  --k-electure: light-dark(#ffb08f, #ffc2a8); --ki-electure: #0b0b0b;
-  --k-exercise: light-dark(#0b0b0b, #f2efe8); --ki-exercise: light-dark(#f2efe8, #0b0b0b);
-  --k-work: light-dark(#6b665d, #9b968c); --ki-work: light-dark(#fff, #0b0b0b);
-  --k-personal: light-dark(#cfc9bc, #4a4740); --ki-personal: light-dark(#0b0b0b, #f2efe8);
-  --k-other: light-dark(#a8a296, #3a3834); --ki-other: light-dark(#0b0b0b, #f2efe8);
-  --map-bg: light-dark(#e6e2d8, #050505);
-  --map-land: light-dark(#fbfaf6, #161616);
-  --map-stroke: light-dark(#b4aea3, #3a3a3a);
-  --map-si: light-dark(#ffe1d3, #2a1a12);
-  --map-si-stroke: light-dark(#0b0b0b, #ff6a33);
-  --f-num: Anton, Impact, sans-serif;
-  --w-num: 400;
-  --num-col: 56px;
+  --r-card: 0px;
+  --r-top: 0px;
+  --r-ctl: 0px;
+  --r-pill: 0px;
+  --r-m: 0px;
+  --card-bd: 1px solid var(--ink);
+  --card-sh: none;
+  --bd-in: 1px solid var(--ink);
+  --row-bd: 1px solid var(--line);
+  --ok: light-dark(#0f7a37, #4ade80);
+  --warn: light-dark(#a15c00, #ffb020);
+  --danger: light-dark(#c0101a, #ff5c52); --on-danger: light-dark(#fff, #0a0a0a);
+  --now: light-dark(#d0101b, #ff4136);
+  --up: light-dark(#0f7a37, #4ade80);
+  --down: light-dark(#c0101a, #ff5c52);
+  --star: light-dark(#0a0a0a, #f2f2ef);
+  --cold: light-dark(#8a8a86, #5f5f5c); --warm: light-dark(#d0101b, #ff4136);
+  --k-lecture: light-dark(#d0101b, #ff4136); --ki-lecture: light-dark(#fff, #0a0a0a);
+  --k-electure: light-dark(#0a0a0a, #f2f2ef); --ki-electure: light-dark(#fff, #0a0a0a);
+  --k-exercise: light-dark(#2449d8, #7d9bff); --ki-exercise: light-dark(#fff, #0a0a0a);
+  --k-work: light-dark(#66665f, #8f8f8a); --ki-work: light-dark(#fff, #0a0a0a);
+  --k-personal: light-dark(#bdbdb8, #4a4a47); --ki-personal: light-dark(#0a0a0a, #f2f2ef);
+  --k-other: light-dark(#e2e2de, #2f2f2d); --ki-other: light-dark(#0a0a0a, #f2f2ef);
+  --map-bg: light-dark(#e6e6e2, #050505);
+  --map-land: light-dark(#ffffff, #161616);
+  --map-stroke: light-dark(#b0b0ab, #3a3a3a);
+  --map-si: light-dark(#ffffff, #1c1c1c);
+  --map-si-stroke: light-dark(#d0101b, #ff4136);
+  /* A cutting-mat grid under everything. */
+  --tex:
+    linear-gradient(light-dark(#0000000b, #ffffff09) 1px, transparent 1px) 0 0 / 100% 48px,
+    linear-gradient(90deg, light-dark(#0000000b, #ffffff09) 1px, transparent 1px) 0 0 / 48px 100%;
+  --num-col: 60px;
 }
-/* The header is a black bar in both modes. */
-[data-look="street"] .top { color: #f2efe8; border-color: light-dark(#0b0b0b, #2e2e2e); }
-[data-look="street"] .top .date, [data-look="street"] .top .wx-d { color: #b4aea3; }
-[data-look="street"] .top .wx-t { color: #ff6a33; }
-[data-look="street"] .top .me { background: transparent; color: #f2efe8; border-color: #f2efe84d; }
-[data-look="street"] .clock { font-size: clamp(56px, 15vw, 96px); letter-spacing: 0; line-height: .9; }
-[data-look="street"] h2 { font: 700 12px/1.3 var(--f-narrow); letter-spacing: .14em; text-transform: uppercase; color: var(--mut); }
-[data-look="street"] .cmd { border-radius: 2px; box-shadow: none; border: 1px solid #f2efe833; }
-[data-look="street"] .cmd span { color: var(--lime); }
-/* Tabs are words with a line under the open one; the line slides between them (useGlide). */
-[data-look="street"] .views { gap: 2px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
-[data-look="street"] .views button {
-  background: transparent; border: 0; border-radius: 0; padding: 8px 12px; color: var(--mut);
-  font: 700 13px var(--f-narrow); letter-spacing: .12em; text-transform: uppercase;
-}
-[data-look="street"] .views button:hover { color: var(--ink); }
-[data-look="street"] .views button.on { background: transparent; color: var(--ink); box-shadow: inset 0 -3px 0 var(--lime); }
-[data-look="street"] .views.glides button.on { box-shadow: none; }
-[data-look="street"] .views .glide { display: block; top: auto !important; bottom: 0; height: 3px !important; background: var(--lime); border-radius: 0; box-shadow: none; }
-[data-look="street"] .views .count { background: var(--lime); color: var(--on-acc); }
-/* The briefing is the one inverted block on the page. */
-[data-look="street"] .card.lime { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-/* Orange on the inverted block: bright on black, deep on bone. */
-[data-look="street"] .card.lime h2 { color: light-dark(#ff6a33, #b93a08); }
-[data-look="street"] .brief .re { border-color: var(--bg); color: var(--bg); }
-[data-look="street"] .brief .ai { background: var(--lime); color: var(--on-acc); }
-[data-look="street"] .brief .tabs { background: color-mix(in oklab, var(--bg) 14%, transparent); }
-[data-look="street"] .brief .tabs button { color: var(--bg); }
-[data-look="street"] .brief .tabs button.on { background: var(--lime); color: var(--on-acc); }
-[data-look="street"] .chip { border-style: solid; }
 
-/* ---------- Grunge: flannel colours, olive, mustard and oxblood, rough headline ---------- */
+/* ---------- Grunge: a photocopied flyer, toner black, typewriter, acid green and rust ---------- */
 :root[data-look="grunge"] {
-  --bg: light-dark(#e6e0cf, #16180f);
-  --card: light-dark(#f2eddf, #20231a);
-  --ink: light-dark(#1d1f16, #ece6d3);
-  --mut: light-dark(#5a5745, #a59f88);
-  --line: light-dark(#c9c1a8, #363a2c);
-  --blue: light-dark(#8c2f2f, #e0b04a);
-  --lime: #d8a630;
-  --alert: light-dark(#8c2f2f, #d8735a);
-  --hi: light-dark(#8c2f2f, #e0b04a);
-  --deep: #1d1f16;
-  --on-deep: #ece6d3;
-  --on-acc: #1d1f16;
-  --on-blue: light-dark(#fff, #1d1f16);
-  --on-alert: light-dark(#fff, #1d1f16);
-  /* Flannel: two soft stripes crossing over the card colour. */
-  --chrome:
-    repeating-linear-gradient(90deg, light-dark(#5b6b3a1f, #8c9a5a1a) 0 22px, transparent 22px 44px),
-    repeating-linear-gradient(0deg, light-dark(#8c2f2f1a, #c4553f17) 0 22px, transparent 22px 44px),
-    var(--card);
-  --f-body: Archivo, system-ui, sans-serif;
-  --f-narrow: Oswald, "Archivo Narrow", sans-serif;
-  --f-display: Oswald, "Archivo Narrow", sans-serif;
-  --w-display: 600;
-  --r-card: 6px;
-  --r-top: 8px;
-  --r-ctl: 6px;
-  --card-sh: 0 2px 0 light-dark(#c9c1a8, #0b0c08);
-  --ok: light-dark(#4f6b1f, #a8c46a);
-  --warn: light-dark(#8a5a00, #e0b04a);
-  --danger: light-dark(#8c2f2f, #e07a5f);
-  --now: light-dark(#8c2f2f, #e07a5f);
-  --up: light-dark(#4f6b1f, #a8c46a);
-  --down: light-dark(#8c2f2f, #e07a5f);
-  --star: light-dark(#8a5a00, #e0b04a);
-  --cold: light-dark(#5b6b3a, #8c9a5a); --warm: #d8a630;
-  --k-lecture: light-dark(#8c2f2f, #d8735a); --ki-lecture: light-dark(#fff, #1d1f16);
-  --k-electure: light-dark(#c98478, #e3a08f); --ki-electure: #1d1f16;
-  --k-exercise: light-dark(#55683a, #a3b86a); --ki-exercise: light-dark(#fff, #1d1f16);
-  --k-work: #d8a630; --ki-work: #1d1f16;
-  --k-personal: light-dark(#1d1f16, #ece6d3); --ki-personal: light-dark(#f2eddf, #1d1f16);
-  --k-other: light-dark(#8a8571, #7d7864); --ki-other: light-dark(#fff, #1d1f16);
-  --map-bg: light-dark(#d8d1bc, #0e100a);
-  --map-land: light-dark(#f2eddf, #23261c);
-  --map-stroke: light-dark(#a39b80, #4a4f3a);
-  --map-si: light-dark(#efe0b4, #3a3520);
-  --map-si-stroke: light-dark(#55683a, #d8a630);
-  --f-num: Oswald, "Archivo Narrow", sans-serif;
-  --w-num: 600;
-  /* Grain, drawn once as a small tile. */
-  --tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .05 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --bg: light-dark(#d9d6cc, #0c0c0b);
+  --card: light-dark(#e9e7e0, #161614);
+  --ink: light-dark(#121211, #e8e6de);
+  --mut: light-dark(#4a4842, #a19e94);
+  --line: light-dark(#b3afa3, #33322e);
+  --blue: light-dark(#3f6b00, #b5f227);
+  --lime: #b5f227;
+  --on-acc: #121211;
+  --alert: light-dark(#a8380f, #ff6a3d); --on-alert: light-dark(#fff, #121211);
+  --hi: light-dark(#3f6b00, #b5f227);
+  --deep: #121211;
+  --on-deep: #e8e6de;
+  --on-blue: light-dark(#fff, #121211);
+  --chrome: var(--card);
+  --f-head: "Rubik Distressed", "Courier Prime", monospace;
+  --w-head: 400;
+  --f-sub: "Courier Prime", "Courier New", monospace;
+  --f-body: "Courier Prime", "Courier New", monospace;
+  --f-card: var(--f-head);
+  --r-card: 0px;
+  --r-top: 0px;
+  --r-ctl: 0px;
+  --r-pill: 0px;
+  --r-m: 0px;
+  --card-bd: 1.5px solid var(--ink);
+  --card-sh: 3px 4px 0 light-dark(#1212112e, #000000b3);
+  --bd-in: 1.5px solid var(--ink);
+  --row-bd: 1.5px dashed color-mix(in oklab, var(--ink) 40%, transparent);
+  --ok: light-dark(#2f6b00, #9be22d);
+  --warn: light-dark(#8a5300, #ffc04d);
+  --danger: light-dark(#a8200f, #ff6a3d); --on-danger: light-dark(#fff, #121211);
+  --now: light-dark(#a8380f, #ff6a3d);
+  --up: light-dark(#2f6b00, #9be22d);
+  --down: light-dark(#a8200f, #ff6a3d);
+  --star: light-dark(#121211, #e8e6de);
+  --cold: light-dark(#6b6a64, #77756d); --warm: light-dark(#a8380f, #ff6a3d);
+  --k-lecture: light-dark(#121211, #e8e6de); --ki-lecture: light-dark(#e9e7e0, #121211);
+  --k-electure: light-dark(#5c5a54, #8d8a81); --ki-electure: light-dark(#fff, #121211);
+  --k-exercise: #b5f227; --ki-exercise: #121211;
+  --k-work: light-dark(#a8380f, #ff6a3d); --ki-work: light-dark(#fff, #121211);
+  --k-personal: light-dark(#9d998d, #4a4843); --ki-personal: light-dark(#121211, #e8e6de);
+  --k-other: light-dark(#c9c5ba, #2c2b28); --ki-other: light-dark(#121211, #e8e6de);
+  --map-bg: light-dark(#cfccc2, #080807);
+  --map-land: light-dark(#e9e7e0, #1a1a18);
+  --map-stroke: light-dark(#6f6c63, #4a4843);
+  --map-si: light-dark(#f3ffd9, #1f2a0c);
+  --map-si-stroke: light-dark(#121211, #b5f227);
+  /* Photocopier streaks: faint vertical lines at uneven gaps. */
+  --tex:
+    repeating-linear-gradient(90deg, transparent 0 137px, light-dark(#0000000f, #ffffff0a) 137px 138px),
+    repeating-linear-gradient(90deg, transparent 0 211px, light-dark(#0000000a, #ffffff07) 211px 213px);
+  --num-col: 62px;
+  font-synthesis: none;
 }
-[data-look="grunge"] .clock { font-family: "Rubik Dirt", Oswald, sans-serif; font-weight: 400; letter-spacing: 0; }
-[data-look="grunge"] h2 { font: 600 14px/1.2 var(--f-narrow); letter-spacing: .07em; text-transform: uppercase; }
-[data-look="grunge"] .cmd { border-radius: 6px; box-shadow: 4px 4px 0 var(--alert); }
-[data-look="grunge"] .views button { background: var(--card); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-[data-look="grunge"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 3px 3px 0 var(--lime); }
-[data-look="grunge"] .card.lime h2 { color: #3a3520; }
+
+/* ====================================================================================== shared */
 
 /* ---------- Page texture: each look's backdrop; the sticky tab bars wear it too, so they show no band ---------- */
 body, .views, .set-nav { background: var(--tex), var(--bg); background-attachment: fixed; }
+h3 { font-family: var(--f-sub); }
+::selection { background: var(--lime); color: var(--on-acc); }
+html { scrollbar-color: color-mix(in oklab, var(--mut) 60%, transparent) transparent; }
 
 /* ---------- Sliding indicators (useGlide) ---------- */
 .glide { display: none; position: absolute; z-index: 0; pointer-events: none; }
@@ -301,6 +262,45 @@ body, .views, .set-nav { background: var(--tex), var(--bg); background-attachmen
 .subtabs .glide { display: block; background: var(--ink); border-radius: var(--r-pill); }
 .subtabs.glides > button.on { background: transparent; }
 .views > button { position: relative; z-index: 1; }
+
+/* ---------- Section tabs: the ones that don't fit go into "More" (TabBar), so the row never scrolls ---------- */
+.views { overflow: visible; flex-wrap: nowrap; }
+.views > [data-over] { display: none; }
+.views .tl { white-space: nowrap; }
+.views .more .chev { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.views .more.open .chev { transform: rotate(180deg); }
+.views .more.open { border-color: var(--ink); }
+/* The menu grows from the More button (TabBar sets --ox to where the button is). */
+.more-menu {
+  position: absolute; top: calc(100% + 2px); z-index: 20; width: min(300px, calc(100vw - 24px));
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 6px;
+  background: var(--card); border: var(--card-bd); border-radius: min(18px, var(--r-card));
+  box-shadow: 0 22px 44px -20px color-mix(in oklab, var(--ink) 55%, transparent), var(--card-sh);
+  transform-origin: var(--ox, 100%) 0; animation: menu-in .26s cubic-bezier(.3, 1.3, .5, 1) both;
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(.86) translateY(-6px); } }
+.more-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: calc(var(--r-m) * .8); background: transparent; color: var(--ink); text-align: left;
+  font: 700 15px var(--f-tab); cursor: pointer;
+}
+.more-menu button:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+.more-menu .count { background: var(--alert); color: var(--on-alert); border-radius: var(--r-pill); font-size: 12px; padding: 0 7px; line-height: 20px; }
+
+/* ---------- Phone and desktop ---------- */
+@media (max-width: 560px) {
+  .app { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .top { padding: 14px; }
+  .card { padding: 14px; }
+  .grid, .single { gap: 12px; }
+  .views { gap: 4px; }
+  .views button { padding: 6px 10px; min-height: 40px; font-size: 14px; gap: 6px; }
+  [data-look="street"] .views button { padding: 8px 10px; font-size: 12px; letter-spacing: .04em; }
+}
+@media (min-width: 1200px) {
+  .grid { gap: 18px; }
+  .card { padding: 18px 22px; }
+}
 
 /* ---------- Small motion, only where it helps ---------- */
 /* A new count springs in. */
@@ -315,16 +315,14 @@ body, .views, .set-nav { background: var(--tex), var(--bg); background-attachmen
   }
   details[open]::details-content { block-size: auto; }
 }
+/* Toggles: the knob stretches while it is pressed, then lands round. */
+.switch-ui::after { transition: transform .26s cubic-bezier(.3, 1.3, .5, 1), width .2s ease; }
+.switch:active .switch-ui::after { width: 19px; }
+.switch:active input:checked + .switch-ui::after { transform: translateX(9px); }
 /* Digits that change in place keep their width; code reads 0 and O apart. */
 .clock, .wx-t { font-variant-numeric: tabular-nums; }
 code, kbd, pre { font-variant-numeric: slashed-zero; }
 .brief p { hanging-punctuation: first; }
-
-@media (prefers-reduced-motion: reduce) {
-  details::details-content { transition: none !important; }
-  .views .count { animation: none; }
-  [data-look="zine"] .views button.on { transform: none; }
-}
 
 /* A newer build is live: a small bar at the top, out of the way of the undo toast at the bottom. */
 .update {
@@ -366,35 +364,26 @@ code, kbd, pre { font-variant-numeric: slashed-zero; }
 .lk-check path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: draw .22s ease-out .26s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .lk-mode { margin-top: 0; }
-.lk-mode > label { position: relative; z-index: 1; border-radius: var(--r-pill); padding: 7px 16px; min-height: 36px; display: inline-flex; align-items: center; font: 700 14px var(--f-narrow); cursor: pointer; transition: color .2s; }
+.lk-mode > label { position: relative; z-index: 1; border-radius: var(--r-pill); padding: 7px 16px; min-height: 36px; display: inline-flex; align-items: center; font: 700 14px var(--f-sub); cursor: pointer; transition: color .2s; }
 .lk-mode > label:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }
 .lk-mode > label.on { background: var(--ink); color: var(--bg); }
 .lk-mode.glides > label.on { background: transparent; }
 .lk-undo { margin: 12px 0 0; font-size: 14px; }
 .lk-undo .as-link { color: var(--hi); font-weight: 700; text-decoration: underline; min-height: 32px; }
-@media (prefers-reduced-motion: reduce) {
-  .lk-check circle, .lk-check path { animation: none; stroke-dashoffset: 0; }
-}
 
-/* ======================================================================================
- * One palette per look: the pieces below take their colours, type and shapes from the look's tokens,
- * so a look reaches every corner (event cards, calendar, maps, inputs), not only the header.
- * ====================================================================================== */
-::selection { background: var(--lime); color: var(--on-acc); }
-html { scrollbar-color: color-mix(in oklab, var(--mut) 60%, transparent) transparent; }
-
-/* Event cards: tinted with their type's colour; times in the look's number font. */
+/* ---------- Event cards: tinted with their type's colour ---------- */
 .sp-ev { background: color-mix(in oklab, var(--k) 8%, var(--card)); }
 .sp-ev.now { background: color-mix(in oklab, var(--k) 15%, var(--card)); box-shadow: 0 0 0 2px var(--k), 0 10px 24px -16px var(--k); }
 .sp-chip { background: color-mix(in oklab, var(--k) 8%, var(--card)); }
-.sp-time b { font: var(--w-num) 16px/1.1 var(--f-num); }
-.sp-on { color: color-mix(in oklab, var(--k) 70%, var(--ink)); }
+.sp-on { color: light-dark(color-mix(in oklab, var(--k) 38%, var(--ink)), color-mix(in oklab, var(--k) 70%, var(--ink))); }
 .sp-free { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 45%, var(--line)); }
 .wk-ev, .wk-chip, .mo-ev { border-radius: min(8px, var(--r-card)); }
 .mo-ev { border-left-color: var(--hi); }
-.st-code, .bd-fig b, .mk-price { font-family: var(--f-num); }
+/* Figures (prices, totals, temperatures) are headings: the look's heading font. */
+:is(.mk-price, .pf-top b, .ml-sums b, .st-avg b, .mu-counts b, .tr-eta-time, .ml-pay b, .ml-mini-pay) { font-family: var(--f-head); font-weight: var(--w-head); }
+.st-code { font-family: var(--f-sub); }
 
-/* Ticks everywhere: a box in the look's colours; the tick springs in when it's checked. Sizes stay as each list sets them. */
+/* Ticks everywhere: a box in the look's colours; the tick springs in when it's checked. */
 input[type="checkbox"] {
   appearance: none; border: 2px solid var(--mut); border-radius: min(6px, var(--r-card)); background: var(--card);
   display: inline-grid; place-content: center; cursor: pointer; transition: background .15s, border-color .15s;
@@ -411,9 +400,6 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 /* The ticker strip follows the card shape of the look. */
 .tape { border-radius: min(14px, var(--r-card)); }
-[data-look="zine"] .tape { border: 2px solid var(--ink); }
-[data-look="street"] .tape { border-width: 1px 0; border-radius: 0; background: transparent; }
-[data-look="grunge"] .tape { box-shadow: var(--card-sh); }
 
 /* Busy buttons turn into their own progress bar, then back. */
 :is(.brief .re, .cmd button)[aria-busy="true"] { position: relative; overflow: hidden; isolation: isolate; opacity: 1; }
@@ -435,16 +421,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .odo .dg { display: inline-block; overflow: clip; overflow-clip-margin: 4px; }
 .odo .dg i { display: inline-block; font-style: normal; animation: roll .42s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes roll { from { transform: translateY(70%); opacity: 0; } }
-[data-look="street"] .odo .dg { overflow: visible; perspective: 400px; }
-[data-look="street"] .odo .dg i { transform-origin: 50% 0; animation-name: flip; animation-duration: .5s; }
-@keyframes flip { from { transform: rotateX(-95deg); opacity: .2; } 60% { transform: rotateX(12deg); opacity: 1; } }
-[data-look="zine"] .odo .dg i { animation-name: slap; animation-timing-function: cubic-bezier(.3, 1.5, .5, 1); }
-@keyframes slap { from { transform: translateY(-45%) rotate(-9deg); opacity: 0; } }
-[data-look="grunge"] .odo .dg { overflow: visible; }
-[data-look="grunge"] .odo .dg i { animation-name: stamp; animation-duration: .5s; }
-@keyframes stamp { from { transform: scale(1.45); opacity: 0; filter: blur(3px); } }
-[data-look="chrome"] .odo .dg i { animation-name: shine; animation-duration: .5s; }
-@keyframes shine { from { transform: translateY(60%); opacity: 0; filter: blur(4px); } }
+
+/* A press leaves a ripple where it landed (PointerFx); Classic and chrome show it. */
+.rip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; display: none; z-index: 0; }
+.rip i { position: absolute; border-radius: 50%; transform: translate(-50%, -50%) scale(0); background: currentColor; opacity: .22; animation: ripple .6s cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes ripple { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 
 /* Cards and sections rise into place one after another when a tab opens. */
 @media (prefers-reduced-motion: no-preference) {
@@ -461,14 +442,61 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
-/* ---------- Y2K chrome extras: gloss on event cards, a light that runs along the card edge ---------- */
+/* ====================================================================================== Classic */
+/* Electric blue offset shadows (like the command bar), a blue marker on rows, ink ripples. */
+[data-look="classic"] .rip { display: block; }
+[data-look="classic"] .rip i { background: var(--blue); }
+[data-look="classic"] .card .list > li { position: relative; }
+[data-look="classic"] .card th { border-bottom: 2px solid var(--ink); }
+[data-look="classic"] :is(.mk-price, .bd-fig b) { letter-spacing: -.02em; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-look="classic"] .card { transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; }
+  [data-look="classic"] .card:not(.lime):not(:has(.wk, .tmap, .radar-box, .windy, .hm-box)):hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--blue); }
+  [data-look="classic"] .card .list > li::before {
+    content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px;
+    background: var(--blue); transform: scaleY(0); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  [data-look="classic"] .card .list > li:hover::before { transform: scaleY(1); }
+  [data-look="classic"] :is(.btn, .chip, .views button):active { transform: scale(.97); }
+}
+
+/* ====================================================================================== Y2K chrome */
+[data-look="chrome"] .top { box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1f), 0 14px 30px -20px light-dark(#2433ff66, #000); }
+[data-look="chrome"] .clock { font-size: clamp(32px, 8vw, 52px); letter-spacing: 0; }
+[data-look="chrome"] .wx-t { font-size: 30px; }
+[data-look="chrome"] h2 { font-size: 11px; line-height: 1.3; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; }
+[data-look="chrome"] .cmd { border-radius: 999px; box-shadow: 0 10px 26px -12px color-mix(in oklab, var(--blue) 70%, transparent); }
+[data-look="chrome"] .cmd span { color: var(--lime); }
+[data-look="chrome"] .views button { background: var(--chrome); box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff1a); font-weight: 600; }
+[data-look="chrome"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 0 6px 16px -8px color-mix(in oklab, var(--blue) 80%, transparent); }
+[data-look="chrome"] .card.lime { background: var(--holo); color: var(--ink); border-color: var(--line); }
+[data-look="chrome"] .card.lime h2 { color: var(--mut); }
+[data-look="chrome"] .brief .re { border-color: var(--ink); color: var(--ink); }
+[data-look="chrome"] .brief .tabs { background: color-mix(in oklab, var(--ink) 9%, transparent); }
+[data-look="chrome"] .brief .tabs button { color: var(--ink); }
+[data-look="chrome"] .brief .tabs button.on { color: var(--lime); }
+[data-look="chrome"] .btn.add, [data-look="chrome"] .login button {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--blue) 80%, #fff), var(--blue));
+  box-shadow: 0 8px 18px -10px var(--blue);
+}
+/* Inside the cards: glossy event cards, glass rows, glowing figures, pills with a highlight on top. */
 [data-look="chrome"] .sp-ev {
   border-radius: 14px;
   background: linear-gradient(180deg, color-mix(in oklab, var(--k) 5%, var(--card)), color-mix(in oklab, var(--k) 14%, var(--card)));
   box-shadow: inset 0 1px 0 light-dark(#fff, #ffffff14);
 }
-[data-look="chrome"] .sp-time b { font-size: 13px; letter-spacing: .02em; }
 [data-look="chrome"] .sp-ev.now { box-shadow: 0 0 0 2px var(--k), 0 10px 26px -12px var(--k); }
+[data-look="chrome"] .card .list > li { border-radius: 12px; padding-inline: 8px; margin-inline: -8px; transition: background .2s; }
+[data-look="chrome"] .card .list > li:hover { background: color-mix(in oklab, var(--blue) 7%, transparent); }
+[data-look="chrome"] :is(.mk-price, .bd-fig b, .wx-big, .nw-r-n, .pf-top b) { text-shadow: 0 0 22px color-mix(in oklab, var(--blue) 40%, transparent); }
+[data-look="chrome"] :is(.chip, .kchip, .ticker button, .sp-badge, .kind, .tr-badge, .gr-badge, .ml-tag) { box-shadow: inset 0 1px 0 light-dark(#ffffffb3, #ffffff1f); }
+[data-look="chrome"] :is(.heat button, .hm-tile) { border-radius: 10px; box-shadow: inset 0 1px 0 #ffffff59, inset 0 -8px 16px -12px #00000040; }
+[data-look="chrome"] .card th { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+[data-look="chrome"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { box-shadow: inset 0 1px 3px color-mix(in oklab, var(--blue) 18%, transparent); }
+[data-look="chrome"] .rip { display: block; }
+[data-look="chrome"] .rip i { background: light-dark(#ffffff, #cfc2ff); opacity: .5; }
+[data-look="chrome"] :focus-visible { outline-color: var(--hi); box-shadow: 0 0 0 6px color-mix(in oklab, var(--hi) 25%, transparent); }
+/* A light runs along the edge of the card under the pointer (PointerFx sets --mx/--my). */
 [data-look="chrome"] .card { position: relative; }
 [data-look="chrome"] .card::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
@@ -478,37 +506,257 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   opacity: 0; transition: opacity .25s;
 }
 [data-look="chrome"] .card:hover::after { opacity: 1; }
-[data-look="chrome"] :focus-visible { outline-color: var(--hi); box-shadow: 0 0 0 6px color-mix(in oklab, var(--hi) 25%, transparent); }
+/* Buttons catch a glare that follows the pointer (--bx/--by). */
+@media (hover: hover) {
+  [data-look="chrome"] :is(.btn, .views button, .chip, .cmd button, .subtabs > button, .tabs button, .more-menu button, .ticker button):hover {
+    background-image: radial-gradient(70px circle at var(--bx, 50%) var(--by, 50%), light-dark(#ffffffd9, #ffffff3d), transparent 75%), var(--glare-base, none);
+  }
+  [data-look="chrome"] .views button:not(.on):hover { --glare-base: var(--chrome); }
+  [data-look="chrome"] .btn.add:hover { --glare-base: linear-gradient(180deg, color-mix(in oklab, var(--blue) 80%, #fff), var(--blue)); }
+}
+[data-look="chrome"] .odo .dg i { animation-name: shine; animation-duration: .5s; }
+@keyframes shine { from { transform: translateY(60%); opacity: 0; filter: blur(4px); } }
 
-/* ---------- Skate zine extras: everything you can press is a sticker that pushes in ---------- */
+/* ====================================================================================== Skate zine */
+[data-look="zine"] .top { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--alert); }
+[data-look="zine"] .clock { letter-spacing: -0.02em; text-transform: uppercase; }
+[data-look="zine"] h2 { font-size: 15px; line-height: 1.2; font-weight: 400; color: var(--ink); letter-spacing: .02em; }
+[data-look="zine"] .cmd { border-radius: 4px; box-shadow: 4px 4px 0 var(--alert); }
+[data-look="zine"] .views button { background: var(--card); border: 2px solid var(--ink); font-weight: 400; text-transform: uppercase; letter-spacing: .03em; }
+[data-look="zine"] .views button.on { background: var(--lime); color: var(--on-acc); border-color: var(--on-acc); box-shadow: 3px 3px 0 var(--ink); transform: rotate(-1.5deg); }
+[data-look="zine"] .views .count { border-radius: 999px; }
+[data-look="zine"] .more-menu { box-shadow: 5px 5px 0 var(--ink); }
+[data-look="zine"] .more-menu button { text-transform: uppercase; font-weight: 400; }
+/* The briefing is a yellow sticker; its label is a strip of tape. */
+[data-look="zine"] .card.lime { border-color: var(--on-acc); }
+[data-look="zine"] .brief > .head h2 {
+  display: inline-block; color: var(--on-acc); background: #fffdf7d9; padding: 2px 10px;
+  transform: rotate(-2deg); box-shadow: 0 1px 2px #0003;
+}
+[data-look="zine"] .subtabs { border: 2px solid var(--ink); }
+[data-look="zine"] .btn.add { box-shadow: 3px 3px 0 var(--ink); }
+[data-look="zine"] .tape { border: 2px solid var(--ink); }
+/* Inside the cards: stickers, typewriter labels, a highlighter on rows and figures, wavy links. */
 [data-look="zine"] .sp-ev { border: 2px solid var(--ink); border-left: 8px solid var(--k); border-radius: 3px; box-shadow: 3px 3px 0 var(--ink); transition: transform .12s, box-shadow .12s; }
 [data-look="zine"] .sp-ev.now { box-shadow: 4px 4px 0 var(--k); }
 [data-look="zine"] .sp-ev:has(.sp-btn:hover) { transform: translate(-2px, -2px) rotate(-.4deg); box-shadow: 5px 5px 0 var(--ink); }
-[data-look="zine"] :is(.btn, .chip, .views button, .sp-ev, .me):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-[data-look="zine"] .views button { transition: transform .12s, box-shadow .12s; }
+[data-look="zine"] :is(.sp-badge, .kind) { border-radius: 2px; text-transform: uppercase; letter-spacing: .04em; border: 1.5px solid var(--ink); }
+[data-look="zine"] .sp-head h3 { font-family: var(--f-head); font-weight: 400; }
+[data-look="zine"] .card th { border-bottom: 2px solid var(--ink); text-transform: uppercase; font-weight: 400; }
+[data-look="zine"] .card .list > li {
+  background: linear-gradient(100deg, transparent 4px, color-mix(in oklab, var(--lime) 55%, transparent) 4px calc(100% - 4px), transparent calc(100% - 4px)) no-repeat 0 50% / 0% 70%;
+  transition: background-size .35s cubic-bezier(.3, .7, .2, 1);
+}
+[data-look="zine"] .card .list > li:hover { background-size: 100% 70%; }
+[data-look="zine"] :is(.mk-price, .bd-fig b, .pf-top b, .ml-sums b, .st-avg b) {
+  width: fit-content; padding-inline: 4px; background: linear-gradient(transparent 52%, color-mix(in oklab, var(--lime) 80%, transparent) 52% 92%, transparent 92%);
+}
+[data-look="zine"] :is(.chip, .kchip, .kpick button, .ticker button, .hm-bwchip, .ml-tag) { border: 2px solid var(--ink); border-radius: 3px; font-weight: 400; }
+[data-look="zine"] :is(.chip, .kchip, .ticker button):hover { transform: rotate(-2deg); background: var(--lime); color: var(--on-acc); }
+[data-look="zine"] .chip.on { background: var(--ink); color: var(--bg); box-shadow: 2px 2px 0 var(--alert); }
+[data-look="zine"] .ticker button.on { box-shadow: 3px 3px 0 var(--alert); }
+[data-look="zine"] :is(.heat button, .hm-tile) { border: 1.5px solid var(--ink); border-radius: 2px; }
+[data-look="zine"] .card a:not(.btn) { text-decoration: underline wavy var(--alert) 1.5px; text-underline-offset: 3px; }
+[data-look="zine"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus { background: color-mix(in oklab, var(--lime) 18%, var(--card)); }
+/* Everything you can press is a sticker that pushes in. */
+[data-look="zine"] :is(.btn, .chip, .kchip, .views button, .sp-ev, .me, .tabs button, .subtabs > button, .ticker button):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+[data-look="zine"] :is(.views button, .chip, .kchip, .ticker button) { transition: transform .12s, box-shadow .12s, background .12s; }
 [data-look="zine"] .views button:not(.on):hover { transform: rotate(1deg); }
-[data-look="zine"] .sp-badge { border-radius: 2px; text-transform: uppercase; letter-spacing: .04em; }
-[data-look="zine"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-radius: 3px; }
-[data-look="zine"] .sp-head h3 { font-family: var(--f-display); font-weight: 400; }
 [data-look="zine"] :focus-visible { outline-style: dashed; }
+/* A strip of tape holds every third card to the page. */
+[data-look="zine"] :is(.grid, .single) > .card:nth-child(3n + 1) { position: relative; }
+[data-look="zine"] :is(.grid, .single) > .card:nth-child(3n + 1)::before {
+  content: ""; position: absolute; top: -11px; left: 50%; width: 86px; height: 20px; translate: -50% 0; rotate: -3deg;
+  background: light-dark(#f6efc9cc, #f3eee233); border-inline: 2px dotted light-dark(#0000001a, #00000040); pointer-events: none;
+}
+[data-look="zine"] .odo .dg i { animation-name: slap; animation-timing-function: cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes slap { from { transform: translateY(-45%) rotate(-9deg); opacity: 0; } }
 
-/* ---------- Streetwear extras: flat bars, big numbers, square everything ---------- */
-[data-look="street"] .sp-ev { border: 0; border-left: 4px solid var(--k); border-radius: 0; background: color-mix(in oklab, var(--k) 7%, var(--card)); }
-[data-look="street"] .sp-ev.now { box-shadow: inset 0 0 0 1px var(--k); }
-[data-look="street"] .sp-time b { font-size: 21px; letter-spacing: .01em; }
-[data-look="street"] .sp-badge { border-radius: 0; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; padding: 2px 6px; }
-[data-look="street"] .sp-head h3 { letter-spacing: .12em; font-weight: 700; font-size: 13px; }
-[data-look="street"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, .wk-ev, .wk-chip, .mo-ev, .sp-free) { border-radius: 0; }
-[data-look="street"] .btn:hover, [data-look="street"] .chip:hover { background: var(--lime); color: var(--on-acc); border-color: var(--lime); }
+/* ====================================================================================== Streetwear */
+/* Frame: a lookbook page. Hairlines in ink, square everything, a live dot, numbered sections. */
+[data-look="street"] .top { border: 1px solid var(--ink); background: var(--card); }
+[data-look="street"] .clock { font-size: clamp(54px, 13vw, 92px); letter-spacing: -.045em; line-height: .88; text-transform: uppercase; }
+[data-look="street"] .date { font: 500 13px var(--f-sub); text-transform: uppercase; letter-spacing: .08em; }
+[data-look="street"] .date::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--alert); margin-right: 8px; vertical-align: 1px; animation: live 2.4s ease-in-out infinite; }
+@keyframes live { 50% { opacity: .25; } }
+[data-look="street"] .wx-t { font-size: 34px; letter-spacing: -.03em; }
+[data-look="street"] .wx-d { font: 500 12px var(--f-sub); text-transform: uppercase; letter-spacing: .06em; }
+[data-look="street"] h2 { font-size: 12px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
+[data-look="street"] .app { counter-reset: sec; }
+[data-look="street"] :is(.card > h2, .card > .head > h2)::before { counter-increment: sec; content: counter(sec, decimal-leading-zero) " / "; color: var(--alert); }
+[data-look="street"] .cmd { border-radius: 0; box-shadow: none; }
+[data-look="street"] .cmd span { color: #ff4136; }
+/* AI tags sit on the deep bar colour elsewhere; here they are red tags. */
+[data-look="street"] :is(.ai, .diy-ai) { background: var(--alert); color: var(--on-alert); }
+[data-look="street"] .cmd button { background: var(--alert); color: var(--on-alert); text-transform: uppercase; letter-spacing: .06em; font: 600 13px var(--f-sub); }
+/* Tabs: one bordered strip of segments; the open one is inverted and the block slides (useGlide). */
+[data-look="street"] .views { gap: 0; }
+[data-look="street"] .views button {
+  background: var(--card); border: 1px solid var(--ink); margin-left: -1px; border-radius: 0; color: var(--ink);
+  font-weight: 500; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 8px 14px;
+}
+[data-look="street"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: none; }
+[data-look="street"] .views.glides button.on { background: transparent; }
+[data-look="street"] .views .glide { display: block; background: var(--ink); border-radius: 0; }
+[data-look="street"] .views .count { background: var(--alert); color: var(--on-alert); font: 600 11px/18px var(--f-sub); border-radius: 0; padding: 0 5px; }
+[data-look="street"] .more-menu { border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--alert); padding: 0; gap: 0; }
+[data-look="street"] .more-menu button { border-bottom: 1px solid var(--line); font-weight: 500; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+/* The briefing is the one inverted block on the page. */
+[data-look="street"] .card.lime { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+[data-look="street"] .card.lime h2 { color: var(--bg); }
+[data-look="street"] .brief p { font-size: 18px; letter-spacing: -.01em; }
+[data-look="street"] .brief .re { border-color: var(--bg); color: var(--bg); background: transparent; }
+[data-look="street"] .brief .tabs { background: transparent; border: 1px solid color-mix(in oklab, var(--bg) 40%, transparent); padding: 0; gap: 0; }
+[data-look="street"] .brief .tabs button { color: var(--bg); font: 500 12px var(--f-sub); text-transform: uppercase; letter-spacing: .08em; }
+[data-look="street"] .brief .tabs button.on { background: var(--bg); color: var(--ink); }
+[data-look="street"] .tape { border-width: 1px 0; border-color: var(--ink); border-radius: 0; background: transparent; }
+/* Inside the cards: spec-sheet rows, mono labels, tight heavy figures, red tags. */
+[data-look="street"] .sp-ev { border: 1px solid var(--ink); border-left: 5px solid var(--k); border-radius: 0; background: var(--card); }
+[data-look="street"] .sp-ev.now { box-shadow: 4px 4px 0 var(--k); }
+[data-look="street"] .sp-time b { font-size: 15px; font-weight: 600; }
+[data-look="street"] .sp-head h3 { font-size: 12px; letter-spacing: .1em; font-weight: 600; }
+[data-look="street"] :is(.sp-badge, .kind, .tr-badge, .gr-badge, .nw-new, .fp-src, .k-task) { border-radius: 0; text-transform: uppercase; letter-spacing: .06em; font: 600 11px/1.5 var(--f-sub); padding: 1px 6px; }
+[data-look="street"] :is(.mk-price, .bd-fig b, .wx-big, .nw-r-n, .pf-top b, .ml-sums b, .st-avg b, .mu-counts b, .wm-stats dd, .bd-bal dd) { letter-spacing: -.04em; }
+[data-look="street"] :is(.mk-price .chg, .mk-num) { font-weight: 600; }
+[data-look="street"] .card th { border-bottom: 1px solid var(--ink); text-transform: uppercase; letter-spacing: .08em; font-weight: 500; }
+[data-look="street"] :is(.chip, .kchip, .kpick button, .ticker button, .hm-bwchip, .ml-tag, .subtabs > button, .tabs button) { border-radius: 0; font-family: var(--f-sub); text-transform: uppercase; letter-spacing: .06em; font-weight: 500; }
+[data-look="street"] :is(.chip, .ticker button, .kchip) { border: 1px solid var(--ink); }
+[data-look="street"] .subtabs { padding: 0; gap: 0; border: 1px solid var(--ink); }
+[data-look="street"] .subtabs .glide { border-radius: 0; }
+[data-look="street"] :is(.heat button, .hm-tile) { border-radius: 0; }
+[data-look="street"] .btn { text-transform: uppercase; letter-spacing: .06em; font: 600 13px var(--f-sub); }
+[data-look="street"] .btn.add { background: var(--alert); color: var(--on-alert); }
+[data-look="street"] .card a:not(.btn) { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* Hover: an ink wipe from the left turns controls inside out, tab labels roll over, rows get a faint wipe. */
+@media (hover: hover) {
+  [data-look="street"] :is(.btn.ghost, .chip:not(.on), .ticker button:not(.on), .kchip, .views button:not(.on), .more-menu button) {
+    background-image: linear-gradient(var(--ink), var(--ink)); background-repeat: no-repeat; background-position: 0 0; background-size: 0% 100%;
+    transition: background-size .28s cubic-bezier(.7, 0, .2, 1), color .28s;
+  }
+  [data-look="street"] :is(.btn.ghost, .chip:not(.on), .ticker button:not(.on), .kchip, .views button:not(.on), .more-menu button):hover { background-size: 100% 100%; color: var(--bg); }
+  [data-look="street"] .card .list > li { background: linear-gradient(color-mix(in oklab, var(--ink) 6%, transparent), color-mix(in oklab, var(--ink) 6%, transparent)) no-repeat 0 0 / 0% 100%; transition: background-size .3s cubic-bezier(.7, 0, .2, 1); }
+  [data-look="street"] .card .list > li:hover { background-size: 100% 100%; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-look="street"] .views button { overflow: hidden; }
+  [data-look="street"] .views button .tl { display: inline-block; text-shadow: 0 2.2em currentColor; transition: transform .34s cubic-bezier(.7, 0, .2, 1); }
+  [data-look="street"] .views button:hover .tl { transform: translateY(-2.2em); }
+}
+/* Crop marks close in on the card under the pointer. */
+[data-look="street"] .card { position: relative; }
+[data-look="street"] .card::after {
+  --c: var(--alert); content: ""; position: absolute; inset: -9px; pointer-events: none; opacity: 0;
+  transition: opacity .2s, inset .25s cubic-bezier(.3, 1.4, .5, 1);
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / 14px 2px, linear-gradient(var(--c), var(--c)) 0 0 / 2px 14px,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 14px 2px, linear-gradient(var(--c), var(--c)) 100% 0 / 2px 14px,
+    linear-gradient(var(--c), var(--c)) 0 100% / 14px 2px, linear-gradient(var(--c), var(--c)) 0 100% / 2px 14px,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 14px 2px, linear-gradient(var(--c), var(--c)) 100% 100% / 2px 14px;
+  background-repeat: no-repeat;
+}
+@media (hover: hover) { [data-look="street"] .card:hover::after { opacity: 1; inset: -5px; } }
+[data-look="street"] :is(.btn, .chip, .views button):active { transform: translateY(1px); }
+[data-look="street"] .odo .dg { overflow: visible; perspective: 400px; }
+[data-look="street"] .odo .dg i { transform-origin: 50% 0; animation-name: flip; animation-duration: .5s; }
+@keyframes flip { from { transform: rotateX(-95deg); opacity: .2; } 60% { transform: rotateX(12deg); opacity: 1; } }
 
-/* ---------- Grunge extras: worn edges, stamped labels ---------- */
-[data-look="grunge"] .sp-ev { border-radius: 4px; border-left-width: 7px; box-shadow: 0 2px 0 light-dark(#c9c1a8, #0b0c08); }
-[data-look="grunge"] .sp-badge { border-radius: 3px; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-narrow); }
-[data-look="grunge"] .sp-head h3 { font-family: var(--f-narrow); font-weight: 600; letter-spacing: .08em; }
-[data-look="grunge"] .sp-time b { font-size: 18px; }
+/* ====================================================================================== Grunge */
+/* Frame: torn-out photocopies taped to a wall. Typewriter everywhere, distressed headlines, grain. */
+[data-look="grunge"] .top { border: 1.5px solid var(--ink); background: var(--card); box-shadow: var(--card-sh); }
+[data-look="grunge"] .clock { font-size: clamp(50px, 12vw, 84px); letter-spacing: -.01em; line-height: .9; }
+[data-look="grunge"] :is(.date, .wx-d) { text-transform: uppercase; letter-spacing: .04em; }
+[data-look="grunge"] h2 {
+  font-size: 20px; line-height: 1.1; color: var(--ink); width: fit-content; padding: 0 4px; margin-left: -4px;
+  background: linear-gradient(transparent 58%, light-dark(color-mix(in oklab, var(--lime) 75%, transparent), color-mix(in oklab, var(--lime) 38%, transparent)) 58% 90%, transparent 90%);
+}
+[data-look="grunge"] .cmd { border-radius: 0; box-shadow: 4px 4px 0 var(--alert); }
+[data-look="grunge"] .cmd span { color: var(--lime); }
+[data-look="grunge"] .views button { background: var(--card); border: 1.5px solid var(--ink); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+[data-look="grunge"] .views button.on { background: var(--ink); color: var(--bg); box-shadow: 3px 3px 0 var(--lime); }
+[data-look="grunge"] .more-menu { box-shadow: 4px 5px 0 var(--ink); }
+[data-look="grunge"] .more-menu button { text-transform: uppercase; }
+[data-look="grunge"] .card.lime { background: var(--card); color: var(--ink); border-color: var(--ink); }
+[data-look="grunge"] .card.lime h2 { color: var(--ink); }
+[data-look="grunge"] .brief .re { border-color: var(--ink); color: var(--ink); }
+[data-look="grunge"] .brief .tabs { background: transparent; border: 1.5px solid var(--ink); padding: 0; }
+[data-look="grunge"] .brief .tabs button { color: var(--ink); }
+[data-look="grunge"] .brief .tabs button.on { background: var(--ink); color: var(--bg); }
+[data-look="grunge"] .tape { box-shadow: var(--card-sh); border: 1.5px solid var(--ink); }
+/* Inside: stamped badges, typed tables, X instead of a tick, an acid marker on titles. */
+[data-look="grunge"] .sp-ev { border: 1.5px solid var(--ink); border-left: 7px solid var(--k); border-radius: 0; box-shadow: 2px 3px 0 light-dark(#12121129, #000000a6); }
+[data-look="grunge"] .sp-head h3 { font-weight: 700; letter-spacing: .06em; }
+[data-look="grunge"] :is(.sp-badge, .kind, .tr-badge, .gr-badge, .nw-new, .k-task) { border-radius: 0; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; outline: 1.5px solid currentColor; outline-offset: -3px; padding: 2px 7px; rotate: -2deg; }
+[data-look="grunge"] :is(.mk-price, .bd-fig b, .pf-top b, .ml-sums b, .st-avg b) { width: fit-content; }
+[data-look="grunge"] .card th { border-bottom: 1.5px solid var(--ink); text-transform: uppercase; letter-spacing: .06em; }
+[data-look="grunge"] :is(.chip, .kchip, .kpick button, .ticker button, .hm-bwchip, .ml-tag, .subtabs > button, .tabs button) { border-radius: 0; text-transform: uppercase; letter-spacing: .03em; }
+[data-look="grunge"] :is(.chip, .ticker button, .kchip) { border: 1.5px solid var(--ink); }
+[data-look="grunge"] :is(.heat button, .hm-tile) { border-radius: 0; outline: 1px solid color-mix(in oklab, var(--ink) 50%, transparent); outline-offset: -1px; }
+[data-look="grunge"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-width: 0 0 1.5px; border-radius: 0; background: transparent; }
+[data-look="grunge"] .card a:not(.btn) { text-decoration-thickness: 2px; text-decoration-color: var(--lime); text-underline-offset: 2px; }
+[data-look="grunge"] .card .list > li:hover { background: color-mix(in oklab, var(--lime) 16%, transparent); }
+[data-look="grunge"] input[type="checkbox"] { border-radius: 0; border-color: var(--ink); }
+[data-look="grunge"] input[type="checkbox"]:checked { background: var(--card); border-color: var(--ink); }
+[data-look="grunge"] input[type="checkbox"]::before { background: var(--alert); width: 13px; height: 13px; clip-path: polygon(14% 0, 50% 36%, 86% 0, 100% 14%, 64% 50%, 100% 86%, 86% 100%, 50% 64%, 14% 100%, 0 86%, 36% 50%, 0 14%); }
+/* Tape on the top corners of every card. */
+[data-look="grunge"] .card { position: relative; }
+[data-look="grunge"] .card::before, [data-look="grunge"] .card::after {
+  content: ""; position: absolute; top: -9px; width: 58px; height: 18px; pointer-events: none;
+  background: light-dark(#f4f2ea9e, #e8e6de26); box-shadow: 0 1px 1px light-dark(#0000001f, #00000066);
+}
+[data-look="grunge"] .card::before { left: -8px; rotate: -32deg; }
+[data-look="grunge"] .card::after { right: -8px; rotate: 30deg; }
+[data-look="grunge"] .card.lime::before, [data-look="grunge"] .card.lime::after { background: color-mix(in oklab, var(--lime) 55%, transparent); }
+/* Hover: a misprint (two inks slip apart) on what you can press; press: stamp it down. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-look="grunge"] :is(.btn, .chip, .kchip, .views button, .ticker button, .more-menu button, .subtabs > button):hover {
+    text-shadow: 2px 0 0 color-mix(in oklab, var(--alert) 80%, transparent), -2px 0 0 color-mix(in oklab, var(--lime) 80%, transparent);
+    animation: jitter .3s steps(2) 1;
+  }
+}
+@keyframes jitter { 0% { translate: 1px -1px; } 50% { translate: -1px 1px; } 100% { translate: 0 0; } }
+[data-look="grunge"] :is(.btn, .chip, .kchip, .views button, .sp-ev, .ticker button):active { transform: translate(1px, 2px) scale(.98); box-shadow: none; }
+/* Grain over the whole page, shuffled a few times a second like a copier's drum. */
+[data-look="grunge"] body::after {
+  content: ""; position: fixed; inset: -60px; z-index: 60; pointer-events: none; opacity: .1; mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-look="grunge"][data-mode="dark"] body::after { mix-blend-mode: screen; opacity: .14; }
+@media (prefers-color-scheme: dark) { :root[data-look="grunge"][data-mode="auto"] body::after { mix-blend-mode: screen; opacity: .14; } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-look="grunge"] body::after { animation: grain .9s steps(3) infinite; }
+  /* Cards come up like a bad copy: a flicker, then solid. */
+  [data-look="grunge"] :is(.grid, .single) > * { animation-name: xerox; animation-duration: .5s; animation-timing-function: steps(5); }
+}
+@keyframes grain { 0% { translate: 0 0; } 33% { translate: -23px 17px; } 66% { translate: 19px -31px; } 100% { translate: 0 0; } }
+@keyframes xerox { 0% { opacity: 0; } 30% { opacity: .7; } 45% { opacity: .2; } 70% { opacity: .85; } 100% { opacity: 1; } }
+[data-look="grunge"] .odo .dg { overflow: visible; }
+[data-look="grunge"] .odo .dg i { animation-name: stamp; animation-duration: .5s; }
+@keyframes stamp { from { transform: scale(1.45); opacity: 0; filter: blur(3px); } }
 
+/* ====================================================================================== charts per look */
+[data-look="chrome"] .bigchart .line { stroke-width: 2.5; filter: drop-shadow(0 6px 8px color-mix(in oklab, currentColor 40%, transparent)); }
+[data-look="chrome"] .bigchart .area { opacity: .14; }
+[data-look="chrome"] .bigchart .tip { border-radius: 12px; box-shadow: 0 10px 24px -12px color-mix(in oklab, var(--blue) 60%, transparent); }
+[data-look="zine"] .bigchart .line { stroke-width: 3; stroke-linecap: square; }
+[data-look="zine"] .bigchart .grid { stroke: var(--ink); stroke-dasharray: 2 6; opacity: .45; }
+[data-look="zine"] .bigchart .tip { background: var(--card); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; box-shadow: 3px 3px 0 var(--ink); }
+[data-look="street"] .bigchart .line { stroke-width: 1.5; }
+[data-look="street"] .bigchart .area { opacity: .05; }
+[data-look="street"] .bigchart .grid { stroke: color-mix(in oklab, var(--ink) 22%, transparent); }
+[data-look="street"] .bigchart .base { stroke: var(--alert); opacity: 1; }
+[data-look="street"] .bigchart .tip { border-radius: 0; text-transform: uppercase; letter-spacing: .04em; }
+[data-look="grunge"] .bigchart .line { stroke-width: 2.5; stroke-linejoin: miter; }
+[data-look="grunge"] .bigchart .area { opacity: .12; }
+[data-look="grunge"] .bigchart .grid { stroke: var(--ink); stroke-dasharray: 1 3; opacity: .5; }
+[data-look="grunge"] .bigchart .tip { border-radius: 0; background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); box-shadow: 3px 3px 0 var(--lime); }
+
+/* ====================================================================================== reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  .odo .dg i, :is(.brief .re, .cmd button)[aria-busy="true"]::before { animation: none; }
+  details::details-content { transition: none !important; }
+  .views .count, .more-menu, .odo .dg i, .rip, :is(.brief .re, .cmd button)[aria-busy="true"]::before, [data-look="street"] .date::before { animation: none; }
   :is(.brief .re, .cmd button)[aria-busy="true"]::before { transform: scaleX(.5); }
-  [data-look="zine"] .sp-ev:has(.sp-btn:hover), [data-look="zine"] .views button:not(.on):hover { transform: none; }
+  .lk-check circle, .lk-check path { animation: none; stroke-dashoffset: 0; }
+  [data-look="zine"] .views button.on { transform: none; }
+  [data-look="zine"] :is(.sp-ev:has(.sp-btn:hover), .views button:not(.on):hover, .chip:hover, .kchip:hover, .ticker button:hover) { transform: none; }
+  .switch-ui::after { transition: none; }
 }

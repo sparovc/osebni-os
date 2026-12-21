@@ -3122,5 +3122,37 @@ console.log("Cene goriva: OK");
   for (const [look, body] of Object.entries(blocks)) for (const r of roles) assert.ok(body.includes(`${r}:`), `${look} ${r}`);
   assert.ok(Object.values(KIND_META).every((k) => k.color.startsWith("var(--k-") && k.ink.startsWith("var(--ki-")));
   assert.ok(!/#ff4fa3/i.test(globals), "Classic keeps no pink");
+  // Type: every look names its three fonts, and each one it names is loaded (Archivo comes with the page).
+  for (const [look, body] of Object.entries(blocks)) {
+    const fams = ["--f-head", "--f-sub", "--f-body"].map((t) => {
+      const m = body.match(new RegExp(`${t}:\\s*("?)([^",;]+)\\1`));
+      assert.ok(m, `${look} ${t}`);
+      return m![2].trim();
+    });
+    const fonts = LOOKS.find((l) => l.id === look)!.fonts ?? "";
+    for (const f of fams) assert.ok(f === "Archivo" || f === "Archivo Narrow" || fonts.includes(`family=${f.replace(/ /g, "+")}`), `${look} loads ${f}`);
+    assert.ok(new Set(fams).size <= 3);
+  }
+  // No rule names a font of its own: everything goes through the three roles.
+  for (const [name, text] of [["globals", globals], ["looks", css]] as const) {
+    for (const m of text.matchAll(/(?<![-\w])font-family:\s*([^;}]+)/g)) assert.ok(/^(var\(--f-(head|sub|body|tab|card)\)|inherit)/.test(m[1].trim()), `${name}: font-family ${m[1]}`);
+    for (const m of text.matchAll(/(?<![-\w])font:\s*([^;}]+)/g)) assert.ok(/(var\(--f-(head|sub|body|tab|card)\)|inherit)( !important)?$/.test(m[1].trim()), `${name}: font ${m[1]}`);
+  }
+  // No pink in any look, chart or map colour (hue 285°–345°, clearly saturated).
+  const pinkish = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    if (d === 0) return false;
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+    return sat > 0.35 && l > 0.25 && l < 0.92 && h >= 285 && h <= 345;
+  };
+  const files = ["../src/app/globals.css", "../src/app/looks.css", "../src/lib/looks.ts", "../src/lib/calendars.ts", "../src/lib/spinColor.ts", "../src/components/Portfolio.tsx", "../src/components/TrafficMap.tsx", "../src/components/SpinMap.tsx"];
+  for (const f of files) {
+    const text = readFileSync(new URL(f, import.meta.url), "utf8");
+    for (const m of text.matchAll(/#([0-9a-f]{6})\b/gi)) assert.ok(!pinkish(`#${m[1].toLowerCase()}`), `${f}: #${m[1]} is pink`);
+  }
+  assert.ok(pinkish("#ff4fb8") && pinkish("#e24d8b") && !pinkish("#ff6a3d") && !pinkish("#cfc2ff") && !pinkish("#7c86ff"));
 }
 console.log("Videzi: OK");
