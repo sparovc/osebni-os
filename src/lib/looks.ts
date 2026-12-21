@@ -3,7 +3,7 @@
  * follows the device unless the user picks one. Kept per device in localStorage, applied before paint.
  */
 
-export type LookId = "classic" | "chrome" | "zine" | "street" | "grunge";
+export type LookId = "classic" | "chrome" | "zine" | "street" | "grunge" | "collage";
 export type Mode = "auto" | "light" | "dark";
 
 export type Look = {
@@ -30,7 +30,7 @@ export const LOOKS: Look[] = [
     id: "chrome",
     name: "Y2K chrome",
     blurb: "Silver gloss, periwinkle and lilac, a light that follows your pointer.",
-    fonts: "family=Michroma&family=Inter:wght@400;500;600;700;800",
+    fonts: "family=Syncopate:wght@400;700&family=Inter:wght@400;500;600;700;800",
     light: ["#e4e8ef", "#ffffff", "#2433ff", "#c9b8ff"],
     dark: ["#0e1016", "#1a1d25", "#8b95ff", "#c9b8ff"],
   },
@@ -57,6 +57,14 @@ export const LOOKS: Look[] = [
     fonts: "family=Rubik+Distressed&family=Courier+Prime:wght@400;700",
     light: ["#d9d6cc", "#e9e7e0", "#121211", "#b5f227"],
     dark: ["#0c0c0b", "#161614", "#b5f227", "#ff6a3d"],
+  },
+  {
+    id: "collage",
+    name: "Collage",
+    blurb: "Clippings from newspapers and magazines: cut-out headlines, a ransom-note clock, tape and a red pen.",
+    fonts: "family=Playfair+Display:ital,wght@0,900;1,900&family=Oswald:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600",
+    light: ["#dcd8ce", "#f6f3ec", "#141414", "#c3201a"],
+    dark: ["#171614", "#24221f", "#ece6d8", "#ff6150"],
   },
 ];
 

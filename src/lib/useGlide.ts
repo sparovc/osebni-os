@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 
 /**
  * A sliding indicator for a row of tabs: the container holds `<i className="glide" />` and buttons with
- * aria-selected / aria-current / aria-checked, or labels around radios. When the choice changes, the indicator's front
+ * aria-selected / aria-pressed / aria-current / aria-checked, or labels around radios. When the choice changes, the indicator's front
  * edge moves first and the back catches up, so it stretches toward the new tab, then settles. Pass the
  * selected id as `key`.
  */
@@ -18,7 +18,7 @@ export function useGlide<T extends HTMLElement>(key: string) {
     const place = (animate: boolean) => {
       const bar = box.querySelector<HTMLElement>(":scope > .glide");
       const on = box.querySelector<HTMLElement>(
-        ':scope > [aria-selected="true"], :scope > [aria-current="page"], :scope > [aria-checked="true"], :scope > :has(> input:checked)',
+        ':scope > [aria-selected="true"], :scope > [aria-pressed="true"], :scope > [aria-current="page"], :scope > [aria-checked="true"], :scope > :has(> input:checked)',
       );
       if (!bar) return;
       if (!on) {

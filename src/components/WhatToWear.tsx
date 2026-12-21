@@ -9,6 +9,7 @@ import {
   type WearItem,
 } from "@/lib/outfit";
 import { photoUrl } from "./Wardrobe";
+import Seg from "./Seg";
 
 type Cond = {
   low: number;
@@ -100,7 +101,7 @@ export default function WhatToWear({ onWardrobe }: { onWardrobe?: () => void }) 
             </span>
           )}
         </h2>
-        <div className="tabs" role="tablist" aria-label="Outfit for">
+        <Seg value={forDay} role="tablist" aria-label="Outfit for">
           {(["today", "tomorrow"] as const).map((k) => (
             <button
               key={k}
@@ -112,7 +113,7 @@ export default function WhatToWear({ onWardrobe }: { onWardrobe?: () => void }) 
               {k === "today" ? "Today" : "Tomorrow"}
             </button>
           ))}
-        </div>
+        </Seg>
       </div>
       {!r ? (
         <p className="muted">Checking the weather…</p>

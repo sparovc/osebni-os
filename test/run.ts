@@ -3132,6 +3132,9 @@ console.log("Cene goriva: OK");
     const fonts = LOOKS.find((l) => l.id === look)!.fonts ?? "";
     for (const f of fams) assert.ok(f === "Archivo" || f === "Archivo Narrow" || fonts.includes(`family=${f.replace(/ /g, "+")}`), `${look} loads ${f}`);
     assert.ok(new Set(fams).size <= 3);
+    // Only fonts checked by eye for a real €, %, ° and č š ž (Michroma drew € as an O and % as 0/0).
+    const checked = ["Archivo", "Archivo Narrow", "Inter", "Syncopate", "Archivo Black", "Special Elite", "Inter Tight", "IBM Plex Mono", "Rubik Distressed", "Courier Prime", "Playfair Display", "Oswald", "Newsreader"];
+    for (const f of fams) assert.ok(checked.includes(f), `${look}: ${f} not checked for € % ° č š ž`);
   }
   // No rule names a font of its own: everything goes through the three roles.
   for (const [name, text] of [["globals", globals], ["looks", css]] as const) {
