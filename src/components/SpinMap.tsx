@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import type { Map as LMap } from "leaflet";
 import { spinColor } from "@/lib/spinColor";
 import type { SpinIncident } from "./Spin";
+import { cssColor } from "@/lib/looks";
 
 /** Call-outs as coloured dots, with the search circle around the user (or home). */
 export default function SpinMap({
@@ -76,7 +77,7 @@ export default function SpinMap({
         if (km)
           L.circle(center, {
             radius: km * 1000,
-            color: "#ff4fa3",
+            color: cssColor("--alert", "#f2600c"),
             weight: 1,
             fill: false,
             dashArray: "4 4",

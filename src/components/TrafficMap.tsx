@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import type { Map as LMap, LatLngBoundsExpression } from "leaflet";
 import type { Severity, TrafficView } from "@/lib/promet";
+import { cssColor } from "@/lib/looks";
 
 const COLOR: Record<Severity, string> = {
   closed: "#e5243b",
@@ -108,9 +109,9 @@ export default function TrafficMap({
       if (here) {
         L.circleMarker(here, {
           radius: 7,
-          color: "#fff",
+          color: cssColor("--card", "#fff"),
           weight: 3,
-          fillColor: "#1c7cff",
+          fillColor: cssColor("--blue", "#1c7cff"),
           fillOpacity: 1,
         })
           .bindPopup(box("You", ["Your current position"]))
@@ -118,9 +119,9 @@ export default function TrafficMap({
       }
       L.circleMarker(t.homeAt, {
         radius: 8,
-        color: "#fff",
+        color: cssColor("--card", "#fff"),
         weight: 3,
-        fillColor: "#ff4fa3",
+        fillColor: cssColor("--alert", "#f2600c"),
         fillOpacity: 1,
       })
         .bindPopup(box(t.home || "Home", ["Your home"]))
@@ -194,11 +195,11 @@ export default function TrafficMap({
           Camera
         </li>
         <li>
-          <i style={{ background: "#1c7cff", borderColor: "#fff" }} />
+          <i style={{ background: "var(--blue)", borderColor: "var(--card)" }} />
           You
         </li>
         <li>
-          <i style={{ background: "#ff4fa3", borderColor: "#fff" }} />
+          <i style={{ background: "var(--alert)", borderColor: "var(--card)" }} />
           Home
         </li>
         <li className="tmap-view">

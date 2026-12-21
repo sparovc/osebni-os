@@ -80,6 +80,18 @@ export function currentLook(): { look: LookId; mode: Mode } {
   return { look: isLook(d?.dataset.look) ? d!.dataset.look : "classic", mode: isMode(d?.dataset.mode) ? d!.dataset.mode : "auto" };
 }
 
+/** A look colour as the browser resolved it, for code that can't take CSS variables (map markers). */
+export function cssColor(name: string, fallback: string) {
+  if (typeof document === "undefined" || !document.body) return fallback;
+  // Resolved through an element, so light-dark() and var() chains come back as a plain rgb().
+  const el = document.createElement("i");
+  el.style.color = `var(${name}, ${fallback})`;
+  document.body.appendChild(el);
+  const c = getComputedStyle(el).color;
+  el.remove();
+  return c || fallback;
+}
+
 /** Whether the page shows its dark version now: Dark picked, or Auto on a dark device. */
 export function darkNow() {
   const m = document.documentElement.dataset.mode;

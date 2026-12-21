@@ -3,13 +3,14 @@ export const KINDS = ["lecture", "electure", "exercise", "work", "personal"] as 
 export type Kind = (typeof KINDS)[number];
 export type KindOrOther = Kind | "other";
 
+/** Colours are CSS variables, so each look (app/looks.css) paints event types in its own palette. */
 export const KIND_META: Record<KindOrOther, { label: string; color: string; ink: string }> = {
-  lecture: { label: "Lecture", color: "#2433ff", ink: "#ffffff" },
-  electure: { label: "E-lecture", color: "#8b5cf6", ink: "#ffffff" },
-  exercise: { label: "Exercise / seminar", color: "#14884a", ink: "#ffffff" },
-  work: { label: "Work", color: "#ff4fa3", ink: "#111114" },
-  personal: { label: "Personal", color: "#f5b301", ink: "#111114" },
-  other: { label: "Other calendars", color: "#6b7280", ink: "#ffffff" },
+  lecture: { label: "Lecture", color: "var(--k-lecture)", ink: "var(--ki-lecture)" },
+  electure: { label: "E-lecture", color: "var(--k-electure)", ink: "var(--ki-electure)" },
+  exercise: { label: "Exercise / seminar", color: "var(--k-exercise)", ink: "var(--ki-exercise)" },
+  work: { label: "Work", color: "var(--k-work)", ink: "var(--ki-work)" },
+  personal: { label: "Personal", color: "var(--k-personal)", ink: "var(--ki-personal)" },
+  other: { label: "Other calendars", color: "var(--k-other)", ink: "var(--ki-other)" },
 };
 export const ALL_KINDS: KindOrOther[] = [...KINDS, "other"];
 
