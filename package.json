@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "TZ=UTC tsx test/run.ts",
+    "test": "TZ=UTC tsx test/run.ts && TZ=UTC tsx test/widget.ts",
     "vapid": "web-push generate-vapid-keys"
   },
   "dependencies": {

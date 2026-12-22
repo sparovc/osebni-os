@@ -9,14 +9,21 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
+  // The number on the app's icon: tasks overdue or due today (only sent when it's on in Settings → Widgets).
+  const count = typeof data.badge === "number" && "setAppBadge" in self.navigator
+    ? (data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {})
+    : Promise.resolve();
   event.waitUntil(
-    self.registration.showNotification(data.title || "Personal OS", {
-      body: data.body || "",
-      tag: data.tag,
-      icon: "/apple-icon.png",
-      badge: "/apple-icon.png",
-      data: { url: data.url || "/" },
-    }),
+    Promise.all([
+      count,
+      self.registration.showNotification(data.title || "Personal OS", {
+        body: data.body || "",
+        tag: data.tag,
+        icon: "/apple-icon.png",
+        badge: "/apple-icon.png",
+        data: { url: data.url || "/" },
+      }),
+    ]),
   );
 });
 

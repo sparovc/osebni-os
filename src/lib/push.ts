@@ -25,13 +25,20 @@ export async function sendToUser(userId: string, msg: PushMessage) {
   const sql = await db();
   const subs = await sql<{ endpoint: string; p256dh: string; auth: string }[]>`
     select endpoint, p256dh, auth from push_subscriptions where user_id = ${userId}`;
+  if (!subs.length) return 0;
+  // The number on the app's icon (tasks overdue or due today), updated with every notification.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(new Date());
+  const [b] = await sql<{ badge_on: boolean; n: number }[]>`
+    select u.app_badge as badge_on, (select count(*)::int from tasks t where t.user_id = u.id and not t.done and t.day is not null and t.day <= ${today}::date) as n
+    from users u where u.id = ${userId}`;
+  const badge = b?.badge_on ? b.n : undefined;
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title: msg.title, body: msg.body.slice(0, 900), url: msg.url ?? "/", tag: msg.tag }),
+          JSON.stringify({ title: msg.title, body: msg.body.slice(0, 900), url: msg.url ?? "/", tag: msg.tag, badge }),
           { TTL: 60 * 60, urgency: "normal" },
         );
         sent++;
