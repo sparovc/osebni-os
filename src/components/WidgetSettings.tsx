@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LOOKS, currentLook, isLook, type LookId, type Mode } from "@/lib/looks";
-import { widgetScript } from "@/lib/widgetScript";
+import { WIDGET_CHOICES, widgetScript } from "@/lib/widgetScript";
 
 type State = { key: { made: string | null; used: string | null } | null; badge: boolean };
 
@@ -83,6 +83,12 @@ export default function WidgetSettings() {
       setMsg({ text: "Script copied. Paste it into a new script in Scriptable." });
     });
 
+  const copyWord = (w: string) =>
+    run(async () => {
+      await navigator.clipboard.writeText(w);
+      setMsg({ text: `Copied “${w}”. Paste it into the widget's Parameter.` });
+    });
+
   const badge = (on: boolean) =>
     run(async () => {
       setSt(await api("PATCH", { badge: on }));
@@ -96,8 +102,8 @@ export default function WidgetSettings() {
     <section className="card" id="set-widgets">
       <h2>Home screen widgets</h2>
       <p className="muted small">
-        On iPhone, the free Scriptable app puts Personal OS on your Home Screen and Lock Screen: the next events, tasks
-        due, weather and what&apos;s left of the budget, in this device&apos;s look.
+        On iPhone, the free Scriptable app puts Personal OS on your Home Screen and Lock Screen, in this device&apos;s
+        look: your day, or just the weather, money, exams, shopping list, notes, news, fuel prices or what to wear.
       </p>
       {st?.key && (
         <p className="small">
@@ -169,14 +175,38 @@ export default function WidgetSettings() {
           <li>
             Lock Screen: touch and hold it, tap Customize, then Lock Screen, tap the widget row and pick Scriptable.
           </li>
-          <li>
-            Optional: in Edit Widget, the Parameter <i>schedule</i>, <i>tasks</i>, <i>weather</i> or <i>budget</i> shows
-            only that.
-          </li>
+          <li>Optional: in Edit Widget, type a word from the list below in Parameter to choose what it shows.</li>
         </ol>
+        <p className="small muted">
+          Made your script before this list was here? Make a new key and script and paste it over the old one in
+          Scriptable: every widget then gets these choices and the iOS 27 extra large size.
+        </p>
         <p className="small muted">
           iOS decides when a widget refreshes, about every 15 to 30 minutes, and again when an event starts. Tapping a
           widget opens the site in Safari. With no connection, the widget keeps the last data and says so.
+        </p>
+      </details>
+
+      <details className="help">
+        <summary>What a widget can show</summary>
+        <dl className="wg-choices">
+          {WIDGET_CHOICES.map((c) => (
+            <div key={c.id}>
+              <dt>
+                <button className="chip" onClick={() => copyWord(c.id)} title="Copy the word" disabled={busy}>
+                  {c.id}
+                </button>
+              </dt>
+              <dd>{c.what}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="small muted">
+          Mix several with commas, such as <i>weather, tasks, notes</i>: a medium widget puts the first on the left and
+          the rest on the right, a large one shows them one under another. Slovenian words work too (vreme, urnik,
+          opravila, denar, izpiti, nakupi, zapiski, novice, gorivo, oblačila). On the Lock Screen, <i>weather</i>,{" "}
+          <i>tasks</i>, <i>money</i>, <i>study</i> and <i>schedule</i> change what it shows. Running the script in
+          Scriptable lets you preview each one.
         </p>
       </details>
 

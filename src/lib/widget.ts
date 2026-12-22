@@ -129,4 +129,116 @@ export type WidgetData = {
   } | null;
   budget: { left: number; limit: number; perDay: number | null } | null;
   exam: { title: string; inDays: number } | null;
+  // Only when asked for with ?parts=…
+  forecast?: WidgetForecast | null;
+  /** What to wear today, from the user's wardrobe: "Puffer jacket, hoodie and beanie". */
+  wear?: string | null;
+  money?: {
+    spent: number;
+    daysLeft: number;
+    top: ReturnType<typeof topCategories>;
+    recent: ReturnType<typeof recentMoves>;
+    /** Money on the accounts now, when the plan says or it can be worked out. */
+    balance: number | null;
+  } | null;
+  portfolio?: { value: number; dayEur: number; dayPct: number | null; plPct: number | null } | null;
+  exams?: { title: string; inDays: number; date: string; time: string | null; place: string | null }[];
+  notes?: { text: string; pinned: boolean }[];
+  kitchen?: ReturnType<typeof pickKitchen> | null;
+  news?: { title: string; source: string; level: number }[];
+  fuel?: {
+    /** Typical price today, €/l. */
+    petrol: number | null;
+    diesel: number | null;
+    /** The cheapest station near home for each. */
+    near: { kind: "petrol" | "diesel"; name: string; price: number; km: number }[];
+  } | null;
 };
+
+/**
+ * What else a widget can ask for with ?parts=…, so each widget loads only what it shows. Without the
+ * parameter (scripts made before these existed) the answer is what it always was.
+ */
+export const WIDGET_PARTS = ["forecast", "wear", "money", "portfolio", "exams", "notes", "kitchen", "news", "fuel"] as const;
+export type WidgetPart = (typeof WIDGET_PARTS)[number];
+
+export function parseParts(q: string | null): Set<WidgetPart> {
+  const ok = new Set<string>(WIDGET_PARTS);
+  return new Set((q ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s): s is WidgetPart => ok.has(s)));
+}
+
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const weekday = (day: string) => WD[new Date(`${day}T12:00:00Z`).getUTCDay()];
+
+export type WidgetForecast = {
+  /** The next hours, one an hour: "14" (local hour), symbol, °C, mm of rain. */
+  hours: { hour: string; symbol: string; temp: number | null; rain: number | null }[];
+  /** The next days from tomorrow: "Wed", symbol, low, high, chance of rain. */
+  days: { day: string; symbol: string; low: number | null; high: number | null; rainPct: number | null }[];
+};
+
+type HourIn = { time: string; temp: number | null; icon: string; rain: number | null };
+type DayIn = { date: string; min: number | null; max: number | null; icon: string; rainChance?: number | null };
+
+/** The forecast a widget shows: up to 12 hours from now and up to 6 days after today. */
+export function pickForecast(hours: HourIn[], days: DayIn[], now: Date, today: string): WidgetForecast {
+  const hourOf = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  const seen = new Set<string>();
+  const h = hours
+    .filter((x) => Date.parse(x.time) > now.getTime() - 30 * 60e3)
+    .filter((x) => {
+      const k = hourOf(x.time);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, 12)
+    .map((x) => ({ hour: hourOf(x.time), symbol: sfSymbol(x.icon), temp: x.temp, rain: x.rain }));
+  const d = days
+    .filter((x) => x.date > today)
+    .slice(0, 6)
+    .map((x) => ({ day: weekday(x.date), symbol: sfSymbol(x.icon), low: x.min, high: x.max, rainPct: x.rainChance ?? null }));
+  return { hours: h, days: d };
+}
+
+/** A note for the widget: spaces tidied, at most 240 characters. */
+export function widgetNote(text: string) {
+  const t = text.replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  return t.length > 240 ? `${t.slice(0, 238).replace(/\s+\S*$/, "")}…` : t;
+}
+
+/** The shopping list (what's not ticked off yet, oldest first) and today's planned meals. */
+export function pickKitchen(items: { text: string; done: boolean }[], meals: { slot: string; title: string }[], max = 12) {
+  const open = items.filter((i) => !i.done);
+  return {
+    open: open.length,
+    list: open.slice(0, max).map((i) => (i.text.length > 40 ? `${i.text.slice(0, 39)}…` : i.text)),
+    meals: meals.map((m) => ({ slot: m.slot, title: m.title })),
+  };
+}
+
+/** The month's latest income and spending (not moves between accounts), newest first, for the money widget. */
+export function recentMoves(list: { day: string; amount: number; category: string; note: string; kind?: string }[], max = 8) {
+  return list
+    .filter((x) => x.kind !== "transfer")
+    .slice(0, max)
+    .map((x) => {
+      const what = (x.note || x.category || "").trim();
+      return {
+        day: `${weekday(x.day)} ${Number(x.day.slice(8, 10))}`,
+        what: what.length > 32 ? `${what.slice(0, 31)}…` : what || "–",
+        amount: Math.round(x.amount * 100) / 100,
+        income: x.kind === "income",
+      };
+    });
+}
+
+/** The month's biggest spending categories, with their limits, for the money widget. */
+export function topCategories(cats: { name: string; spent: number; limit: number | null }[], max = 6) {
+  return [...cats]
+    .filter((c) => c.spent > 0 || (c.limit ?? 0) > 0)
+    .sort((a, b) => b.spent - a.spent)
+    .slice(0, max)
+    .map((c) => ({ name: c.name, spent: Math.round(c.spent * 100) / 100, limit: c.limit }));
+}
