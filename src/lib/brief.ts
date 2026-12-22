@@ -312,7 +312,7 @@ export function nextDay(day: string) {
  * Where the user is now: the browser's last position (~10 m) and its village or town, kept 48 hours (the
  * last place is a better guess for the morning than the weather place), else the place set for weather.
  */
-async function whereNow(u: BriefUser) {
+export async function whereNow(u: BriefUser) {
   const sql = await db();
   const [r] = await sql<{ here_lat: number | null; here_lon: number | null; here_at: Date | null; here_place: string | null }[]>`
     select here_lat, here_lon, here_at, here_place from users where id = ${u.id}`;

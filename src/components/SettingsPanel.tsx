@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Obvestila from "@/components/Obvestila";
 import { NewsSettings } from "@/components/News";
 import LookPicker from "@/components/LookPicker";
+import WidgetSettings from "@/components/WidgetSettings";
 
 type Me = { username: string; name: string; place: string };
 type Cal = {
@@ -30,6 +31,7 @@ const SECTIONS = [
   { id: "look", label: "Look" },
   { id: "calendars", label: "Calendars" },
   { id: "notifications", label: "Reminders" },
+  { id: "widgets", label: "Widgets" },
   { id: "news", label: "News" },
   { id: "account", label: "Account" },
 ];
@@ -490,6 +492,8 @@ export default function SettingsPanel({
         <h2>Phone notifications &amp; reminders</h2>
         <Obvestila />
       </section>
+
+      <WidgetSettings />
 
       <section className="card" id="set-news">
         <h2>News</h2>

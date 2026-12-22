@@ -486,6 +486,13 @@ export default function Dashboard() {
   const tomorrow = today ? addDays(today, 1) : "";
   const weekEnd = today ? addDays(mondayOf(today), 6) : "";
 
+  // The number on the app's icon (home-screen app): tasks overdue or due today. Off in Settings → Widgets.
+  const dueCount = today ? tasks.filter((t) => !t.done && t.date && t.date <= today).length : -1;
+  useEffect(() => {
+    if (dueCount < 0 || !("setAppBadge" in navigator) || localStorage.getItem("oos-badge") === "0") return;
+    (dueCount > 0 ? navigator.setAppBadge(dueCount) : navigator.clearAppBadge()).catch(() => {});
+  }, [dueCount]);
+
   const days = useMemo(() => {
     if (!today) return [] as string[];
     if (range === "days") return [today, tomorrow];

@@ -583,6 +583,13 @@ create table if not exists meal_plan (
   created_at timestamptz not null default now(),
   unique (user_id, day, slot)
 );
+-- Home-screen widgets (Scriptable on iPhone): a personal key, stored only as a SHA-256 hash, and when it
+-- was made and last used. app_badge: show the count of tasks due on the app's icon.
+alter table users add column if not exists widget_key text;
+alter table users add column if not exists widget_key_at timestamptz;
+alter table users add column if not exists widget_used_at timestamptz;
+alter table users add column if not exists app_badge boolean not null default true;
+create unique index if not exists users_widget_key on users (widget_key) where widget_key is not null;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
