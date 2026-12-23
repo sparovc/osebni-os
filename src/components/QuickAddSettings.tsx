@@ -133,7 +133,7 @@ export default function QuickAddSettings() {
               </li>
               <li>
                 Add <b>Get Dictionary Value</b>: Value for <code>said</code> in Contents of URL. Then add{" "}
-                <b>Show Result</b> with that Dictionary Value.
+                <b>Show Content</b> with that Dictionary Value.
               </li>
               <li>Name the shortcut {NAME} and say “Hey Siri, {NAME}”.</li>
             </ol>
@@ -196,8 +196,8 @@ export default function QuickAddSettings() {
             arrow on the action and turn <b>Show When Run</b> off, so Scriptable doesn&apos;t open.
           </li>
           <li>
-            Search for <i>Show Result</i> and add it. It takes the script&apos;s answer by itself; if its field is empty,
-            tap it and choose the result of Run Script.
+            Search for <i>Show Content</i> (called Show Result before iOS 26) and add it. It takes the script&apos;s
+            answer by itself; if its field is empty, tap it and choose the result of Run Script.
           </li>
           <li>
             Tap the name at the top, choose Rename and write <b>{NAME}</b>. That is what you say to Siri. Tap Done.
@@ -213,7 +213,7 @@ export default function QuickAddSettings() {
             <span>Scriptable · Add to OS · Parameter: Provided Input · Show When Run off</span>
           </li>
           <li>
-            <b>Show Result</b>
+            <b>Show Content</b>
             <span>the script&apos;s answer, e.g. “Added the task “Call mum” for tomorrow.”</span>
           </li>
         </ol>
