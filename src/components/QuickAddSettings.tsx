@@ -182,8 +182,9 @@ export default function QuickAddSettings() {
 
         <h3 className="qa-h">2. One shortcut: speak or type</h3>
         <p className="small muted">
-          The shortcut asks whether you want to speak or type. With Siri, say “Speak” and then what to add; tapped, pick
-          Type to write it.
+          The shortcut asks whether you want to speak or type. Speak works like the first version: Dictate Text goes
+          straight into the script. Type opens the script&apos;s own box in Scriptable. Neither passes the menu&apos;s
+          answer to Run Script, because then Siri asks “Which one?”.
         </p>
         <ol className="wg-steps">
           <li>Open the Shortcuts app and tap + at the top right.</li>
@@ -192,18 +193,16 @@ export default function QuickAddSettings() {
             <i>Add to Personal OS</i>. Name the two choices <b>Speak</b> and <b>Type</b>.
           </li>
           <li>
-            Search for <i>Dictate Text</i>, add it and drag it under <b>Speak</b>; set Stop Listening to After Pause.
-            Then add <i>Ask for Input</i> and drag it under <b>Type</b>; leave it on Text and write the question{" "}
-            <i>What should I add?</i>
+            Under <b>Speak</b>, add three actions (drag each under Speak): <i>Dictate Text</i> (Stop Listening: After
+            Pause); <i>Run Script</i> from <b>Scriptable</b> with Script <b>Add to OS</b>, Parameter{" "}
+            <b>Dictated Text</b> and Show When Run off (tap the arrow on the action); then <i>Speak Text</i> with the
+            Script Result.
           </li>
           <li>
-            Below End Menu, add <i>Run Script</i> from <b>Scriptable</b>. Script: <b>Add to OS</b>. Parameter:{" "}
-            <b>Menu Result</b>. Where it lets you pick the kind of input (None, Text, Numbers…), pick <b>Text</b>, or
-            Siri asks “Which one?”. Tap the arrow and turn <b>Show When Run</b> off.
+            Under <b>Type</b>, add one more <i>Run Script</i> from Scriptable: Script <b>Add to OS</b>, leave Parameter
+            empty and turn <b>Show When Run</b> on. Scriptable opens a box where you type (or tap the mic) and tap Add.
           </li>
-          <li>
-            Add <i>Speak Text</i> with the Script Result, so you hear what was added.
-          </li>
+          <li>Leave nothing below End Menu.</li>
           <li>
             Tap the name at the top, choose Rename and write <b>{NAME}</b>. That is what you say to Siri. Tap Done.
           </li>
@@ -214,16 +213,12 @@ export default function QuickAddSettings() {
             <span>Add to Personal OS · Speak · Type</span>
           </li>
           <li>
-            <b>Speak → Dictate Text · Type → Ask for Input</b>
-            <span>Stop Listening: After Pause · Text: What should I add?</span>
+            <b>Speak: Dictate Text → Run Script → Speak Text</b>
+            <span>Scriptable · Add to OS · Parameter: Dictated Text · Show When Run off · Speak: Script Result</span>
           </li>
           <li>
-            <b>Run Script</b>
-            <span>Scriptable · Add to OS · Parameter: Menu Result (Text) · Show When Run off</span>
-          </li>
-          <li>
-            <b>Speak Text</b>
-            <span>Script Result, e.g. “Added the task “Call mum” for tomorrow.”</span>
+            <b>Type: Run Script</b>
+            <span>Scriptable · Add to OS · no Parameter · Show When Run on</span>
           </li>
         </ol>
 
@@ -234,7 +229,7 @@ export default function QuickAddSettings() {
             shortcut, say “Hey Siri, run {NAME}”.
           </li>
           <li>
-            <b>By tapping:</b> tap the shortcut and pick Speak or Type. To have it at hand: in Shortcuts, touch and
+            <b>By tapping:</b> tap the shortcut and pick Speak or Type (Type opens Scriptable). To have it at hand: in Shortcuts, touch and
             hold it, Share, Add to Home Screen; or put it on the Action button, in Control Centre or on Back Tap
             (Settings, Accessibility, Touch, Back Tap).
           </li>
