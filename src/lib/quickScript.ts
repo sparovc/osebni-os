@@ -20,10 +20,11 @@ const SCRIPT = `// Personal OS quick add for Scriptable (scriptable.app). Made i
 // Ways to use it:
 // - Run it here or from a Home Screen shortcut, then type, or tap the mic on the keyboard and speak.
 // - Share text to it from another app: Share → Run Script → this script.
-// - Siri and typing: in the Shortcuts app make a shortcut: "Choose from Menu" (Speak, Type); under Speak
-//   "Dictate Text", under Type "Ask for Input" (Text); after the menu Scriptable's "Run Script" (this
-//   script, Parameter: Menu Result, input kind Text, Show When Run off), then "Speak Text" (Script Result).
-//   Name it "Add to OS". Say "Hey Siri, Add to OS", then "Speak". Settings → Quick add has the steps.
+// - Siri and typing: in the Shortcuts app make a shortcut with "Choose from Menu" (Speak, Type).
+//   Speak: "Dictate Text", then Scriptable's "Run Script" (this script, Parameter: Dictated Text,
+//   Show When Run off), then "Speak Text" (Script Result). Type: "Run Script" (this script, no
+//   Parameter, Show When Run on), which opens the box above. Name it "Add to OS". Say
+//   "Hey Siri, Add to OS", then "Speak". Settings → Quick add has the steps.
 // Say things like: "call mum tomorrow at 5", "coffee 2,50 €", "buy milk and eggs",
 // "note: gift idea for Ana", "dinner with Nik on Friday at 7 pm".
 
