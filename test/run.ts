@@ -74,7 +74,9 @@ import {
   roadMatches,
 } from "../src/lib/promet";
 import { cleanPrefs } from "../src/lib/trafficPrefs";
-import { normalizeItems } from "../src/lib/aiParse";
+import { normalizeItems, systemPrompt } from "../src/lib/aiParse";
+import { describe as quickSaid, matchCategory, newQuickKey, normalizeQuick, QUICK_KEY_RE, quickKeyFromRequest, quickText, ruleQuick } from "../src/lib/quick";
+import { keyFromRequest as widgetKeyFromRequest, newWidgetKey, WIDGET_KEY_RE } from "../src/lib/widget";
 import { parseChart, SYMBOL_RE, thin } from "../src/lib/markets";
 import { squarify } from "../src/lib/treemap";
 import { bestWorst, MAPS, weightedChange } from "../src/lib/heatmaps";
@@ -548,6 +550,108 @@ assert.deepEqual(items, [
   },
 ]);
 assert.deepEqual(normalizeItems("nonsense", "2026-12-16"), []);
+
+// Hiter vnos: ločen ključ samo za dodajanje, besedilo, AI in pravila za stroške in nakupe
+{
+  const qk = newQuickKey();
+  assert.ok(QUICK_KEY_RE.test(qk) && !WIDGET_KEY_RE.test(qk), qk);
+  assert.ok(!QUICK_KEY_RE.test(newWidgetKey()));
+  const withKey = (k: string, url = "https://x.test/api/quick") => new Request(url, { method: "POST", headers: { Authorization: `Bearer ${k}` } });
+  assert.equal(quickKeyFromRequest(withKey(qk)), qk);
+  assert.equal(quickKeyFromRequest(withKey(newWidgetKey())), null, "a widget key can't add");
+  assert.equal(widgetKeyFromRequest(withKey(qk)), null, "an add key can't read the widget data");
+  assert.equal(quickKeyFromRequest(new Request(`https://x.test/api/quick?key=${qk}`, { method: "POST" })), null);
+}
+const qreq = (body: string, type = "application/json") => new Request("https://x.test/api/quick", { method: "POST", headers: { "Content-Type": type }, body });
+void (async () => {
+  assert.equal(await quickText(qreq(JSON.stringify({ text: "  kava   2,50 € " }))), "kava 2,50 €");
+  assert.equal(await quickText(qreq("kupi mleko", "text/plain")), "kupi mleko");
+  assert.equal(await quickText(qreq(JSON.stringify({ text: ["mleko", "jajca", 3] }))), "mleko, jajca");
+  assert.equal(await quickText(qreq(JSON.stringify({ nope: 1 }))), "");
+  assert.equal((await quickText(qreq("x".repeat(900), "text/plain"))).length, 500);
+  console.log("Hiter vnos (besedilo): OK");
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
+
+assert.equal(matchCategory("hrana", ["Hrana", "Prevoz"]), "Hrana");
+assert.equal(matchCategory("prevóz", ["Hrana", "Prevoz"]), "Prevoz");
+assert.equal(matchCategory("kava", ["Hrana"]), "Kava");
+assert.equal(matchCategory("", ["Hrana"]), "");
+
+const cats = ["Hrana", "Prevoz", "Zabava"];
+assert.deepEqual(
+  normalizeQuick(
+    {
+      items: [
+        { type: "expense", amount: "2,50", category: "hrana", note: "kava z Ano", date: null },
+        { type: "expense", amount: 12, category: null, note: "bencin", date: "2026-12-15" },
+        { type: "expense", amount: 5, note: "jutri", date: "2026-12-20" },
+        { type: "expense", amount: 0, note: "nič" },
+        { type: "expense", amount: "abc" },
+        { type: "shop", items: ["mleko", " jajca ", "", 4] },
+        { type: "shop", items: [] },
+        { type: "task", title: "pokliči mamo", date: "2026-12-17" },
+        { type: "note", text: "ideja" },
+      ],
+    },
+    "2026-12-16",
+    cats,
+  ),
+  [
+    { type: "expense", amount: 2.5, category: "Hrana", note: "kava z Ano", date: "2026-12-16" },
+    { type: "expense", amount: 12, category: "", note: "bencin", date: "2026-12-15" },
+    { type: "expense", amount: 5, category: "", note: "jutri", date: "2026-12-16" },
+    { type: "shop", items: ["mleko", "jajca"] },
+    { type: "task", title: "Pokliči mamo", date: "2026-12-17" },
+    { type: "note", text: "ideja" },
+  ],
+);
+assert.deepEqual(normalizeQuick({ items: [{ type: "expense", amount: 9, date: "2026-09-01" }] }, "2026-12-16"), [
+  { type: "expense", amount: 9, category: "", note: "", date: "2026-12-16" },
+]);
+assert.deepEqual(normalizeQuick("nonsense", "2026-12-16"), []);
+
+const qnow = new Date(2026, 11, 16, 10, 0);
+assert.deepEqual(ruleQuick("kava 2,50 €", qnow, "2026-12-16", cats), [{ type: "expense", amount: 2.5, category: "", note: "kava", date: "2026-12-16" }]);
+assert.deepEqual(ruleQuick("strošek 12 eur bencin včeraj", qnow, "2026-12-16", cats), [
+  { type: "expense", amount: 12, category: "", note: "bencin", date: "2026-12-15" },
+]);
+assert.deepEqual(ruleQuick("hrana kosilo 8€", qnow, "2026-12-16", cats), [{ type: "expense", amount: 8, category: "Hrana", note: "hrana kosilo", date: "2026-12-16" }]);
+assert.deepEqual(ruleQuick("spent €4.20 on coffee", qnow, "2026-12-16"), [{ type: "expense", amount: 4.2, category: "", note: "coffee", date: "2026-12-16" }]);
+assert.deepEqual(ruleQuick("na seznam: mleko, jajca in kruh", qnow, "2026-12-16"), [{ type: "shop", items: ["mleko", "jajca", "kruh"] }]);
+assert.deepEqual(ruleQuick("shopping list milk and eggs", qnow, "2026-12-16"), [{ type: "shop", items: ["milk", "eggs"] }]);
+assert.ok(ruleQuick("jutri ob 15 zobozdravnik", qnow, "2026-12-16").every((i) => i.type !== "expense" && i.type !== "shop"));
+assert.ok(ruleQuick("z: ideja za darilo", qnow, "2026-12-16")[0].type === "note");
+
+assert.equal(
+  quickSaid(
+    [
+      { type: "task", title: "Pokliči mamo", date: "2026-12-17" },
+      { type: "expense", amount: 2.5, category: "Hrana", note: "kava", date: "2026-12-16" },
+      { type: "shop", items: ["mleko", "jajca"], added: 2 },
+    ],
+    "2026-12-16",
+  ),
+  "Added the task “Pokliči mamo” for tomorrow, an expense of 2,50 € for kava (Hrana) and mleko and jajca to the shopping list.",
+);
+assert.equal(
+  quickSaid(
+    [
+      { type: "event", title: "Večerja z Nikom", date: "2026-12-18", start: "19:00", end: "20:00", place: null },
+      { type: "note", text: "x" },
+      { type: "expense", amount: 12, category: "", note: "bencin", date: "2026-12-15" },
+    ],
+    "2026-12-16",
+  ),
+  "Added “Večerja z Nikom” on Fri 18 Dec at 19:00 to the calendar, a note and an expense of 12 € for bencin, yesterday.",
+);
+assert.equal(quickSaid([{ type: "shop", items: ["mleko"], added: 0 }], "2026-12-16"), "mleko is already on the shopping list.");
+assert.equal(quickSaid([{ type: "shop", items: ["a", "b", "c", "d"], added: 3 }], "2026-12-16"), "Added 3 things to the shopping list.");
+assert.equal(quickSaid([], "2026-12-16"), "Nothing was added.");
+assert.ok(systemPrompt("2026-12-16", "10:00", ["Hrana"]).includes('"type":"expense"') && systemPrompt("2026-12-16", "10:00", ["Hrana"]).includes('"Hrana"'));
+assert.ok(!systemPrompt("2026-12-16", "10:00").includes("expense"), "the site's own input stays as it was");
 
 // Trgi: odgovor Yahoo -> cena, sprememba, graf brez praznih točk
 const q = parseChart({

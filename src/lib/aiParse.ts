@@ -11,7 +11,7 @@ export type InputItem =
 
 const WD = ["nedelja", "ponedeljek", "torek", "sreda", "četrtek", "petek", "sobota"];
 
-function addDays(day: string, n: number) {
+export function addDays(day: string, n: number) {
   const [y, m, d] = day.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + n));
   return t.toISOString().slice(0, 10);
@@ -24,7 +24,7 @@ function plusHour(t: string) {
   const [h, m] = t.split(":").map(Number);
   return h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
-const clean = (v: unknown, max = 200) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const clean = (v: unknown, max = 200) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 /** Checks and tidies what the AI returned; anything malformed is dropped. */
 export function normalizeItems(raw: unknown, today: string): InputItem[] {
@@ -68,26 +68,41 @@ export function ruleItems(text: string, now: Date): InputItem[] {
   return [];
 }
 
-function systemPrompt(today: string, time: string) {
+/**
+ * The instructions for the model. `quick` (quick add from the phone) also allows expenses and shopping items;
+ * it holds the user's budget categories, so the model can pick one of them.
+ */
+export function systemPrompt(today: string, time: string, quick?: string[]) {
   const week = Array.from({ length: 8 }, (_, i) => `${weekday(addDays(today, i))} ${addDays(today, i)}`).join(", ");
-  return `Extract calendar events, tasks and notes from the user's text (English or Slovenian, possibly casual or without diacritics).
+  const cats = quick?.length ? `one of ${quick.map((c) => JSON.stringify(c)).join(", ")} if one fits, else ` : "";
+  const quickTypes = quick
+    ? `
+- {"type":"expense","amount":4.5,"category":"..." or null,"note":"..." or null,"date":"YYYY-MM-DD" or null}
+- {"type":"shop","items":["...", "..."]}`
+    : "";
+  const quickRules = quick
+    ? `
+- An expense is money already spent or paid ("spent 4 € on coffee", "strošek 12 eur bencin", "plačal 20 € kosilo", "kava 2,5€"). amount: euros as a number. date: only if a past day is named ("yesterday", "včeraj"), else null. note: what it was for, short, in the user's words. category: ${cats}one short word in the user's language, or null.
+- shop: groceries and household things to buy in a shop, for the shopping list ("buy milk and eggs", "kupi mleko in jajca", "na seznam: kruh", "zmanjkalo je olja"). One thing per entry, as written, without the verb. Something to buy that is not a shop item or that has a deadline (a gift by Friday, concert tickets) is a task.`
+    : "";
+  return `Extract calendar events, tasks and notes${quick ? ", expenses and things to buy" : ""} from the user's text (English or Slovenian, possibly casual, dictated or without diacritics).
 Today is ${weekday(today)} ${today}, local time ${time} (Europe/Ljubljana). Coming days: ${week}.
 Return ONLY JSON shaped {"items":[...]}, each item one of:
 - {"type":"event","title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"place":"..." or null,"kind":"lecture" | "electure" | "exercise" | "work" | "personal"}
 - {"type":"task","title":"...","date":"YYYY-MM-DD" or null}
-- {"type":"note","text":"..."}
+- {"type":"note","text":"..."}${quickTypes}
 Rules:
 - An event happens at a time or on a day (meeting, lecture, training, birthday, exam, dinner). A task is something to do (buy, submit, call, read); its date is the deadline. A note is an idea or something to remember without a date ("note:", "n:", "z:", "remember", "idea", "zapisek", "zapomni si").
 - "by Friday" / "do petka" on a task = that Friday's date. A weekday without "next" means the nearest upcoming such day (today if that time is still ahead). "next week" without a day = Monday of next week.
 - Times: "3pm" / "ob 3 popoldne" = 15:00, "8 in the evening" / "zvečer ob 8" = 20:00, "half past 8" = 08:30, "ob pol 9" = 08:30 (Slovenian "pol 9" means 8:30). "morning" without a time = 08:00. If no time is given, start and end are null. If no end is given, end is null.
 - Event kind: "lecture" for lectures/predavanja in a room, "electure" for online lectures (e-predavanje, online, Teams, Zoom), "exercise" for exercises, seminars, labs, tutorials (vaje, seminar), "work" for a job, shifts or work meetings, otherwise "personal".
 - Short title without date or time, capitalised, in the same language the user wrote it. Place only if stated.
-- One sentence can hold several items; return each one.
+- One sentence can hold several items; return each one.${quickRules}
 - Never invent anything that is not in the text. If nothing useful is there, return {"items":[]}.`;
 }
 
 /** Local date and time in Ljubljana, plus a Date whose local getters match it (for the rule parser). */
-function ljNow() {
+export function ljNow() {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
       .formatToParts(new Date())

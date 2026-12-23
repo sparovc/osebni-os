@@ -865,7 +865,7 @@ body.drawer-open { overflow: hidden; }
 @keyframes drawer-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .drawer, .drawer-wrap { animation: none; } }
 .set-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; background: var(--bg); scrollbar-width: none; }
-.set-nav .chip { text-decoration: none; color: inherit; white-space: nowrap; display: inline-flex; align-items: center; }
+.set-nav .chip { text-decoration: none; color: inherit; white-space: nowrap; display: inline-flex; align-items: center; flex: none; }
 .settings .set-nav { margin-bottom: 4px; }
 .set-panel .card { scroll-margin-top: 60px; }
 .set-h { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); margin: 14px 0 6px; }

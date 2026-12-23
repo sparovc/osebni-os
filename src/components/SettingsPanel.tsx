@@ -5,6 +5,7 @@ import Obvestila from "@/components/Obvestila";
 import { NewsSettings } from "@/components/News";
 import LookPicker from "@/components/LookPicker";
 import WidgetSettings from "@/components/WidgetSettings";
+import QuickAddSettings from "@/components/QuickAddSettings";
 
 type Me = { username: string; name: string; place: string };
 type Cal = {
@@ -32,6 +33,7 @@ const SECTIONS = [
   { id: "calendars", label: "Calendars" },
   { id: "notifications", label: "Reminders" },
   { id: "widgets", label: "Widgets" },
+  { id: "quick", label: "Quick add" },
   { id: "news", label: "News" },
   { id: "account", label: "Account" },
 ];
@@ -494,6 +496,8 @@ export default function SettingsPanel({
       </section>
 
       <WidgetSettings />
+
+      <QuickAddSettings />
 
       <section className="card" id="set-news">
         <h2>News</h2>

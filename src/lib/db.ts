@@ -593,6 +593,14 @@ alter table users add column if not exists app_badge boolean not null default tr
 -- say when the one on the phone is older.
 alter table users add column if not exists widget_script smallint;
 create unique index if not exists users_widget_key on users (widget_key) where widget_key is not null;
+-- Quick add from the phone (Siri, Shortcuts, Scriptable): its own key, which can only add, stored as a SHA-256
+-- hash. quick_n counts adds in the hour since quick_since, so a leaked key can't flood the account.
+alter table users add column if not exists quick_key text;
+alter table users add column if not exists quick_key_at timestamptz;
+alter table users add column if not exists quick_used_at timestamptz;
+alter table users add column if not exists quick_n int not null default 0;
+alter table users add column if not exists quick_since timestamptz;
+create unique index if not exists users_quick_key on users (quick_key) where quick_key is not null;
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
