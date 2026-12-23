@@ -589,6 +589,9 @@ alter table users add column if not exists widget_key text;
 alter table users add column if not exists widget_key_at timestamptz;
 alter table users add column if not exists widget_used_at timestamptz;
 alter table users add column if not exists app_badge boolean not null default true;
+-- The version of the widget script that last asked (null: one made before scripts said), so Settings can
+-- say when the one on the phone is older.
+alter table users add column if not exists widget_script smallint;
 create unique index if not exists users_widget_key on users (widget_key) where widget_key is not null;
 `;
 

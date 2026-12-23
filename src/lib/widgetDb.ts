@@ -11,8 +11,14 @@ import { loadPlan } from "./kitchenDb";
 import { stories } from "./news";
 import { cleanPrefs as cleanNewsPrefs, SOURCES } from "./newsRules";
 import { savedFuel, fuelView } from "./fuelDb";
+import { DEFAULT_WATCHLIST, getQuote } from "./markets";
+import { WIDGET_SCRIPT_VERSION } from "./widgetScript";
+import { listening, prefsOf, recent } from "./musicDb";
 import {
+  pickCar,
   pickEvents,
+  pickMarkets,
+  pickMusic,
   pickForecast,
   pickKitchen,
   pickTasks,
@@ -27,14 +33,17 @@ import {
 
 type WidgetUser = { id: string; name: string; place: string; lat: number; lon: number };
 
-/** The user a widget key belongs to; notes when it was last used (at most every 10 minutes). */
-export async function userForWidgetKey(key: string): Promise<WidgetUser | null> {
+/**
+ * The user a widget key belongs to; notes when it was last used (at most every 10 minutes) and which script
+ * version asked (null: one made before scripts said).
+ */
+export async function userForWidgetKey(key: string, script: number | null = null): Promise<WidgetUser | null> {
   const sql = await db();
-  const [u] = await sql<(WidgetUser & { widget_used_at: Date | null })[]>`
-    select id, name, place, lat, lon, widget_used_at from users where widget_key = ${widgetKeyHash(key)}`;
+  const [u] = await sql<(WidgetUser & { widget_used_at: Date | null; widget_script: number | null })[]>`
+    select id, name, place, lat, lon, widget_used_at, widget_script from users where widget_key = ${widgetKeyHash(key)}`;
   if (!u) return null;
-  if (!u.widget_used_at || Date.now() - new Date(u.widget_used_at).getTime() > 10 * 60e3)
-    await sql`update users set widget_used_at = now() where id = ${u.id}`;
+  if (!u.widget_used_at || Date.now() - new Date(u.widget_used_at).getTime() > 10 * 60e3 || u.widget_script !== script)
+    await sql`update users set widget_used_at = now(), widget_script = ${script} where id = ${u.id}`;
   return { id: u.id, name: u.name, place: u.place, lat: u.lat, lon: u.lon };
 }
 
@@ -104,6 +113,59 @@ async function fuelNow(u: WidgetUser): Promise<WidgetData["fuel"]> {
   return { petrol: f.summary.petrol?.median ?? null, diesel: f.summary.diesel?.median ?? null, near };
 }
 
+/** The first watchlist symbols (the default list until the user has opened Markets), with today's prices. */
+async function marketsNow(userId: string): Promise<WidgetData["markets"]> {
+  const sql = await db();
+  const rows = await sql<{ symbol: string; name: string }[]>`
+    select symbol, name from watchlist where user_id = ${userId} order by position, created_at limit 8`;
+  const list = rows.length ? rows : DEFAULT_WATCHLIST.slice(0, 8).map(([symbol, name]) => ({ symbol, name }));
+  const items = await Promise.all(
+    list.map(async (w) => {
+      const q = await within(getQuote(w.symbol, "1d", w.name), 3000);
+      return { name: w.name || q?.name || w.symbol, quote: q };
+    }),
+  );
+  return pickMarkets(items);
+}
+
+/** What's playing or was last (ListenBrainz), this week's top artists, the next album and records under target. */
+async function musicNow(userId: string): Promise<WidgetData["music"]> {
+  const sql = await db();
+  const prefs = await prefsOf(userId);
+  const [next, under, heard] = await Promise.all([
+    sql<{ artist: string; title: string; cover: string | null }[]>`
+      select artist, title, cover from music_albums where user_id = ${userId} and status = 'queue' order by created_at limit 1`,
+    sql<{ artist: string; title: string; lowest: string | null }[]>`
+      select artist, title, lowest from music_vinyl where user_id = ${userId} and not got and lowest is not null
+        and max_price is not null and lowest <= max_price and for_sale > 0 order by lowest limit 3`,
+    prefs.listenbrainz ? within(listening(prefs.listenbrainz, "this_week"), 3000) : null,
+  ]);
+  // The week's statistics can be slow to come; what's on now is a quicker call of its own.
+  const now = heard ?? (prefs.listenbrainz ? await within(recent(prefs.listenbrainz), 1500) : null);
+  return pickMusic({
+    track: now?.recent[0] ?? null,
+    today: now ? now.today : null,
+    week: now ? now.week : null,
+    artists: heard?.artists ?? [],
+    next: next[0] ?? null,
+    under: under.map((v) => ({ artist: v.artist, title: v.title, lowest: v.lowest == null ? null : Number(v.lowest) })),
+  });
+}
+
+async function carNow(userId: string, today: string): Promise<WidgetData["car"]> {
+  const sql = await db();
+  const [cars, service, ads] = await Promise.all([
+    sql<{ id: string; name: string; owned: boolean; km_now: number | null; target_price: string | null }[]>`
+      select id, name, owned, km_now, target_price from garage_cars where user_id = ${userId} order by owned desc, created_at`,
+    sql<{ car_id: string; day: string; what: string; next_day: string | null; next_km: number | null }[]>`
+      select car_id, to_char(day, 'YYYY-MM-DD') as day, what, to_char(next_day, 'YYYY-MM-DD') as next_day, next_km
+      from garage_service where user_id = ${userId} order by day desc, created_at desc limit 200`,
+    sql<{ car_id: string | null; price: string | null }[]>`
+      select car_id, price from garage_ads where user_id = ${userId} and status = 'active'`,
+  ]);
+  return pickCar(cars, service, ads, today);
+}
+
 const none = Promise.resolve(undefined);
 
 /**
@@ -115,7 +177,7 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
   const { day: today } = localNow();
   const tomorrow = nextDay(today);
   const has = (p: WidgetPart) => parts.has(p);
-  const [{ events }, tasks, exams, sky, money, portfolio, notes, shopping, meals, news, fuel] = await Promise.all([
+  const [{ events }, tasks, exams, sky, money, portfolio, notes, shopping, meals, news, fuel, markets, music, car] = await Promise.all([
     loadUserEvents(u.id, 3),
     sql<{ title: string; day: string | null }[]>`
       select title, to_char(day, 'YYYY-MM-DD') as day from tasks
@@ -140,12 +202,16 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
     has("kitchen") ? loadPlan(u.id, today, 1).catch(() => []) : none,
     has("news") ? within(newsNow(u.id), 3000) : none,
     has("fuel") ? within(fuelNow(u), 2000) : none,
+    has("markets") ? within(marketsNow(u.id), 4000) : none,
+    has("music") ? within(musicNow(u.id), 4000) : none,
+    has("car") ? within(carNow(u.id, today), 3000) : none,
   ]);
   const label = (x: (typeof exams)[number]) => examLabel(x, x.name ? { name: x.name, short: x.short } : null);
   const x = exams[0];
   const data: WidgetData = {
     v: 1,
     at: new Date().toISOString(),
+    script: WIDGET_SCRIPT_VERSION,
     date: shortDate(today),
     name: u.name,
     events: pickEvents(events, new Date(), today, tomorrow, 10),
@@ -164,6 +230,9 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
   if (shopping) data.kitchen = pickKitchen(shopping, meals ?? []);
   if (has("news")) data.news = news ?? [];
   if (has("fuel")) data.fuel = fuel ?? null;
+  if (has("markets")) data.markets = markets ?? [];
+  if (has("music")) data.music = music ?? null;
+  if (has("car")) data.car = car ?? null;
   return data;
 }
 

@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { LOOKS, currentLook, isLook, type LookId, type Mode } from "@/lib/looks";
 import { WIDGET_CHOICES, widgetScript } from "@/lib/widgetScript";
 
-type State = { key: { made: string | null; used: string | null } | null; badge: boolean };
+type State = {
+  key: { made: string | null; used: string | null; script?: number | null; latest?: number } | null;
+  badge: boolean;
+};
 
 const when = (iso: string | null) =>
   iso
@@ -103,11 +106,18 @@ export default function WidgetSettings() {
       <h2>Home screen widgets</h2>
       <p className="muted small">
         On iPhone, the free Scriptable app puts Personal OS on your Home Screen and Lock Screen, in this device&apos;s
-        look: your day, or just the weather, money, exams, shopping list, notes, news, fuel prices or what to wear.
+        look: your day, or just the weather, money, markets, exams, shopping list, notes, news, your car, music or
+        what to wear.
       </p>
       {st?.key && (
         <p className="small">
           Widget key made {when(st.key.made)} · last used {when(st.key.used)}
+        </p>
+      )}
+      {st?.key?.used && st.key.latest && (st.key.script ?? 0) < st.key.latest && (
+        <p className="small wg-old">
+          Your widgets run an older script. Make a new key and script below and paste it over the old one in
+          Scriptable to get all the choices, tapping their parts and times that count by themselves.
         </p>
       )}
 
@@ -178,12 +188,13 @@ export default function WidgetSettings() {
           <li>Optional: in Edit Widget, type a word from the list below in Parameter to choose what it shows.</li>
         </ol>
         <p className="small muted">
-          Made your script before this list was here? Make a new key and script and paste it over the old one in
-          Scriptable: every widget then gets these choices and the iOS 27 extra large size.
+          When a newer script is out, the widget says so at the bottom: make a new key and script here and paste it
+          over the old one in Scriptable.
         </p>
         <p className="small muted">
-          iOS decides when a widget refreshes, about every 15 to 30 minutes, and again when an event starts. Tapping a
-          widget opens the site in Safari. With no connection, the widget keeps the last data and says so.
+          iOS decides when a widget refreshes, about every 15 to 30 minutes, and again when an event starts; the time
+          to the next event counts by itself in between. Tapping a part of a medium or large widget opens its tab (a
+          small one opens its page) in Safari. With no connection, the widget keeps the last data and says so.
         </p>
       </details>
 
@@ -203,10 +214,10 @@ export default function WidgetSettings() {
         </dl>
         <p className="small muted">
           Mix several with commas, such as <i>weather, tasks, notes</i>: a medium widget puts the first on the left and
-          the rest on the right, a large one shows them one under another. Slovenian words work too (vreme, urnik,
-          opravila, denar, izpiti, nakupi, zapiski, novice, gorivo, oblačila). On the Lock Screen, <i>weather</i>,{" "}
-          <i>tasks</i>, <i>money</i>, <i>study</i> and <i>schedule</i> change what it shows. Running the script in
-          Scriptable lets you preview each one.
+          the rest on the right, a large one shows them one under another. Slovenian words work too (pametno, vreme,
+          urnik, opravila, denar, borza, izpiti, nakupi, zapiski, novice, gorivo, avto, glasba, oblačila). On the Lock
+          Screen, <i>weather</i>, <i>tasks</i>, <i>money</i>, <i>markets</i>, <i>study</i>, <i>schedule</i>,{" "}
+          <i>car</i> and <i>music</i> change what it shows. Running the script in Scriptable lets you preview each one.
         </p>
       </details>
 
