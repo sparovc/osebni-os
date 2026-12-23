@@ -27,6 +27,7 @@ import {
   topCategories,
   widgetKeyHash,
   widgetNote,
+  withExams,
   type WidgetData,
   type WidgetPart,
 } from "./widget";
@@ -183,11 +184,11 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
       select title, to_char(day, 'YYYY-MM-DD') as day from tasks
       where user_id = ${u.id} and not done and (day is null or day <= ${today}::date)
       order by day nulls last, created_at limit 200`,
-    sql<{ title: string; day: string; time: string | null; place: string | null; short: string | null; name: string | null }[]>`
-      select x.title, to_char(x.day, 'YYYY-MM-DD') as day, x.time, x.place, c.short, c.name from exams x
+    sql<{ title: string; kind: string; day: string; time: string | null; place: string | null; short: string | null; name: string | null }[]>`
+      select x.title, x.kind, to_char(x.day, 'YYYY-MM-DD') as day, x.time, x.place, c.short, c.name from exams x
       left join courses c on c.id = x.course_id
       where x.user_id = ${u.id} and not x.done and x.day between ${today}::date and ${today}::date + 60
-      order by x.day, x.time nulls first limit ${has("exams") ? 5 : 1}::int`,
+      order by x.day, x.time nulls first limit 5`,
     within(weatherNow(u, today, parts), 5000),
     within(budgetNow(u.id, has("money")), 4000),
     has("portfolio") ? within(portfolioNow(u.id), 4000) : none,
@@ -214,7 +215,15 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
     script: WIDGET_SCRIPT_VERSION,
     date: shortDate(today),
     name: u.name,
-    events: pickEvents(events, new Date(), today, tomorrow, 10),
+    // Today's and tomorrow's exams are in the list too, so an exam day isn't "Nothing else planned".
+    events: withExams(
+      pickEvents(events, new Date(), today, tomorrow, 10),
+      exams.map((e) => ({ label: label(e), kind: e.kind, short: e.short, day: e.day, time: e.time, place: e.place })),
+      new Date(),
+      today,
+      tomorrow,
+      10,
+    ),
     tasks: pickTasks(tasks, today, 12),
     weather: sky?.weather ?? null,
     budget: money?.budget ?? null,

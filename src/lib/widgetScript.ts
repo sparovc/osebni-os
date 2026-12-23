@@ -278,6 +278,12 @@ function examsOf(d) {
   if (d.exams) return d.exams;
   return d.exam ? [{ title: d.exam.title, inDays: d.exam.inDays, date: null, time: null, place: null }] : [];
 }
+// Exams not already in the list of events: the site puts today's and tomorrow's there (kind "exam"),
+// so Today doesn't say the same exam twice.
+function examsLeft(d) {
+  const ev = d.events || [];
+  return examsOf(d).filter((x) => !(x.inDays <= 1 && ev.some((e) => e.kind === "exam" && e.day === (x.inDays === 0 ? "today" : "tomorrow"))));
+}
 function lowHigh(x, feels) {
   const p = [];
   if (feels && x.feels !== null && x.feels !== undefined && Math.round(x.feels) !== Math.round(x.temp)) p.push("Feels " + deg(x.feels));
@@ -767,7 +773,7 @@ BLOCKS.money = (b, d, o) => {
 };
 
 BLOCKS.study = (b, d, o) => {
-  const list = examsOf(d).slice(o.skip || 0, (o.skip || 0) + (o.max || 99));
+  const list = (o.line ? examsLeft(d) : examsOf(d)).slice(o.skip || 0, (o.skip || 0) + (o.max || 99));
   if (!list.length) {
     if (!o.quiet) empty(b, "Exams", "No exams in the next weeks");
     return;
@@ -796,7 +802,16 @@ BLOCKS.study = (b, d, o) => {
   }
   if (o.tile) {
     const x = list[0];
-    if (!starts(b, lh("head", 24))) return;
+    if (o.fair) {
+      // Sharing a small square: what, then when, in small type.
+      if (!starts(b, lh("head", 13) + lh("body", 12))) return;
+      heading(b, "Next exam");
+      put(b, x.title, "head", 13, C.ink, 2);
+      put(b, inDays(x.inDays) + (x.time ? " · " + x.time : ""), "body", 12, x.inDays <= 1 ? C.alert : C.mut);
+      return;
+    }
+    // When and what together, or nothing: "Tomorrow" alone says nothing.
+    if (!starts(b, lh("head", 24) + lh("body", 13))) return;
     heading(b, "Next exam");
     put(b, inDays(x.inDays), "head", 24, x.inDays <= 1 ? C.alert : C.ink);
     put(b, x.title, "body", 13, C.ink, 2);
@@ -1142,7 +1157,7 @@ BLOCKS.car = (b, d, o) => {
 
 // One line: what's left of the budget and the next exam.
 BLOCKS.facts = (b, d) => {
-  const ex = examsOf(d)[0];
+  const ex = examsLeft(d)[0];
   if (!d.budget && !ex) return;
   const r = hrow(b, lh("body", 12), 8);
   if (!r) return;
@@ -1298,8 +1313,8 @@ const TODAY_LARGE = [
 ];
 const TODAY_XL = [
   { id: "schedule", max: 7 },
-  { id: "tasks", max: 6, cols: "always" },
   { id: "facts" },
+  { id: "tasks", max: 6, cols: "always" },
   { id: "forecast", quiet: true, hours: true },
   { id: "wear", line: true },
   { id: "notes", pinned: true, quiet: true, max: 2, cols: "always", lines: 3 },
@@ -1445,8 +1460,10 @@ function layoutFor(k, ids, now) {
   }
   if (k === "small") {
     if (one && id === "today") return { specs: [], draw: null };
-    const spec = { id: swap(id), tile: true, cats: false };
-    return { specs: [spec], draw: (main, d) => fill(main, d, [spec], false, 8) };
+    // Mixed with commas, the parts share the small square; "today" is its events there.
+    const list = [];
+    for (const x of ids) if (!list.some((s) => s.id === swap(x))) list.push({ id: swap(x), tile: true, cats: false, fair: !one });
+    return { specs: list, draw: (main, d) => fill(main, d, list, false, 8) };
   }
   if (k === "medium") {
     const L = mixed([ids[0]]);
@@ -1491,8 +1508,12 @@ function smallToday(w, d, foot) {
   const H = Math.floor((boxSize("small").h - 28) * 0.97) - 8 - foot;
   const rel = Boolean(e && ((e.now && e.until) || (e.at && !e.now && e.day === "today")));
   const base = Math.max(LBL(), lh("head", 13), 13) + LBL() + lh("head", 22) + lh("body", 12);
-  const lines = e && base + 2 * lh("body", 13) <= H ? 2 : 1;
-  const showRel = rel && base + lines * lh("body", 13) + lh("body", 11) <= H;
+  // An exam today or tomorrow takes the bottom line (unless it is the event shown), on two lines if there is room.
+  const exam = e && e.kind === "exam" ? null : examsOf(d)[0];
+  const hotExam = exam && exam.inDays <= 1 ? exam : null;
+  const examLines = hotExam && base + lh("body", 13) + lh("head", 12) <= H ? 2 : 1;
+  const lines = e && !hotExam && base + 2 * lh("body", 13) <= H ? 2 : 1;
+  const showRel = rel && base + lines * lh("body", 13) + (examLines - 1) * lh("head", 12) + lh("body", 11) <= H;
   const h = row(w);
   label(h, d.date);
   h.addSpacer();
@@ -1510,6 +1531,12 @@ function smallToday(w, d, foot) {
   w.addSpacer();
   const t = d.tasks || { due: 0, overdue: 0 };
   const r = row(w, 5);
+  if (hotExam) {
+    // It matters more than the count of tasks; when comes first, so it isn't cut.
+    symbol(r, "graduationcap", 12, C.alert);
+    text(r, inDays(hotExam.inDays) + ": " + hotExam.title, "head", 12, C.alert, examLines);
+    return;
+  }
   symbol(r, t.overdue ? "exclamationmark.circle.fill" : "checklist", 12, t.overdue ? C.alert : C.mut);
   text(r, t.due ? t.due + " due" + (t.overdue ? " · " + t.overdue + " late" : "") : "No tasks due", t.overdue ? "head" : "body", 12, t.overdue ? C.alert : C.mut);
 }

@@ -18,6 +18,9 @@ async function api(method: string): Promise<State & { secret?: string }> {
   return j;
 }
 
+/** What the Siri shortcut is called: plain words Siri hears well (not "OS", and not starting with "Add"). */
+const NAME = "Brain dump";
+
 const SAY = [
   "call mum tomorrow at 5",
   "coffee 2,50 €",
@@ -132,7 +135,7 @@ export default function QuickAddSettings() {
                 Add <b>Get Dictionary Value</b>: Value for <code>said</code> in Contents of URL. Then add{" "}
                 <b>Show Result</b> with that Dictionary Value.
               </li>
-              <li>Name the shortcut Add to OS.</li>
+              <li>Name the shortcut {NAME} and say “Hey Siri, {NAME}”.</li>
             </ol>
             <div className="wg-btns">
               <button className="btn" onClick={() => copy(`Bearer ${secret}`, "Copied. Paste it as the Authorization value.")} disabled={busy}>
@@ -197,7 +200,7 @@ export default function QuickAddSettings() {
             tap it and choose the result of Run Script.
           </li>
           <li>
-            Tap the name at the top, choose Rename and write <b>Add to OS</b>. That is what you say to Siri. Tap Done.
+            Tap the name at the top, choose Rename and write <b>{NAME}</b>. That is what you say to Siri. Tap Done.
           </li>
         </ol>
         <ol className="qa-flow" aria-label="The finished shortcut">
@@ -215,10 +218,17 @@ export default function QuickAddSettings() {
           </li>
         </ol>
 
+        <p className="small muted">
+          Why {NAME}: Siri runs a shortcut when you say its name, and plain words work best. An abbreviation like OS can
+          be heard as “iOS”, and a name that starts with Add can be taken for Reminders. Your shortcut is called Add to
+          OS? Rename it; the script in Scriptable keeps its name.
+        </p>
+
         <h3 className="qa-h">3. Use it</h3>
         <ul className="wg-steps">
           <li>
-            <b>By voice:</b> “Hey Siri, Add to OS”. Siri asks what to add; say it, and Siri tells you what was added.
+            <b>By voice:</b> “Hey Siri, {NAME}”. Siri asks what to add; say it, and Siri tells you what was added. If
+            Siri does something else, say “Hey Siri, run {NAME}”, or rename the shortcut to other plain words.
           </li>
           <li>
             <b>By typing:</b> tap the shortcut, type and tap Done (or tap the mic on the keyboard). To have it at hand:
@@ -229,6 +239,28 @@ export default function QuickAddSettings() {
             <b>From another app:</b> select text, Share, Run Script, Add to OS.
           </li>
         </ul>
+
+        <h3 className="qa-h">4. Optional: one press and speak, without Siri</h3>
+        <p className="small muted">
+          Tapped, the shortcut above opens a box first. For a button that listens straight away, make a second one:
+        </p>
+        <ol className="wg-steps">
+          <li>
+            In Shortcuts, touch and hold <b>{NAME}</b> and choose Duplicate. Open the copy and rename it{" "}
+            <b>{NAME} voice</b>.
+          </li>
+          <li>
+            Delete Ask for Input. Search for <i>Dictate Text</i>, add it at the top and set Stop Listening to{" "}
+            <b>After Pause</b>.
+          </li>
+          <li>
+            In Run Script, tap Parameter and choose <b>Dictated Text</b>.
+          </li>
+          <li>
+            Put it on the Action button (Settings, Action Button, Shortcut) or on Back Tap (Settings, Accessibility,
+            Touch, Back Tap). Press, speak, and it is added.
+          </li>
+        </ol>
         <p className="small muted">
           If your iPhone is in another language, the actions have translated names. With no connection, the script keeps
           what you said on the phone and sends it the next time. Things are saved right away; change or delete them on

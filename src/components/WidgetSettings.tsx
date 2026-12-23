@@ -215,8 +215,8 @@ export default function WidgetSettings() {
         <p className="small muted">
           Mix several with commas, such as <i>weather, tasks, notes</i> or <i>today, study</i>: a medium widget puts
           the first on the left and the rest on the right, a large one shows them one under another, and each gets its
-          share of the room. In a mix, <i>today</i> means the day&apos;s events and tasks. A small widget shows the
-          first. Slovenian words work too (pametno, vreme,
+          share of the room. In a mix, <i>today</i> means the day&apos;s events and tasks. A small widget fits two,
+          such as <i>today, study</i> (on the smallest iPhones sometimes only the first). Slovenian words work too (pametno, vreme,
           urnik, opravila, denar, borza, izpiti, nakupi, zapiski, novice, gorivo, avto, glasba, oblačila). On the Lock
           Screen, <i>weather</i>, <i>tasks</i>, <i>money</i>, <i>markets</i>, <i>study</i>, <i>schedule</i>,{" "}
           <i>car</i> and <i>music</i> change what it shows. Running the script in Scriptable lets you preview each one.
