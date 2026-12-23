@@ -182,9 +182,8 @@ export default function QuickAddSettings() {
 
         <h3 className="qa-h">2. One shortcut: speak or type</h3>
         <p className="small muted">
-          The shortcut asks whether you want to speak or type. Speak works like the first version: Dictate Text goes
-          straight into the script. Type opens the script&apos;s own box in Scriptable. Neither passes the menu&apos;s
-          answer to Run Script, because then Siri asks “Which one?”.
+          The shortcut asks whether you want to speak or type. Speak sends what you dictate straight to the script; Type
+          opens the script&apos;s own box in Scriptable.
         </p>
         <ol className="wg-steps">
           <li>Open the Shortcuts app and tap + at the top right.</li>
@@ -193,32 +192,37 @@ export default function QuickAddSettings() {
             <i>Add to Personal OS</i>. Name the two choices <b>Speak</b> and <b>Type</b>.
           </li>
           <li>
-            Under <b>Speak</b>, add three actions (drag each under Speak): <i>Dictate Text</i> (Stop Listening: After
-            Pause); <i>Run Script</i> from <b>Scriptable</b> with Script <b>Add to OS</b>, Parameter{" "}
-            <b>Dictated Text</b> and Show When Run off (tap the arrow on the action); then <i>Speak Text</i> with the
-            Script Result.
+            Under <b>Speak</b> (drag each action there): <i>Dictate Text</i> (Stop Listening: After Pause), then
+            Scriptable&apos;s <i>Run</i> action with the saved script <b>Add to OS</b>. In <b>Input Type</b> pick{" "}
+            <b>Text</b> from the list, then put <b>Dictated Text</b> in the input field below it. Turn{" "}
+            <b>Show When Run</b> and <b>Open When Run</b> off. Then add <i>Show Content</i> with the Script Result.
           </li>
           <li>
-            Under <b>Type</b>, add one more <i>Run Script</i> from Scriptable: Script <b>Add to OS</b>, leave Parameter
-            empty and turn <b>Show When Run</b> on. Scriptable opens a box where you type (or tap the mic) and tap Add.
+            Under <b>Type</b>: one more <i>Run</i> with the saved script <b>Add to OS</b>, Input Type <b>None</b>, and{" "}
+            <b>Open When Run</b> on. Scriptable opens a box where you type (or tap the mic) and tap Add.
           </li>
           <li>Leave nothing below End Menu.</li>
           <li>
             Tap the name at the top, choose Rename and write <b>{NAME}</b>. That is what you say to Siri. Tap Done.
           </li>
         </ol>
+        <p className="small muted">
+          Siri asks “Which one?” (None, Text, Numbers…) when Input Type holds a variable instead of a choice from its
+          list. Older Scriptable versions call the action Run Script, with one Parameter field: put Dictated Text
+          there.
+        </p>
         <ol className="qa-flow" aria-label="The finished shortcut">
           <li>
             <b>Choose from Menu</b>
             <span>Add to Personal OS · Speak · Type</span>
           </li>
           <li>
-            <b>Speak: Dictate Text → Run Script → Speak Text</b>
-            <span>Scriptable · Add to OS · Parameter: Dictated Text · Show When Run off · Speak: Script Result</span>
+            <b>Speak: Dictate Text → Run → Show Content</b>
+            <span>Add to OS · Input Type: Text · input: Dictated Text · Show and Open When Run off · Script Result</span>
           </li>
           <li>
-            <b>Type: Run Script</b>
-            <span>Scriptable · Add to OS · no Parameter · Show When Run on</span>
+            <b>Type: Run</b>
+            <span>Add to OS · Input Type: None · Open When Run on</span>
           </li>
         </ol>
 
