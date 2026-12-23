@@ -73,7 +73,7 @@ export const WIDGET_CHOICES: { id: string; what: string }[] = [
  * and music. Widgets send it, so Settings can say when the one on the phone is older and the widget can say
  * when a newer one is ready.
  */
-export const WIDGET_SCRIPT_VERSION = 3;
+export const WIDGET_SCRIPT_VERSION = 4;
 
 export function widgetScript(o: { site: string; key: string; look: LookId; mode: Mode; made: string }) {
   const theme = { ...WIDGET_THEMES[o.look], mode: o.mode };
@@ -772,6 +772,28 @@ BLOCKS.study = (b, d, o) => {
     if (!o.quiet) empty(b, "Exams", "No exams in the next weeks");
     return;
   }
+  if (o.line) {
+    // The next exam and when: one line, or in a narrow column the title over when it is.
+    const x = list[0];
+    const hot = x.inDays <= 1;
+    const font = hot ? "head" : "body";
+    if (b.w < 220) {
+      const r = hrow(b, lh(font, 12) + 2 + lh("body", 11), 6);
+      if (!r) return;
+      symbol(r, "graduationcap", 12, hot ? C.alert : C.mut);
+      const c = column(r, 2);
+      text(c, x.title, font, 12, hot ? C.alert : C.ink);
+      text(c, inDays(x.inDays), "body", 11, hot ? C.alert : C.mut);
+      r.addSpacer();
+      return;
+    }
+    const r = hrow(b, lh(font, 12), 6);
+    if (!r) return;
+    symbol(r, "graduationcap", 12, hot ? C.alert : C.mut);
+    text(r, x.title + " · " + inDays(x.inDays).toLowerCase(), font, 12, hot ? C.alert : C.ink);
+    r.addSpacer();
+    return;
+  }
   if (o.tile) {
     const x = list[0];
     if (!starts(b, lh("head", 24))) return;
@@ -1168,12 +1190,60 @@ function drawSpec(b, d, s) {
 
 // Blocks one under another: each measured first, so only whole blocks are drawn, and the space left
 // is shared out between them (up to 16 points each) instead of all piling up at the bottom.
+// Blocks mixed with commas (marked fair) share the room, so the first one can't take it all. Each first
+// gets the least room it shows something in (the first words first, if not all fit), then the rest of the
+// room is shared out: a block that needs little gets all it needs, the others split what is left.
+function fairCaps(main, d, specs, gapH) {
+  const total = room(main);
+  const need = {};
+  const low = {};
+  const ids = [];
+  specs.forEach((s, i) => {
+    if (!s.fair) return;
+    const h = (max) => measure((g) => drawSpec(g, d, s), main.w, max);
+    need[i] = h(total);
+    if (need[i] <= 0) return;
+    let lo = 12;
+    let hi = need[i];
+    while (hi - lo > 4) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (h(mid) > 0) hi = mid;
+      else lo = mid;
+    }
+    low[i] = hi;
+    ids.push(i);
+  });
+  if (ids.length < 2) return null;
+  while (ids.length > 1 && ids.reduce((a, i) => a + low[i], 0) + gapH * (ids.length - 1) > total) ids.pop();
+  const caps = {};
+  specs.forEach((s, i) => {
+    if (s.fair) caps[i] = 0;
+  });
+  let left = total - gapH * (ids.length - 1);
+  for (const i of ids) {
+    caps[i] = low[i];
+    left -= low[i];
+  }
+  const order = ids.slice().sort((a, b) => need[a] - low[a] - (need[b] - low[b]));
+  for (let j = 0; j < order.length; j++) {
+    const i = order[j];
+    const give = Math.max(0, Math.min(need[i] - caps[i], Math.floor(left / (order.length - j))));
+    caps[i] += give;
+    left -= give;
+  }
+  return caps;
+}
+
 function fill(main, d, specs, spread, gapH) {
   const out = [];
   let used = 0;
-  for (const s of specs) {
-    const avail = room(main) - used - (out.length ? gapH : 0);
-    if (avail < 24) break;
+  const caps = fairCaps(main, d, specs, gapH);
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    const free = room(main) - used - (out.length ? gapH : 0);
+    if (free < 24) break;
+    const avail = caps && caps[i] !== undefined ? Math.min(free, caps[i]) : free;
+    if (avail < 12) continue;
     const h = measure((g) => drawSpec(g, d, s), main.w, avail);
     if (h > 0) {
       used += h + (out.length ? gapH : 0);
@@ -1198,7 +1268,7 @@ const MEDIUM = {
     ratio: 0.56,
     cols: [
       [{ id: "schedule", max: 3 }, { id: "notes", pinned: true, quiet: true, max: 1, lines: 2 }, { id: "wear", line: true }, { id: "forecast", quiet: true }],
-      [{ id: "tasks", max: 4 }, { id: "study", quiet: true, max: 2 }, { id: "money", quiet: true, cats: false, portfolio: false }],
+      [{ id: "study", line: true, quiet: true }, { id: "tasks", max: 4 }, { id: "money", quiet: true, cats: false, portfolio: false }],
     ],
   },
   schedule: { header: true, specs: [{ id: "schedule", cols: true }] },
@@ -1217,8 +1287,9 @@ const MEDIUM = {
 };
 const TODAY_LARGE = [
   { id: "schedule", max: 3 },
-  { id: "tasks", max: 3 },
+  // The budget and the next exam on one line, before the tasks, so a small phone still shows them.
   { id: "facts" },
+  { id: "tasks", max: 3 },
   { id: "forecast", quiet: true },
   { id: "wear", line: true },
   { id: "notes", pinned: true, quiet: true, max: 2, lines: 2 },
@@ -1321,6 +1392,14 @@ function withMore(specs) {
   );
 }
 const swap = (id) => (id === "today" ? "schedule" : id);
+// Words mixed with commas: "today" stands for the day's events and tasks. Each block gets a fair share.
+function mixed(list, extra) {
+  const out = [];
+  for (const x of list)
+    for (const id of x === "today" ? ["schedule", "tasks"] : [x])
+      if (!out.some((s) => s.id === id)) out.push(Object.assign({ id: id, fair: true }, extra || {}));
+  return out;
+}
 
 function drawMedium(main, d, m) {
   if (m.header) {
@@ -1370,10 +1449,14 @@ function layoutFor(k, ids, now) {
     return { specs: [spec], draw: (main, d) => fill(main, d, [spec], false, 8) };
   }
   if (k === "medium") {
-    const m = one ? MEDIUM[id] : { header: true, ratio: 0.5, cols: [[{ id: swap(ids[0]) }], ids.slice(1).map((x) => ({ id: swap(x) }))] };
+    const L = mixed([ids[0]]);
+    const R = mixed(ids.slice(1)).filter((s) => !L.some((t) => t.id === s.id));
+    // With nothing for the right ("today, tasks"), the day's events go left and the rest right.
+    const cols = R.length ? [L, R] : L.length > 1 ? [[L[0]], L.slice(1)] : null;
+    const m = one ? MEDIUM[id] : cols ? { header: true, ratio: 0.5, cols: cols } : { header: true, specs: L };
     return { specs: m.cols ? m.cols[0].concat(m.cols[1]) : m.specs, draw: (main, d) => drawMedium(main, d, m) };
   }
-  let specs = one ? LARGE[id] : ids.map((x) => ({ id: swap(x), cols: true }));
+  let specs = one ? LARGE[id] : mixed(ids, { cols: true });
   if (k !== "large") specs = one && id === "today" ? TODAY_XL : withMore(specs);
   return { specs: specs, draw: (main, d) => drawLarge(main, d, specs, k) };
 }

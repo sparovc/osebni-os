@@ -874,6 +874,36 @@ async function widgetTests() {
         assert.ok(heightOf(r.tree.root) + 28 <= familyHeight(family, r.screen), `auto ${family} ${iso}`);
       }
   }
+  // Words mixed with commas share the widget: each one shows something, the first can't take it all, and
+  // "today" stands for the day's events and tasks. Today shows the next exam even weeks ahead.
+  {
+    const far = { ...DATA, exam: { title: "Izpit · OS", inDays: 25 }, exams: DATA.exams!.map((e, i) => ({ ...e, inDays: 25 + i * 3 })) } as WidgetData;
+    const MIXES: [string, string, string[][]][] = [
+      ["large", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["large", "money, study, kitchen", [["189 €"], ["projekt · stp"], ["milk", "chili con carne"]]],
+      ["large", "today, study", [["delo"], ["hand in report"], ["projekt · stp"]]],
+      ["extraLargePortrait", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["medium", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["medium", "today, tasks", [["delo"], ["hand in report"]]],
+      ["medium", "weather, study", [["duplje"], ["projekt · stp"]]],
+    ];
+    for (const l of LOOKS) {
+      const sc = widgetScript({ site: "https://x.test", key: newWidgetKey(), look: l.id, mode: "auto", made: "23 Dec 2026" });
+      for (const screen of Object.keys(SCREENS) as (keyof typeof SCREENS)[]) {
+        for (const [family, param, want] of MIXES) {
+          const { tree, screen: s } = await runScript(sc, { family, param, screen, respond: answer(DATA) });
+          const all = tree.texts.join(" | ").toLowerCase();
+          for (const any of want) assert.ok(any.some((w) => all.includes(w)), `${l.id} ${screen} ${family} "${param}": no ${any[0]} in ${all}`);
+          assert.ok(heightOf(tree.root) + 28 <= familyHeight(family, s), `${l.id} ${screen} ${family} "${param}" fits`);
+        }
+        for (const family of ["medium", "large", "extraLargePortrait"]) {
+          const { tree } = await runScript(sc, { family, param: "", screen, respond: answer(far) });
+          const all = tree.texts.join(" | ").toLowerCase();
+          assert.ok(all.includes("in 25 days"), `${l.id} ${screen} ${family} today: no exam in ${all}`);
+        }
+      }
+    }
+  }
   // A newer script on the site: the widget says so at the bottom (and still fits).
   {
     const r = await runScript(script, { family: "large", respond: answer({ ...DATA, script: WIDGET_SCRIPT_VERSION + 1 }) });

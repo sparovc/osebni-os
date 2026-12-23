@@ -186,7 +186,7 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
     sql<{ title: string; day: string; time: string | null; place: string | null; short: string | null; name: string | null }[]>`
       select x.title, to_char(x.day, 'YYYY-MM-DD') as day, x.time, x.place, c.short, c.name from exams x
       left join courses c on c.id = x.course_id
-      where x.user_id = ${u.id} and not x.done and x.day between ${today}::date and ${today}::date + ${has("exams") ? 60 : 14}::int
+      where x.user_id = ${u.id} and not x.done and x.day between ${today}::date and ${today}::date + 60
       order by x.day, x.time nulls first limit ${has("exams") ? 5 : 1}::int`,
     within(weatherNow(u, today, parts), 5000),
     within(budgetNow(u.id, has("money")), 4000),
@@ -218,7 +218,8 @@ export async function widgetData(u: WidgetUser, parts: Set<WidgetPart> = new Set
     tasks: pickTasks(tasks, today, 12),
     weather: sky?.weather ?? null,
     budget: money?.budget ?? null,
-    exam: x && daysUntil(x.day, today) <= 14 ? { title: label(x), inDays: daysUntil(x.day, today) } : null,
+    // The next exam in the next 60 days (exam periods are often weeks ahead).
+    exam: x ? { title: label(x), inDays: daysUntil(x.day, today) } : null,
   };
   if (has("forecast")) data.forecast = sky?.forecast ?? null;
   if (has("wear")) data.wear = sky?.wear ?? null;
