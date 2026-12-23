@@ -116,18 +116,23 @@ export default function QuickAddSettings() {
           </details>
           <details className="help">
             <summary>Without Scriptable: a shortcut only</summary>
+            <p className="small muted">
+              Works the same with Siri and by typing, but with no connection what you said is lost.
+            </p>
             <ol className="wg-steps">
-              <li>In the Shortcuts app tap +, then add the action Dictate Text (set its language to the one you speak).</li>
               <li>
-                Add Get Contents of URL. URL: <code>{site}/api/quick</code>. Tap Show More: Method POST; under Headers add
-                Authorization with the value from the button below; Request Body JSON with a Text field named{" "}
-                <code>text</code> set to Dictated Text.
+                In the Shortcuts app tap +, then add <b>Ask for Input</b> (type Text, question “What should I add?”).
               </li>
               <li>
-                Add Get Dictionary Value: Value for <code>said</code> in Contents of URL. Then add Speak Text with that
-                Dictionary Value.
+                Add <b>Get Contents of URL</b>. URL: <code>{site}/api/quick</code>. Tap the arrow to see more: Method POST;
+                under Headers add <code>Authorization</code> with the value from the button below; Request Body JSON
+                with a Text field named <code>text</code> set to Provided Input.
               </li>
-              <li>Name the shortcut Add to OS and say “Hey Siri, Add to OS”.</li>
+              <li>
+                Add <b>Get Dictionary Value</b>: Value for <code>said</code> in Contents of URL. Then add{" "}
+                <b>Show Result</b> with that Dictionary Value.
+              </li>
+              <li>Name the shortcut Add to OS.</li>
             </ol>
             <div className="wg-btns">
               <button className="btn" onClick={() => copy(`Bearer ${secret}`, "Copied. Paste it as the Authorization value.")} disabled={busy}>
@@ -154,8 +159,9 @@ export default function QuickAddSettings() {
         </p>
       )}
 
-      <details className="help">
+      <details className="help" open={Boolean(secret)}>
         <summary>How to set it up</summary>
+        <h3 className="qa-h">1. The script in Scriptable</h3>
         <ol className="wg-steps">
           <li>
             Install{" "}
@@ -166,18 +172,65 @@ export default function QuickAddSettings() {
           </li>
           <li>Here, tap Make add script, then Copy script.</li>
           <li>
-            In Scriptable, tap +, paste, then tap the title at the top and name it Add to OS. Tap ▶ to try it: type, or tap
-            the mic on the keyboard and speak.
+            In Scriptable, tap +, paste, then tap the title at the top and name it <b>Add to OS</b>. Tap ▶ to try it.
+          </li>
+        </ol>
+
+        <h3 className="qa-h">2. One shortcut for Siri and for typing</h3>
+        <p className="small muted">
+          The shortcut asks what to add. Said to Siri, Siri asks out loud and you answer by voice; tapped, a box opens
+          where you type, or tap the mic on the keyboard to dictate.
+        </p>
+        <ol className="wg-steps">
+          <li>Open the Shortcuts app and tap + at the top right.</li>
+          <li>
+            Tap Search Actions (Add Action), type <i>Ask for Input</i> and tap it. Leave the type on <b>Text</b>, tap
+            the question and write <i>What should I add?</i>
           </li>
           <li>
-            For Siri, make a shortcut in the Shortcuts app: tap +, add Dictate Text, then Scriptable&apos;s Run Script
-            (script Add to OS, Parameter: Dictated Text), then Speak Text with the Script Result. Name it Add to OS and
-            say “Hey Siri, Add to OS”.
+            Search again for <i>Run Script</i> and pick the one from <b>Scriptable</b>. Tap Script and choose{" "}
+            <b>Add to OS</b>. Tap Parameter and choose <b>Provided Input</b> (the answer from Ask for Input). Tap the
+            arrow on the action and turn <b>Show When Run</b> off, so Scriptable doesn&apos;t open.
           </li>
-          <li>Optional: put that shortcut on the Home Screen, the Action button or Back Tap.</li>
+          <li>
+            Search for <i>Show Result</i> and add it. It takes the script&apos;s answer by itself; if its field is empty,
+            tap it and choose the result of Run Script.
+          </li>
+          <li>
+            Tap the name at the top, choose Rename and write <b>Add to OS</b>. That is what you say to Siri. Tap Done.
+          </li>
         </ol>
+        <ol className="qa-flow" aria-label="The finished shortcut">
+          <li>
+            <b>Ask for Input</b>
+            <span>Text · What should I add?</span>
+          </li>
+          <li>
+            <b>Run Script</b>
+            <span>Scriptable · Add to OS · Parameter: Provided Input · Show When Run off</span>
+          </li>
+          <li>
+            <b>Show Result</b>
+            <span>the script&apos;s answer, e.g. “Added the task “Call mum” for tomorrow.”</span>
+          </li>
+        </ol>
+
+        <h3 className="qa-h">3. Use it</h3>
+        <ul className="wg-steps">
+          <li>
+            <b>By voice:</b> “Hey Siri, Add to OS”. Siri asks what to add; say it, and Siri tells you what was added.
+          </li>
+          <li>
+            <b>By typing:</b> tap the shortcut, type and tap Done (or tap the mic on the keyboard). To have it at hand:
+            in Shortcuts, touch and hold it, Share, Add to Home Screen; or put it on the Action button, in Control
+            Centre or on Back Tap (Settings, Accessibility, Touch, Back Tap).
+          </li>
+          <li>
+            <b>From another app:</b> select text, Share, Run Script, Add to OS.
+          </li>
+        </ul>
         <p className="small muted">
-          From another app you can share text to it: Share, Run Script, Add to OS. With no connection, the script keeps
+          If your iPhone is in another language, the actions have translated names. With no connection, the script keeps
           what you said on the phone and sends it the next time. Things are saved right away; change or delete them on
           the site. Up to 40 adds an hour.
         </p>
