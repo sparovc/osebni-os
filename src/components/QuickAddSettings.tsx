@@ -194,7 +194,7 @@ export default function QuickAddSettings() {
           <li>
             Under <b>Speak</b> (drag each action there): <i>Dictate Text</i> (Stop Listening: After Pause), then
             Scriptable&apos;s <i>Run</i> action with the saved script <b>Add to OS</b>. In <b>Input Type</b> pick{" "}
-            <b>Text</b> from the list, then put <b>Dictated Text</b> in the input field below it. Turn{" "}
+            <b>Text</b> from the list, then tap <b>Add New Item</b> below it and put <b>Dictated Text</b> there. Turn{" "}
             <b>Show When Run</b> and <b>Open When Run</b> off. Then add <i>Show Content</i> with the Script Result.
           </li>
           <li>
@@ -218,7 +218,7 @@ export default function QuickAddSettings() {
           </li>
           <li>
             <b>Speak: Dictate Text → Run → Show Content</b>
-            <span>Add to OS · Input Type: Text · input: Dictated Text · Show and Open When Run off · Script Result</span>
+            <span>Add to OS · Input Type: Text · Add New Item: Dictated Text · Show and Open When Run off · Script Result</span>
           </li>
           <li>
             <b>Type: Run</b>
