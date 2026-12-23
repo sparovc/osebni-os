@@ -24,6 +24,7 @@ import {
   topCategories,
   widgetKeyHash,
   widgetNote,
+  withExams,
   type WidgetData,
 } from "../src/lib/widget";
 import { WIDGET_CHOICES, WIDGET_SCRIPT_VERSION, WIDGET_THEMES, widgetScript } from "../src/lib/widgetScript";
@@ -83,6 +84,63 @@ const ev = (title: string, day: string, from: string | null, to: string | null, 
   assert.equal(list[3].short, "MIS");
   assert.equal(list[3].at, iso("2026-12-23", "12:00"));
   assert.equal(pickEvents([ev("A", "2026-12-22", "14:00", "15:00")], now, "2026-12-22", "2026-12-23", 0).length, 0);
+}
+{
+  // An exam day isn't "Nothing else planned": today's and tomorrow's exams join the events.
+  const now = zonedToUtc("2026-12-22", "13:00");
+  const base = pickEvents(
+    [
+      ev("Delo", "2026-12-22", "12:30", "20:00", { kind: "work" }),
+      ev("Dentist", "2026-12-22", "16:00", null),
+      ev("Holiday", "2026-12-22", null, "2026-12-23"),
+      ev("Management informacijskih sistemov (P-)", "2026-12-23", "12:00", "14:00", { kind: "lecture" }),
+    ],
+    now,
+    "2026-12-22",
+    "2026-12-23",
+  );
+  const x = (label: string, day: string, time: string | null, kind = "exam") => ({ label, kind, short: null, day, time, place: null });
+  const list = withExams(
+    base,
+    [
+      x("Organizacijsko vedenje", "2026-12-22", "15.30"),
+      x("Kolokvij 1 · PIS", "2026-12-22", null, "midterm"),
+      x("Morning quiz", "2026-12-22", "09:00"),
+      x("Izpit - Management informacijskih sistemov", "2026-12-23", "12:00"),
+      x("Later exam", "2026-12-25", "10:00"),
+    ],
+    now,
+    "2026-12-22",
+    "2026-12-23",
+  );
+  assert.deepEqual(list.map((e) => e.title), [
+    "Holiday",
+    "Kolokvij 1 · PIS",
+    "Delo",
+    "Exam · Organizacijsko vedenje",
+    "Dentist",
+    "Management informacijskih sistemov",
+  ]);
+  const ov = list[3];
+  assert.equal(ov.start, "15:30");
+  assert.equal(ov.at, iso("2026-12-22", "15:30"));
+  assert.equal(ov.kind, "exam");
+  assert.equal(list[1].start, null);
+  assert.equal(withExams([], [x("Teorije organizacije", "2026-12-22", null)], now, "2026-12-22", "2026-12-23")[0].title, "Exam · Teorije organizacije");
+  // Also in a calendar: listed once. That course's lecture on the same day stays beside it.
+  const cal = pickEvents(
+    [
+      ev("Organizacijsko vedenje (P-)", "2026-12-22", "08:00", "09:30", { kind: "lecture" }),
+      ev("Izpit organizacijsko vedenje", "2026-12-22", "14:00", "16:00"),
+    ],
+    zonedToUtc("2026-12-22", "07:00"),
+    "2026-12-22",
+    "2026-12-23",
+  );
+  const once = withExams(cal, [x("Organizacijsko vedenje", "2026-12-22", "15:30")], zonedToUtc("2026-12-22", "07:00"), "2026-12-22", "2026-12-23");
+  assert.deepEqual(once.map((e) => e.start), ["08:00", "14:00"]);
+  const lec = withExams(cal.slice(0, 1), [x("Organizacijsko vedenje", "2026-12-22", "15:30")], zonedToUtc("2026-12-22", "07:00"), "2026-12-22", "2026-12-23");
+  assert.deepEqual(lec.map((e) => e.title), ["Organizacijsko vedenje", "Exam · Organizacijsko vedenje"]);
 }
 {
   const t = pickTasks(
@@ -874,6 +932,74 @@ async function widgetTests() {
         assert.ok(heightOf(r.tree.root) + 28 <= familyHeight(family, r.screen), `auto ${family} ${iso}`);
       }
   }
+  // Words mixed with commas share the widget: each one shows something, the first can't take it all, and
+  // "today" stands for the day's events and tasks. Today shows the next exam even weeks ahead.
+  {
+    const far = { ...DATA, exam: { title: "Izpit · OS", inDays: 25 }, exams: DATA.exams!.map((e, i) => ({ ...e, inDays: 25 + i * 3 })) } as WidgetData;
+    const today0 = {
+      ...DATA,
+      exam: { title: "Izpit · TO", inDays: 0 },
+      exams: [{ title: "Izpit · TO", inDays: 0, date: "Tue 22 Dec", time: "10:00", place: "P1" }, ...DATA.exams!.slice(1)],
+    } as WidgetData;
+    const listed = {
+      ...today0,
+      events: [
+        { day: "today", start: "10:00", end: null, title: "Izpit · TO", short: "TO", kind: "exam", place: "P1", now: false, at: null, until: null },
+        ...DATA.events.slice(1),
+      ],
+    } as WidgetData;
+    const MIXES: [string, string, string[][]][] = [
+      ["large", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["large", "money, study, kitchen", [["189 €"], ["projekt · stp"], ["milk", "chili con carne"]]],
+      ["large", "today, study", [["delo"], ["hand in report"], ["projekt · stp"]]],
+      ["extraLargePortrait", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["medium", "weather, tasks, notes", [["duplje"], ["hand in report"], ["internship form"]]],
+      ["medium", "today, tasks", [["delo"], ["hand in report"]]],
+      ["medium", "weather, study", [["duplje"], ["projekt · stp"]]],
+    ];
+    const SMALL_MIXES: [string, string[]][] = [
+      ["today, study", ["delo", "projekt · stp"]],
+      ["weather, tasks", ["duplje", "hand in report"]],
+      ["money, study", ["189 €", "projekt · stp"]],
+    ];
+    for (const l of LOOKS) {
+      const sc = widgetScript({ site: "https://x.test", key: newWidgetKey(), look: l.id, mode: "auto", made: "23 Dec 2026" });
+      for (const screen of Object.keys(SCREENS) as (keyof typeof SCREENS)[]) {
+        for (const [family, param, want] of MIXES) {
+          const { tree, screen: s } = await runScript(sc, { family, param, screen, respond: answer(DATA) });
+          const all = tree.texts.join(" | ").toLowerCase();
+          for (const any of want) assert.ok(any.some((w) => all.includes(w)), `${l.id} ${screen} ${family} "${param}": no ${any[0]} in ${all}`);
+          assert.ok(heightOf(tree.root) + 28 <= familyHeight(family, s), `${l.id} ${screen} ${family} "${param}" fits`);
+        }
+        // A small square holds two parts, except on the smallest iPhone in the roomiest looks.
+        for (const [param, want] of SMALL_MIXES) {
+          if (screen === "iPhone SE") continue;
+          const { tree, screen: s } = await runScript(sc, { family: "small", param, screen, respond: answer(DATA) });
+          const all = tree.texts.join(" | ").toLowerCase();
+          for (const w of want) assert.ok(all.includes(w), `${l.id} ${screen} small "${param}": no ${w} in ${all}`);
+          assert.ok(heightOf(tree.root) + 28 <= familyHeight("small", s), `${l.id} ${screen} small "${param}" fits`);
+        }
+        for (const family of ["medium", "large", "extraLargePortrait"]) {
+          const { tree } = await runScript(sc, { family, param: "", screen, respond: answer(far) });
+          const all = tree.texts.join(" | ").toLowerCase();
+          assert.ok(all.includes("in 25 days"), `${l.id} ${screen} ${family} today: no exam in ${all}`);
+        }
+        // An exam today is on every size of Today, the small one included.
+        for (const family of ["small", "medium", "large", "extraLargePortrait"]) {
+          const { tree } = await runScript(sc, { family, param: "", screen, respond: answer(today0) });
+          const all = tree.texts.join(" | ");
+          assert.ok(all.includes("Izpit · TO"), `${l.id} ${screen} ${family} today: no exam today in ${all}`);
+          if (family === "small") assert.ok(all.includes("Today: Izpit · TO"), all);
+        }
+        // Once the site lists it among the events, Today says it once.
+        for (const family of ["small", "medium", "large", "extraLargePortrait"]) {
+          const { tree } = await runScript(sc, { family, param: "", screen, respond: answer(listed) });
+          const n = tree.texts.filter((t) => t.includes("Izpit · TO")).length;
+          assert.equal(n, 1, `${l.id} ${screen} ${family}: exam ${n} times in ${tree.texts.join(" | ")}`);
+        }
+      }
+    }
+  }
   // A newer script on the site: the widget says so at the bottom (and still fits).
   {
     const r = await runScript(script, { family: "large", respond: answer({ ...DATA, script: WIDGET_SCRIPT_VERSION + 1 }) });
@@ -903,7 +1029,7 @@ async function widgetTests() {
   const ok = answer(DATA);
   await assert.rejects(runScript(script.replace("x.minimumScaleFactor = 0.8;", "x.minimumScale = 0.8;"), { family: "medium", respond: ok }), /minimumScale/);
   await assert.rejects(runScript(script.replace("s.applyFont(Font.systemFont(size));", "s.applyFont(Font.sysFont(size));"), { family: "medium", respond: ok }), /sysFont/);
-  await assert.rejects(runScript(script.replace('t.overdue ? "exclamationmark.circle.fill"', 't.overdue ? "exclamation.mark"'), { family: "small", respond: ok }), /exclamation\.mark/);
+  await assert.rejects(runScript(script.replace('t.overdue ? "exclamationmark.circle.fill"', 't.overdue ? "exclamation.mark"'), { family: "small", respond: answer({ ...DATA, exam: null, exams: [] } as WidgetData) }), /exclamation\.mark/);
   // Run in the app: pick what to preview and its size.
   {
     const r = await runScript(script, { family: null, inWidget: false, sheet: [4, 2], respond: ok });

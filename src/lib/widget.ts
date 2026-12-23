@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { TZ, type CalEvent } from "./calendars";
+import { TZ, zonedToUtc, type CalEvent } from "./calendars";
+import { examKind } from "./study";
 import { cleanTitle, courseOf, shortTitle } from "./titles";
 
 /**
@@ -97,6 +98,67 @@ export function pickEvents(events: CalEvent[], now: Date, today: string, tomorro
       });
     }
   }
+  return out.slice(0, max);
+}
+
+/** An exam, colloquium or hand-in from the Study tab, as the widget query reads it. */
+export type WidgetExamRow = { label: string; kind: string; short: string | null; day: string; time: string | null; place: string | null };
+
+const EXAM_WORD: Record<string, string> = { midterm: "Colloquium", exam: "Exam", handin: "Hand-in" };
+const CLASSES = new Set(["lecture", "electure", "exercise"]);
+const flat = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Today's and tomorrow's exams from the Study tab go into the list of events, so Today doesn't
+ * say "Nothing else planned" on an exam day. One that is also in a calendar (same day, a title that
+ * names it) is listed once, from the calendar. A timed one stays for 3 hours after it starts,
+ * since exams have no end time.
+ */
+export function withExams(events: WidgetEvent[], exams: WidgetExamRow[], now: Date, today: string, tomorrow: string, max = 10): WidgetEvent[] {
+  const out = events.slice();
+  for (const x of exams) {
+    if (x.day !== today && x.day !== tomorrow) continue;
+    const day = x.day === today ? "today" : "tomorrow";
+    const m = /^(\d{1,2})[:.](\d{2})/.exec(x.time?.trim() ?? "");
+    const start = m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
+    const at = start ? zonedToUtc(x.day, start) : null;
+    if (at && day === "today" && now.getTime() - at.getTime() > 3 * 3600e3) continue;
+    const name = flat(x.label.replace(/^.*·\s*/, ""));
+    const whole = flat(x.label);
+    const dup = out.find((e) => {
+      if (e.day !== day) return false;
+      const t = flat(e.title);
+      const named = t.length > 2 && (whole.includes(t) || t.includes(whole) || (name.length > 2 && t.includes(name)));
+      // That course's lecture on the exam day isn't the exam; an entry at the exam's time, or one that isn't a class, is.
+      return named && ((start !== null && e.start === start) || !CLASSES.has(e.kind));
+    });
+    if (dup) {
+      // Marked, so the phone doesn't repeat it as "Exam · … today" next to the list.
+      dup.kind = "exam";
+      continue;
+    }
+    const word = examKind(x.label) ? "" : `${EXAM_WORD[x.kind] ?? "Exam"} · `;
+    out.push({
+      day,
+      start,
+      end: null,
+      title: word + x.label,
+      short: x.short || x.label.slice(0, 12),
+      kind: "exam",
+      place: x.place?.trim() || null,
+      now: false,
+      at: at ? at.toISOString() : null,
+      until: null,
+    });
+  }
+  const rank = (e: WidgetEvent) => (e.day === "today" ? 0 : 1);
+  out.sort((a, b) => rank(a) - rank(b) || Number(Boolean(a.start)) - Number(Boolean(b.start)) || (a.start ?? "").localeCompare(b.start ?? ""));
   return out.slice(0, max);
 }
 
