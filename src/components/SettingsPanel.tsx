@@ -6,6 +6,7 @@ import { NewsSettings } from "@/components/News";
 import LookPicker from "@/components/LookPicker";
 import WidgetSettings from "@/components/WidgetSettings";
 import QuickAddSettings from "@/components/QuickAddSettings";
+import { APP_VERSION } from "@/lib/version";
 
 type Me = { username: string; name: string; place: string };
 type Cal = {
@@ -592,6 +593,7 @@ export default function SettingsPanel({
           </form>
         </details>
       </section>
+      <p className="set-ver">Personal OS {APP_VERSION}</p>
     </div>
   );
 }

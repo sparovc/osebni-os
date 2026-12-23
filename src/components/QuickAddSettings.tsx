@@ -18,8 +18,8 @@ async function api(method: string): Promise<State & { secret?: string }> {
   return j;
 }
 
-/** What the Siri shortcut is called: plain words Siri hears well (not "OS", and not starting with "Add"). */
-const NAME = "Brain dump";
+/** What the Siri shortcut is called, and what you say to Siri. */
+const NAME = "Add to OS";
 
 const SAY = [
   "call mum tomorrow at 5",
@@ -124,16 +124,17 @@ export default function QuickAddSettings() {
             </p>
             <ol className="wg-steps">
               <li>
-                In the Shortcuts app tap +, then add <b>Ask for Input</b> (type Text, question “What should I add?”).
+                In the Shortcuts app tap +, then add <b>Choose from Menu</b> with the choices Speak and Type: under
+                Speak <b>Dictate Text</b>, under Type <b>Ask for Input</b> (Text, “What should I add?”).
               </li>
               <li>
-                Add <b>Get Contents of URL</b>. URL: <code>{site}/api/quick</code>. Tap the arrow to see more: Method POST;
-                under Headers add <code>Authorization</code> with the value from the button below; Request Body JSON
-                with a Text field named <code>text</code> set to Provided Input.
+                Below End Menu, add <b>Get Contents of URL</b>. URL: <code>{site}/api/quick</code>. Tap the arrow to see
+                more: Method POST; under Headers add <code>Authorization</code> with the value from the button below;
+                Request Body JSON with a Text field named <code>text</code> set to Menu Result.
               </li>
               <li>
                 Add <b>Get Dictionary Value</b>: Value for <code>said</code> in Contents of URL. Then add{" "}
-                <b>Show Content</b> with that Dictionary Value.
+                <b>Speak Text</b> with that Dictionary Value.
               </li>
               <li>Name the shortcut {NAME} and say “Hey Siri, {NAME}”.</li>
             </ol>
@@ -179,25 +180,29 @@ export default function QuickAddSettings() {
           </li>
         </ol>
 
-        <h3 className="qa-h">2. One shortcut for Siri and for typing</h3>
+        <h3 className="qa-h">2. One shortcut: speak or type</h3>
         <p className="small muted">
-          The shortcut asks what to add. Said to Siri, Siri asks out loud and you answer by voice; tapped, a box opens
-          where you type, or tap the mic on the keyboard to dictate.
+          The shortcut asks whether you want to speak or type. With Siri, say “Speak” and then what to add; tapped, pick
+          Type to write it.
         </p>
         <ol className="wg-steps">
           <li>Open the Shortcuts app and tap + at the top right.</li>
           <li>
-            Tap Search Actions (Add Action), type <i>Ask for Input</i> and tap it. Leave the type on <b>Text</b>, tap
-            the question and write <i>What should I add?</i>
+            Tap Search Actions (Add Action), type <i>Choose from Menu</i> and tap it. Tap the prompt and write{" "}
+            <i>Add to Personal OS</i>. Name the two choices <b>Speak</b> and <b>Type</b>.
           </li>
           <li>
-            Search again for <i>Run Script</i> and pick the one from <b>Scriptable</b>. Tap Script and choose{" "}
-            <b>Add to OS</b>. Tap Parameter and choose <b>Provided Input</b> (the answer from Ask for Input). Tap the
-            arrow on the action and turn <b>Show When Run</b> off, so Scriptable doesn&apos;t open.
+            Search for <i>Dictate Text</i>, add it and drag it under <b>Speak</b>; set Stop Listening to After Pause.
+            Then add <i>Ask for Input</i> and drag it under <b>Type</b>; leave it on Text and write the question{" "}
+            <i>What should I add?</i>
           </li>
           <li>
-            Search for <i>Show Content</i> (called Show Result before iOS 26) and add it. It takes the script&apos;s
-            answer by itself; if its field is empty, tap it and choose the result of Run Script.
+            Below End Menu, add <i>Run Script</i> from <b>Scriptable</b>. Script: <b>Add to OS</b>. Parameter:{" "}
+            <b>Menu Result</b>. Where it lets you pick the kind of input (None, Text, Numbers…), pick <b>Text</b>, or
+            Siri asks “Which one?”. Tap the arrow and turn <b>Show When Run</b> off.
+          </li>
+          <li>
+            Add <i>Speak Text</i> with the Script Result, so you hear what was added.
           </li>
           <li>
             Tap the name at the top, choose Rename and write <b>{NAME}</b>. That is what you say to Siri. Tap Done.
@@ -205,62 +210,38 @@ export default function QuickAddSettings() {
         </ol>
         <ol className="qa-flow" aria-label="The finished shortcut">
           <li>
-            <b>Ask for Input</b>
-            <span>Text · What should I add?</span>
+            <b>Choose from Menu</b>
+            <span>Add to Personal OS · Speak · Type</span>
+          </li>
+          <li>
+            <b>Speak → Dictate Text · Type → Ask for Input</b>
+            <span>Stop Listening: After Pause · Text: What should I add?</span>
           </li>
           <li>
             <b>Run Script</b>
-            <span>Scriptable · Add to OS · Parameter: Provided Input · Show When Run off</span>
+            <span>Scriptable · Add to OS · Parameter: Menu Result (Text) · Show When Run off</span>
           </li>
           <li>
-            <b>Show Content</b>
-            <span>the script&apos;s answer, e.g. “Added the task “Call mum” for tomorrow.”</span>
+            <b>Speak Text</b>
+            <span>Script Result, e.g. “Added the task “Call mum” for tomorrow.”</span>
           </li>
         </ol>
-
-        <p className="small muted">
-          Why {NAME}: Siri runs a shortcut when you say its name, and plain words work best. An abbreviation like OS can
-          be heard as “iOS”, and a name that starts with Add can be taken for Reminders. Your shortcut is called Add to
-          OS? Rename it; the script in Scriptable keeps its name.
-        </p>
 
         <h3 className="qa-h">3. Use it</h3>
         <ul className="wg-steps">
           <li>
-            <b>By voice:</b> “Hey Siri, {NAME}”. Siri asks what to add; say it, and Siri tells you what was added. If
-            Siri does something else, say “Hey Siri, run {NAME}”, or rename the shortcut to other plain words.
+            <b>By voice:</b> “Hey Siri, {NAME}”, then “Speak”, then what to add. If Siri doesn&apos;t find the
+            shortcut, say “Hey Siri, run {NAME}”.
           </li>
           <li>
-            <b>By typing:</b> tap the shortcut, type and tap Done (or tap the mic on the keyboard). To have it at hand:
-            in Shortcuts, touch and hold it, Share, Add to Home Screen; or put it on the Action button, in Control
-            Centre or on Back Tap (Settings, Accessibility, Touch, Back Tap).
+            <b>By tapping:</b> tap the shortcut and pick Speak or Type. To have it at hand: in Shortcuts, touch and
+            hold it, Share, Add to Home Screen; or put it on the Action button, in Control Centre or on Back Tap
+            (Settings, Accessibility, Touch, Back Tap).
           </li>
           <li>
             <b>From another app:</b> select text, Share, Run Script, Add to OS.
           </li>
         </ul>
-
-        <h3 className="qa-h">4. Optional: one press and speak, without Siri</h3>
-        <p className="small muted">
-          Tapped, the shortcut above opens a box first. For a button that listens straight away, make a second one:
-        </p>
-        <ol className="wg-steps">
-          <li>
-            In Shortcuts, touch and hold <b>{NAME}</b> and choose Duplicate. Open the copy and rename it{" "}
-            <b>{NAME} voice</b>.
-          </li>
-          <li>
-            Delete Ask for Input. Search for <i>Dictate Text</i>, add it at the top and set Stop Listening to{" "}
-            <b>After Pause</b>.
-          </li>
-          <li>
-            In Run Script, tap Parameter and choose <b>Dictated Text</b>.
-          </li>
-          <li>
-            Put it on the Action button (Settings, Action Button, Shortcut) or on Back Tap (Settings, Accessibility,
-            Touch, Back Tap). Press, speak, and it is added.
-          </li>
-        </ol>
         <p className="small muted">
           If your iPhone is in another language, the actions have translated names. With no connection, the script keeps
           what you said on the phone and sends it the next time. Things are saved right away; change or delete them on

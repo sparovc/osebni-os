@@ -136,6 +136,7 @@ import { cheapestNear, cleanStations, fuelSummary, km, mergeStations, stationNam
 import { cleanDca, dcaStatus, dcaSummary, isMonth, nextMonth, reminderStage, sharesFor } from "../src/lib/dca";
 import { cleanLink, cleanPrice, cleanWish, isJpeg, shopOf, wishTotals, type Wish } from "../src/lib/wishlist";
 import { cities, cleanPrefs as cleanMealPrefs, pick } from "../src/lib/mealsDb";
+import { APP_VERSION } from "../src/lib/version";
 import { amount, typedNumber, findFuel, lastChange, modelStats, ownershipCost, parseAdHtml, parseAdText, roadCharge, serviceDue, trustAi } from "../src/lib/garage";
 
 // Ukazna vrstica
@@ -1271,6 +1272,9 @@ readSheets(
   Buffer.from("\uFEFFDatum;Znesek\n1.12.2026;-1.234,50\n"),
 ).then((csv) => {
   assert.deepEqual(csv?.[0].rows[1], ["2026-12-01", -1234.5]);
+  // The version at the bottom of Settings matches package.json and looks like 1.2.3.
+  assert.match(APP_VERSION, /^\d+\.\d+\.\d+$/);
+  assert.equal(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version, APP_VERSION);
   console.log("Vsi testi so uspešni.");
 });
 
