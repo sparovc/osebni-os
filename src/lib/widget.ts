@@ -25,6 +25,12 @@ export function keyFromRequest(req: Request) {
   return m && WIDGET_KEY_RE.test(m[1]) ? m[1] : null;
 }
 
+/** The version of the script that asks (X-Widget-Script), or null for scripts made before it was sent. */
+export function scriptFromRequest(req: Request) {
+  const v = Number(req.headers.get("x-widget-script"));
+  return Number.isInteger(v) && v > 0 && v < 1000 ? v : null;
+}
+
 /** An SF Symbol (drawn by iOS in the widget) for an ARSO icon name such as "partCloudy_lightRA_day". */
 export function sfSymbol(icon: string) {
   const night = /_night$/.test(icon);
@@ -112,6 +118,8 @@ export function pickTasks(rows: { title: string; day: string | null }[], today: 
 export type WidgetData = {
   v: 1;
   at: string;
+  /** The newest script's version, so an older one can say a new one is ready. */
+  script?: number;
   /** "Tue 22 Dec". */
   date: string;
   name: string;
@@ -153,13 +161,16 @@ export type WidgetData = {
     /** The cheapest station near home for each. */
     near: { kind: "petrol" | "diesel"; name: string; price: number; km: number }[];
   } | null;
+  markets?: ReturnType<typeof pickMarkets>;
+  music?: ReturnType<typeof pickMusic>;
+  car?: ReturnType<typeof pickCar>;
 };
 
 /**
  * What else a widget can ask for with ?parts=…, so each widget loads only what it shows. Without the
  * parameter (scripts made before these existed) the answer is what it always was.
  */
-export const WIDGET_PARTS = ["forecast", "wear", "money", "portfolio", "exams", "notes", "kitchen", "news", "fuel"] as const;
+export const WIDGET_PARTS = ["forecast", "wear", "money", "portfolio", "exams", "notes", "kitchen", "news", "fuel", "markets", "music", "car"] as const;
 export type WidgetPart = (typeof WIDGET_PARTS)[number];
 
 export function parseParts(q: string | null): Set<WidgetPart> {
@@ -241,4 +252,112 @@ export function topCategories(cats: { name: string; spent: number; limit: number
     .sort((a, b) => b.spent - a.spent)
     .slice(0, max)
     .map((c) => ({ name: c.name, spent: Math.round(c.spent * 100) / 100, limit: c.limit }));
+}
+
+/** A price line thinned to at most n closes (the last one kept), for a widget's little chart. */
+export function sparkPoints(points: [number, number][], n = 24): number[] {
+  const v = points.map((p) => p[1]).filter((x) => Number.isFinite(x));
+  if (v.length <= n) return v.map((x) => Number(x.toPrecision(6)));
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(v[Math.round((i * (v.length - 1)) / (n - 1))]);
+  return out.map((x) => Number(x.toPrecision(6)));
+}
+
+/** The watchlist for the markets widget: name, price, the day's change and a little chart. */
+export function pickMarkets(
+  items: { name: string; quote: { price: number; currency: string; change: number; points: [number, number][] } | null }[],
+  max = 8,
+) {
+  return items
+    .filter((x) => x.quote && Number.isFinite(x.quote.price))
+    .slice(0, max)
+    .map((x) => {
+      const q = x.quote!;
+      return {
+        name: x.name.length > 22 ? `${x.name.slice(0, 21)}…` : x.name,
+        price: Number(q.price.toPrecision(7)),
+        currency: q.currency,
+        change: Math.round(q.change * 10000) / 10000,
+        points: sparkPoints(q.points),
+      };
+    });
+}
+
+type TrackIn = { artist: string; name: string; album: string; cover: string | null; nowPlaying: boolean; at: string | null };
+
+/** What the music widget shows: what's on (or was last), plays, top artists, the next album and records under target. */
+export function pickMusic(o: {
+  track: TrackIn | null;
+  today: number | null;
+  week: number | null;
+  artists: { name: string; plays: number }[];
+  next: { artist: string; title: string; cover: string | null } | null;
+  under: { artist: string; title: string; lowest: number | null }[];
+}) {
+  if (!o.track && !o.next && !o.under.length) return null;
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+  return {
+    track: o.track
+      ? { artist: cut(o.track.artist, 40), name: cut(o.track.name, 60), album: cut(o.track.album, 40), cover: o.track.cover, now: o.track.nowPlaying, at: o.track.at }
+      : null,
+    today: o.today,
+    week: o.week,
+    artists: o.artists.slice(0, 5).map((a) => ({ name: cut(a.name, 30), plays: a.plays })),
+    next: o.next ? { artist: cut(o.next.artist, 40), title: cut(o.next.title, 50), cover: o.next.cover } : null,
+    vinyl: o.under
+      .filter((v) => v.lowest != null)
+      .slice(0, 3)
+      .map((v) => ({ artist: cut(v.artist, 30), title: cut(v.title, 40), price: v.lowest! })),
+  };
+}
+
+/**
+ * The car widget: the car the user owns, with its next services (the latest entry of each kind that says
+ * when it is due again, soonest first), and the cars they are watching, with their ads.
+ */
+export function pickCar(
+  cars: { id: string; name: string; owned: boolean; km_now: number | null; target_price: number | string | null }[],
+  service: { car_id: string; day: string; what: string; next_day: string | null; next_km: number | null }[],
+  ads: { car_id: string | null; price: number | string | null }[],
+  today: string,
+) {
+  const own = cars.find((c) => c.owned) ?? null;
+  const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400e3);
+  let mine = null;
+  if (own) {
+    const rows = service.filter((s) => s.car_id === own.id).sort((a, b) => b.day.localeCompare(a.day));
+    const seen = new Set<string>();
+    const due: { what: string; day: string | null; km: number | null; inDays: number | null; kmLeft: number | null; late: boolean }[] = [];
+    for (const s of rows) {
+      const k = s.what.trim().toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (s.next_day == null && s.next_km == null) continue;
+      const inDays = s.next_day ? days(today, s.next_day) : null;
+      const kmLeft = s.next_km != null && own.km_now != null ? s.next_km - own.km_now : null;
+      due.push({
+        what: s.what.length > 40 ? `${s.what.slice(0, 39)}…` : s.what,
+        day: s.next_day,
+        km: s.next_km,
+        inDays,
+        kmLeft,
+        late: (inDays != null && inDays < 0) || (kmLeft != null && kmLeft < 0),
+      });
+    }
+    // Soonest first: by days, or by km left at about 40 km a day when only the km is known.
+    const when = (x: (typeof due)[number]) => Math.min(x.inDays ?? 1e9, x.kmLeft != null ? x.kmLeft / 40 : 1e9);
+    due.sort((a, b) => when(a) - when(b));
+    const last = rows[0] ? { what: rows[0].what.length > 40 ? `${rows[0].what.slice(0, 39)}…` : rows[0].what, day: rows[0].day } : null;
+    mine = { name: own.name, km: own.km_now, due: due.slice(0, 4), last };
+  }
+  const watch = cars
+    .filter((c) => !c.owned)
+    .map((c) => {
+      const prices = ads.filter((a) => a.car_id === c.id && a.price != null).map((a) => Number(a.price));
+      const target = c.target_price == null ? null : Number(c.target_price);
+      return { name: c.name, ads: prices.length, min: prices.length ? Math.min(...prices) : null, target };
+    })
+    .slice(0, 5);
+  if (!mine && !watch.length) return null;
+  return { own: mine, watch };
 }

@@ -1,4 +1,4 @@
-import { keyFromRequest, parseParts } from "@/lib/widget";
+import { keyFromRequest, parseParts, scriptFromRequest } from "@/lib/widget";
 import { userForWidgetKey, widgetData } from "@/lib/widgetDb";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   const key = keyFromRequest(req);
-  const u = key ? await userForWidgetKey(key) : null;
+  const u = key ? await userForWidgetKey(key, scriptFromRequest(req)) : null;
   if (!u)
     return Response.json(
       { error: "This widget key doesn't work any more. Make a new one in Settings → Widgets." },
