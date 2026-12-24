@@ -3,15 +3,27 @@
  * Pure helpers (no database, no network), so they can be tested.
  */
 
-export const DIFFS = ["easy", "demanding", "very", "unmarked"] as const;
+export const DIFFS = ["easy", "demanding", "very"] as const;
 export type Diff = (typeof DIFFS)[number];
-/** The three grades of the Slovenian marked trails (lahka, zahtevna, zelo zahtevna) and everything unmarked. */
+/** The three grades of Slovenian trails: lahka, zahtevna, zelo zahtevna. */
 export const DIFF_LABEL: Record<Diff, string> = {
   easy: "Easy",
   demanding: "Demanding",
   very: "Very demanding",
-  unmarked: "Unmarked",
 };
+
+export const KINDS = ["marked", "unmarked", "ferrata", "road", "ski", "winter"] as const;
+/** What the way up is, apart from how hard it is. It changes what goes on the packing list. */
+export type Kind = (typeof KINDS)[number];
+export const KIND_LABEL: Record<Kind, string> = {
+  marked: "Marked path",
+  unmarked: "Unmarked path",
+  ferrata: "Via ferrata",
+  road: "Forest road",
+  ski: "Ski tour",
+  winter: "Winter climb",
+};
+export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind);
 
 export type Prec = "day" | "month" | "year";
 export type Track = [number, number][];
@@ -32,6 +44,7 @@ export type Route = {
   /** Walking time to the top, as on signposts. */
   minutes: number | null;
   difficulty: Diff | null;
+  kind: Kind | null;
   gear: string | null;
   link: string | null;
   note: string | null;
@@ -60,6 +73,8 @@ export type Peak = {
   /** Climbs from before the log, without a date. */
   before: number;
   note: string | null;
+  /** The summit's number on hribi.net, for their forecast and list of routes: the user's own, or a known one. */
+  hribi: number | null;
   created_at: string;
   routes: Route[];
   climbs: Climb[];
@@ -71,6 +86,11 @@ export type Trip = {
   route_id: string | null;
   day: string;
   start_time: string | null;
+  /** Where this trip starts and what kind of path it takes, when picked apart from the route. */
+  start_name: string | null;
+  start_lat: number | null;
+  start_lon: number | null;
+  kind: Kind | null;
   pack: PackItem[];
   tip: string | null;
   event_id: string | null;
@@ -117,11 +137,51 @@ export function parseMinutes(t: string): number | null {
 export function parseDiff(t: string): Diff | null {
   const s = fold(t);
   if (!s) return null;
-  if (/neoznac|brezpot|unmarked|pathless|bespuc|off.?trail|non segnat|unmarkiert|weglos|alpinist/.test(s)) return "unmarked";
-  if (/zelo zahtevn|very (difficult|demanding)|vrlo zahtj|vrlo tesk|molto (difficile|impegnativ)|sehr schwierig|ferrat/.test(s)) return "very";
+  if (/zelo zahtevn|very (difficult|demanding)|vrlo zahtj|vrlo tesk|molto (difficile|impegnativ)|sehr schwierig|ferrat|alpinist/.test(s)) return "very";
   if (/\b(delno zahtevn|partly|zahtevn|zahtjevn|difficult|demanding|tesk|difficile|impegnativ|schwierig|moderate|srednj)/.test(s)) return "demanding";
   if (/lahk|easy|lagan|lak[aeo]\b|facile|leicht/.test(s)) return "easy";
   return null;
+}
+
+/** The kind of path a source's words mean ("zahtevno brezpotje" → unmarked), or null when they don't say. */
+export function parseKind(t: string): Kind | null {
+  const s = fold(t);
+  if (/turno ?smuc|turni smuk|smucars|ski ?tour|scialpin/.test(s)) return "ski";
+  if (/ferat|ferrat|klettersteig|zavarovana (plezalna )?pot/.test(s)) return "ferrata";
+  if (/zimski (vzpon|pristop)|grapa|winter (climb|ascent)/.test(s)) return "winter";
+  if (/neoznac|brezpot|unmarked|pathless|bespuc|neobiljez|off.?trail|non segnat|unmarkiert|weglos|alpinist/.test(s)) return "unmarked";
+  if (/(gozdn|makadamsk)\w* cest|forest road|forststra/.test(s)) return "road";
+  if (/oznacen|markiran|marked|obiljezen|segnat|markiert/.test(s)) return "marked";
+  return null;
+}
+
+// ---- where it starts ------------------------------------------------------------------
+
+export type StartAt = { name: string; lat: number | null; lon: number | null };
+/** The trip's own start and kind of path, or its route's. */
+export function tripStart(t: Pick<Trip, "start_name" | "start_lat" | "start_lon">, r: Route | null): StartAt | null {
+  if (t.start_name || t.start_lat != null) return { name: t.start_name ?? "", lat: t.start_lat, lon: t.start_lon };
+  return r && (r.start_name || r.start_lat != null) ? { name: r.start_name ?? "", lat: r.start_lat, lon: r.start_lon } : null;
+}
+const query = (s: StartAt) => encodeURIComponent(s.lat != null && s.lon != null ? `${s.lat},${s.lon}` : s.name);
+/** The place on Google Maps, and the way there from where the phone is. */
+export const mapsPlace = (s: StartAt) => `https://www.google.com/maps/search/?api=1&query=${query(s)}`;
+export const mapsDrive = (s: StartAt) => `https://www.google.com/maps/dir/?api=1&destination=${query(s)}`;
+
+/** "46.3131, 14.4187" typed by hand (or copied from a map) → a position. */
+export function parsePosition(t: string): [number, number] | null {
+  const m = t.trim().match(/^(-?\d{1,2}[.,]\d{2,})\s*°?\s*N?[\s,;/]+(-?\d{1,3}[.,]\d{2,})\s*°?\s*E?$/i);
+  if (!m) return null;
+  const at: [number, number] = [+m[1].replace(",", "."), +m[2].replace(",", ".")];
+  return Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180 ? at : null;
+}
+
+const WINDS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+/** Which side of `from` the point lies on. */
+export function sideOf(from: [number, number], to: [number, number]): string {
+  const east = (to[1] - from[1]) * Math.cos((from[0] * Math.PI) / 180);
+  const a = (Math.atan2(east, to[0] - from[0]) * 180) / Math.PI;
+  return WINDS[Math.round(((a + 360) % 360) / 45) % 8];
 }
 
 // ---- how long, and when to start -----------------------------------------------------
@@ -302,11 +362,12 @@ export type RouteRead = {
   up: number | null;
   minutes: number | null;
   difficulty: Diff | null;
+  kind: Kind | null;
   gear: string | null;
 };
 export const EMPTY_READ: RouteRead = {
   peak: null, peak_ele: null, name: null, start_name: null, start_ele: null, start_lat: null, start_lon: null,
-  km: null, up: null, minutes: null, difficulty: null, gear: null,
+  km: null, up: null, minutes: null, difficulty: null, kind: null, gear: null,
 };
 
 const FIELD: [keyof typeof FIELDS, RegExp][] = [];
@@ -394,6 +455,7 @@ export function readRouteText(text: string): RouteRead {
   out.name = val.path?.slice(0, 120) ?? null;
   out.minutes = val.time ? parseMinutes(val.time) : null;
   out.difficulty = val.diff ? parseDiff(val.diff) : null;
+  out.kind = val.diff ? parseKind(val.diff) : null;
   const metresIn = (t?: string) => {
     const m = t?.match(/(\d[\d.\s]*)\s*m\b/);
     const n = m ? +m[1].replace(/[.\s]/g, "") : NaN;
@@ -573,6 +635,7 @@ const GEAR: Record<string, { name: string; re: RegExp }> = {
   map: { name: "Map or offline map", re: /\b(map|zemljevid|karta|offline map)\b/ },
   power: { name: "Charged phone and power bank", re: /\b(power ?bank|phone|telefon|polnilna baterija|prenosna baterija)\b/ },
   poles: { name: "Trekking poles", re: /\b(poles|palice|pohodne palice)\b/ },
+  skis: { name: "Touring skis and skins", re: /\b(touring skis?|ski touring|skins|turn\w* smuci)\b/ },
   helmet: { name: "Helmet", re: /\b(helmet|celada)\b/ },
   ferrata: { name: "Harness and via ferrata set", re: /\b(ferrata\w*|samovarovaln\w*|harness|plezalni pas)\b/ },
   crampons: { name: "Crampons", re: /\b(crampons?|dereze)\b/ },
@@ -593,6 +656,7 @@ export type PackInput = {
   ele: number | null;
   day: string;
   difficulty: Diff | null;
+  kind: Kind | null;
   total: number | null; // the whole trip, minutes
   weather: Pick<SummitDay, "tMin" | "tMax" | "feels" | "wind" | "rain" | "snow" | "text"> | null;
   snowCm: number | null; // measured at a station at a similar height
@@ -620,7 +684,8 @@ export function packList(p: PackInput): PackItem[] {
     if (k) own.set(k, own.get(k) || g.own);
   }
 
-  add("boots", "grip and ankle support", "wear");
+  if (p.kind === "ski") add("boots", "boots that fit the bindings", "wear", "Ski touring boots");
+  else add("boots", "grip and ankle support", "wear");
   if (cold != null && cold <= 0) add("base", `feels like ${cold}° at the top`, "wear");
   add("warm", cold != null ? `feels like ${cold}° at the top` : "it's colder at the top", "wear");
   add("shell", (w?.rain ?? 0) >= 0.5 || /rain|shower|snow/i.test(w?.text ?? "") ? "rain or snow in the forecast" : (w?.wind ?? 0) >= 30 ? `wind ${w!.wind} km/h` : "weather turns fast", "wear");
@@ -638,21 +703,25 @@ export function packList(p: PackInput): PackItem[] {
   add("lamp", hours != null && hours > 6 ? `the trip takes about ${Math.round(hours)} h` : "in case it takes longer", "safety");
   add("aid", "blisters, cuts, painkillers", "safety");
   add("foil", "if you have to wait for help", "safety");
-  add("map", "no signal in many valleys", "safety");
+  add("map", p.kind === "unmarked" ? "no waymarks on this path" : "no signal in many valleys", "safety");
   add("power", "112 for mountain rescue; cold drains batteries", "safety");
 
-  if (p.difficulty === "very") {
+  const ski = p.kind === "ski", ice = p.kind === "winter";
+  if (ski) add("skis", "for the way up and down", "technical");
+  if (p.kind === "ferrata" || p.difficulty === "very") {
     add("helmet", "loose rock", "technical");
-    add("ferrata", "very demanding path with cables", "technical");
-  } else if (p.difficulty === "demanding") add("helmet", "loose rock on demanding paths", "technical");
-  if (winter && ele >= 1500) {
-    const why = snowy ? `about ${p.snowCm} cm of snow at a similar height` : "winter conditions are likely at this height";
+    if (!ski) add("ferrata", p.kind === "ferrata" ? "a path with cables" : "very demanding path with cables", "technical");
+  } else if (ski || ice) add("helmet", ski ? "for the way down" : "falling ice and rock", "technical");
+  else if (p.difficulty === "demanding" && p.kind !== "road") add("helmet", "loose rock on demanding paths", "technical");
+  if (ski || ice || (winter && ele >= 1500 && p.kind !== "road")) {
+    const why = snowy ? `about ${p.snowCm} cm of snow at a similar height` : ski || ice ? "for hard snow and ice" : "winter conditions are likely at this height";
     add("crampons", why, "technical");
     add("axe", why, "technical");
     add("avalanche", "for avalanche terrain; check the bulletin first", "technical");
-  } else if (winter || (coldSeason && ele >= 700)) add("spikes", "icy paths", "technical");
+  } else if (winter || (coldSeason && ele >= 700)) add("spikes", p.kind === "road" ? "icy road" : "icy paths", "technical");
   if (snowy) add("gaiters", `about ${p.snowCm} cm of snow at a similar height`, "technical");
-  if ((hours ?? 0) >= 4 || winter) add("poles", "easier on the knees on the way down", "other");
+  if (ski) add("poles", "for the climb", "other");
+  else if ((hours ?? 0) >= 4 || winter) add("poles", "easier on the knees on the way down", "other");
 
   const litres = Math.max(1, Math.min(4, Math.round((hours ?? 4) * ((w?.tMax ?? 10) >= 20 ? 0.6 : 0.4) * 2) / 2));
   add("bottle", hours ? `for about ${Math.round(hours)} h` : "count half a litre an hour", "food", `Water, ${litres} l`);

@@ -43,8 +43,12 @@ for r in rows:
         continue
     # Over the border the Slovenian name comes first: "Montaž / Jôf di Montasio".
     if sl and fold(sl) != fold(n):
-        rest = [x for x in re.split(r"\s*/\s*", n) if fold(x) != fold(sl)]
-        n = " / ".join([sl, *rest])[:80]
+        parts = []
+        # A name can hold several, "Ojstrc;Veliki Obir": each one counts, once.
+        for x in re.split(r"\s*[/;]\s*", f"{sl}/{n}"):
+            if x and fold(x) not in map(fold, parts) and len(" / ".join([*parts, x])) <= 80:
+                parts.append(x)
+        n = " / ".join(parts)
     out.append((re.sub(r"\s+", " ", n).strip(), r["ele"], round(r["lat"], 4), round(r["lon"], 4)))
 
 # The same summit drawn twice: the higher one stays.

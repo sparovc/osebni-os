@@ -2,8 +2,9 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { bad, body, optDay, optTime, str, UUID_RE } from "@/lib/http";
 import { normalizeCalendarUrl } from "@/lib/safeFetch";
-import { cleanPack, cleanTrack, DIFFS, endTime, GEAR_STARTER, fold, mergePack, parsePeakList, parseWhen, tripMinutes, type Diff, type PackItem } from "@/lib/hills";
+import { cleanPack, cleanTrack, DIFFS, endTime, GEAR_STARTER, fold, isKind, mergePack, parsePeakList, parseWhen, tripMinutes, tripStart, type Diff, type Kind, type PackItem } from "@/lib/hills";
 import { loadHills, makePack, ownPeak, ownRoute } from "@/lib/hillsDb";
+import { parseHribi } from "@/lib/hribi";
 import { findPeaks } from "@/lib/peaks";
 
 export const dynamic = "force-dynamic";
@@ -45,8 +46,25 @@ function peakFields(b: Fields, partial: boolean): Fields | string {
     out.before = v;
   }
   if ("note" in b) out.note = str(b.note, 1000) || null;
+  if ("hribi" in b) {
+    const t = str(b.hribi, 1000);
+    out.hribi = t ? parseHribi(t) : null;
+    if (t && !out.hribi) return "hribi.net: paste the link to the summit's page there, like https://www.hribi.net/gora/stol/11/53.";
+  }
   return out;
 }
+
+/** The start's position, when both numbers are right. */
+function startAt(b: Fields): Fields {
+  const ok = (v: unknown, max: number) => v != null && v !== "" && Math.abs(Number(v)) <= max;
+  const at = ok(b.start_lat, 90) && ok(b.start_lon, 180);
+  return { start_lat: at ? Number(b.start_lat) : null, start_lon: at ? Number(b.start_lon) : null };
+}
+/** Where a trip starts and what kind of path it takes. */
+const tripFields = (b: Fields): Fields => ({
+  ...("start_name" in b ? { start_name: str(b.start_name, 80) || null, ...startAt(b) } : {}),
+  ...("kind" in b ? { kind: isKind(b.kind) ? b.kind : null } : {}),
+});
 
 function routeFields(b: Fields, partial: boolean): Fields | string {
   const out: Fields = {};
@@ -65,10 +83,10 @@ function routeFields(b: Fields, partial: boolean): Fields | string {
       if (v === undefined) return msg;
       out[k] = v || null;
     }
-  for (const [k, max] of [["start_lat", 90], ["start_lon", 180]] as const)
-    if (k in b) out[k] = b[k] != null && b[k] !== "" && Math.abs(Number(b[k])) <= max ? Number(b[k]) : null;
+  if ("start_lat" in b || "start_lon" in b) Object.assign(out, startAt(b));
   if ("km_est" in b) out.km_est = b.km_est === true;
   if ("difficulty" in b) out.difficulty = DIFFS.includes(b.difficulty as Diff) ? b.difficulty : null;
+  if ("kind" in b) out.kind = isKind(b.kind) ? b.kind : null;
   if ("gear" in b) out.gear = str(b.gear, 300) || null;
   if ("note" in b) out.note = str(b.note, 1000) || null;
   if ("link" in b) {
@@ -109,7 +127,8 @@ export async function GET() {
 /**
  * { type: "peak", name, ele?, lat?, lon?, wish?, before?, when? } (when: logs a climb at once)
  * · { type: "route", peak_id, …fields } · { type: "climb", peak_id, route_id?, when, … }
- * · { type: "list", text } (pasted summits) · { type: "trip", peak_id, route_id?, day, start_time?, calendar?, ai? }
+ * · { type: "list", text } (pasted summits) · { type: "trip", peak_id, route_id?, day, start_time?, start_name?, start_lat?,
+ * start_lon?, kind?, calendar? }
  * · { type: "pack", id, ai? } (the packing list again) · { type: "gear", name | names, own? } · { type: "gearStarter" }
  */
 export async function POST(req: Request) {
@@ -181,10 +200,10 @@ export async function POST(req: Request) {
 
   if (b.type === "pack") {
     if (typeof b.id !== "string" || !UUID_RE.test(b.id)) return bad("Unknown trip.");
-    const [t] = await sql`select id, peak_id, route_id, to_char(day, 'YYYY-MM-DD') as day, pack, tip from hill_trips where id = ${b.id} and user_id = ${u.id}`;
+    const [t] = await sql`select id, peak_id, route_id, kind, to_char(day, 'YYYY-MM-DD') as day, pack, tip from hill_trips where id = ${b.id} and user_id = ${u.id}`;
     const p = t && (await ownPeak(sql, u.id, t.peak_id));
     if (!p) return bad("Unknown trip.", 404);
-    const r = await packFor(sql, u.id, p, t.route_id, t.day, b.ai === true);
+    const r = await packFor(sql, u.id, p, t.route_id, t.kind, t.day, b.ai === true);
     if (r.aiFailed) return bad("The AI isn't available right now. Try again in a minute.", 502);
     await sql`update hill_trips set pack = ${sql.json(mergePack(t.pack as PackItem[], r.items) as never)}, tip = ${r.tip ?? t.tip} where id = ${t.id}`;
     return Response.json(await loadHills(u.id));
@@ -218,27 +237,28 @@ export async function POST(req: Request) {
     if (!day || day < today()) return bad("Pick a day from today on.");
     if (start === undefined) return bad("Time must look like 07:00.");
     if ((await count("hill_trips")) >= LIMITS.trips) return bad(`At most ${LIMITS.trips} planned trips.`);
-    const pack = await packFor(sql, u.id, p, route?.id ?? null, day, false);
+    const own = { start_name: null, start_lat: null, start_lon: null, kind: null, ...tripFields(b) } as { start_name: string | null; start_lat: number | null; start_lon: number | null; kind: Kind | null };
+    const pack = await packFor(sql, u.id, p, route?.id ?? null, own.kind, day, false);
     let event: string | null = null;
     if (b.calendar === true) {
       const end = start ? endTime(start, route ? tripMinutes(route) : null) : null;
       const [e] = await sql`insert into events (user_id, title, day, start_time, end_time, place, kind)
-        values (${u.id}, ${`Hike: ${p.name}`}, ${day}, ${start}, ${end}, ${route?.start_name ?? null}, 'personal') returning id`;
+        values (${u.id}, ${`Hike: ${p.name}`}, ${day}, ${start}, ${end}, ${tripStart(own, route)?.name || null}, 'personal') returning id`;
       event = e.id;
     }
-    const [t] = await sql`insert into hill_trips ${sql({ user_id: u.id, peak_id: p.id, route_id: route?.id ?? null, day, start_time: start, pack: sql.json(pack.items) as never, event_id: event })} returning id`;
+    const [t] = await sql`insert into hill_trips ${sql({ user_id: u.id, peak_id: p.id, route_id: route?.id ?? null, ...own, day, start_time: start, pack: sql.json(pack.items) as never, event_id: event })} returning id`;
     return Response.json({ ...(await loadHills(u.id)), id: t.id });
   }
   return bad("Unknown type.");
 }
 
-async function packFor(sql: Awaited<ReturnType<typeof db>>, userId: string, peak: NonNullable<Awaited<ReturnType<typeof ownPeak>>>, routeId: string | null, day: string, ai: boolean) {
+async function packFor(sql: Awaited<ReturnType<typeof db>>, userId: string, peak: NonNullable<Awaited<ReturnType<typeof ownPeak>>>, routeId: string | null, kind: Kind | null, day: string, ai: boolean) {
   const [route, gear, me] = await Promise.all([
     ownRoute(sql, userId, routeId),
     sql`select id, name, own from hill_gear where user_id = ${userId}`,
     sql`select food_avoid from users where id = ${userId}`,
   ]);
-  return makePack({ peak, route, day, gear: gear as never, ai, avoid: me[0]?.food_avoid ?? "" });
+  return makePack({ peak, route, kind, day, gear: gear as never, ai, avoid: me[0]?.food_avoid ?? "" });
 }
 
 /** { type: "peak" | "route" | "climb" | "trip" | "gear", id, …fields } */
@@ -277,16 +297,26 @@ export async function PATCH(req: Request) {
       const pack = cleanPack(b.pack);
       return save("hill_trips", pack ? { pack: sql.json(pack as never) } : "Nothing to change.");
     }
-    // Another day or start: the calendar event moves along.
-    const day = optDay(b.day), start = optTime(b.start_time);
+    // Another day, time, route, start or kind of path: the calendar event follows, and so does the packing list.
+    const day = optDay(b.day), time = optTime(b.start_time);
     if (!day || day < today()) return bad("Pick a day from today on.");
-    if (start === undefined) return bad("Time must look like 07:00.");
-    const [t] = await sql`update hill_trips set day = ${day}, start_time = ${start} where id = ${b.id} and user_id = ${u.id} returning route_id, event_id`;
-    if (!t) return bad("Unknown trip.", 404);
+    if (time === undefined) return bad("Time must look like 07:00.");
+    const [old] = await sql`select peak_id, route_id, kind, to_char(day, 'YYYY-MM-DD') as day, pack from hill_trips where id = ${b.id} and user_id = ${u.id}`;
+    const p = old && (await ownPeak(sql, u.id, old.peak_id));
+    if (!p) return bad("Unknown trip.", 404);
+    const route = await ownRoute(sql, u.id, "route_id" in b ? b.route_id : old.route_id, p.id);
+    if ("route_id" in b && b.route_id && !route) return bad("Unknown route.", 404);
+    const f: Fields = { day, start_time: time, route_id: route?.id ?? null, ...tripFields(b) };
+    const kind = ("kind" in f ? f.kind : old.kind) as Kind | null;
+    if (f.route_id !== old.route_id || kind !== old.kind) {
+      const pack = await packFor(sql, u.id, p, route?.id ?? null, kind, day, false);
+      f.pack = sql.json(mergePack(old.pack as PackItem[], pack.items) as never);
+    }
+    const [t] = await sql`update hill_trips set ${sql(f as never)} where id = ${b.id} and user_id = ${u.id} returning event_id, start_name, start_lat, start_lon`;
     if (t.event_id) {
-      const route = await ownRoute(sql, u.id, t.route_id);
-      const end = start ? endTime(start, route ? tripMinutes(route) : null) : null;
-      await sql`update events set day = ${day}, start_time = ${start}, end_time = ${end} where id = ${t.event_id} and user_id = ${u.id}`;
+      const end = time ? endTime(time, route ? tripMinutes(route) : null) : null;
+      const moved = "start_name" in b || "route_id" in b ? { place: tripStart(t as never, route)?.name || null } : {};
+      await sql`update events set ${sql({ day, start_time: time, end_time: end, ...moved } as never)} where id = ${t.event_id} and user_id = ${u.id}`;
     }
     return Response.json(await loadHills(u.id));
   }

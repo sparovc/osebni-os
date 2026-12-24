@@ -2,13 +2,17 @@
 import assert from "node:assert/strict";
 import {
   bestDay, cleanExtras, cleanPack, cleanTrack, climbDate, closuresFor, endTime, gearKind, GEAR_STARTER, hillStats, mergePack, mins, packList,
-  parseDiff, parseGpx, parseMinutes, parsePeakList, parseWhen, plainText, readRouteText, startBy, sunTimes, tripMinutes, verdict,
+  mapsDrive, mapsPlace, parseDiff, parseGpx, parseKind, parseMinutes, parsePeakList, parsePosition, parseWhen, plainText, readRouteText, sideOf, startBy, sunTimes,
+  tripMinutes, tripStart, verdict,
   type PackInput, type Peak, type SummitDay,
 } from "../src/lib/hills";
 import {
   areaFor, arsoDays, atHeight, camsNear, dirTowards, isHigh, mergeDays, meteoDays, parseCams, parseClosures, parseFrames, parseMountain, parseSnow, snowAt, snowNear,
 } from "../src/lib/hillsWx";
 import { findPeaks, fromHribiLink, peakAt } from "../src/lib/peaks";
+import { startNamed, startsNear } from "../src/lib/starts";
+import { hribiNumber, parseHribi } from "../src/lib/hribi";
+import { camerasNear, onMountainRoad, parseCameras } from "../src/lib/promet";
 
 let failed = 0;
 const t = (name: string, f: () => void) => {
@@ -30,8 +34,12 @@ t("times in several spellings", () => {
   assert.equal(mins(60), "1 h");
 });
 t("grades", () => {
-  for (const [s, d] of [["lahka označena pot", "easy"], ["zahtevna označena pot", "demanding"], ["zelo zahtevna označena pot", "very"], ["delno zahtevna označena pot", "demanding"], ["lahko brezpotje", "unmarked"], ["easy marked way", "easy"], ["extremely difficult marked way", "demanding"], ["", null]] as const)
+  for (const [s, d] of [["lahka označena pot", "easy"], ["zahtevna označena pot", "demanding"], ["zelo zahtevna označena pot", "very"], ["delno zahtevna označena pot", "demanding"], ["lahko brezpotje", "easy"], ["zelo zahtevna označena pot, ferata", "very"], ["easy marked way", "easy"], ["extremely difficult marked way", "demanding"], ["", null]] as const)
     assert.equal(parseDiff(s), d, s);
+});
+t("the kind of path, apart from its grade", () => {
+  for (const [s, k] of [["lahka označena pot", "marked"], ["zahtevno brezpotje", "unmarked"], ["lahka neoznačena pot", "unmarked"], ["zelo zahtevna označena pot, ferata", "ferrata"], ["gozdna cesta", "road"], ["turni smuk", "ski"], ["zimski vzpon", "winter"], ["easy unmarked way", "unmarked"], ["easy marked way", "marked"], ["zahtevna", null], ["", null]] as const)
+    assert.equal(parseKind(s), k, s);
 });
 t("trip length, latest start and end", () => {
   assert.equal(tripMinutes({ minutes: 230, km: null, up: 1546 }), 391);
@@ -66,10 +74,10 @@ t("a pasted list of summits", () => {
   assert.deepEqual(peaks.map((p) => [p.name, p.ele, p.before, p.climbs.length]), [["Prvi vrh", null, 0, 2], ["Drugi vrh", null, 5, 0], ["Tretji vrh", 1482, 2, 1], ["Četrti", null, 1, 0]]);
   assert.deepEqual(bad, ["???", "Peti; včeraj"]);
 });
-const peak = (o: Partial<Peak>): Peak => ({ id: "p", name: "Vrh", ele: 1500, lat: null, lon: null, wish: false, before: 0, note: null, created_at: "", routes: [], climbs: [], ...o });
+const peak = (o: Partial<Peak>): Peak => ({ id: "p", name: "Vrh", ele: 1500, lat: null, lon: null, wish: false, before: 0, note: null, hribi: null, created_at: "", routes: [], climbs: [], ...o });
 const climb = (day: string, o = {}) => ({ id: day, peak_id: "p", route_id: null, day, prec: "day" as const, km: null, up: null, minutes: null, with_who: null, note: null, ...o });
 t("the log's totals", () => {
-  const route = { id: "r", peak_id: "p", name: "R", start_name: null, start_ele: null, start_lat: null, start_lon: null, km: 10, km_est: false, up: 800, minutes: 120, difficulty: null, gear: null, link: null, note: null, track: null };
+  const route = { id: "r", peak_id: "p", name: "R", start_name: null, start_ele: null, start_lat: null, start_lon: null, km: 10, km_est: false, up: 800, minutes: 120, difficulty: null, kind: null, gear: null, link: null, note: null, track: null };
   const s = hillStats([
     peak({ id: "a", name: "A", ele: 2000, routes: [route], climbs: [climb("2026-05-01", { route_id: "r" }), climb("2024-05-01", { up: 900 })] }),
     peak({ id: "b", name: "B", ele: 1000, before: 4, climbs: [climb("2026-06-01")] }),
@@ -83,7 +91,7 @@ t("a route from copied page text, facts only", () => {
   const r = readRouteText(`Cilj: Izmišljeni vrh (2132 m)\n${PAGE}`);
   assert.deepEqual(r, {
     peak: "Izmišljeni vrh", peak_ele: 2132, name: "čez Sončni rob", start_name: "Spodnja vas", start_ele: 586, start_lat: 46.3131, start_lon: 14.4187,
-    km: null, up: 1610, minutes: 230, difficulty: "demanding", gear: "Summer: čelada · Winter: cepin, dereze",
+    km: null, up: 1610, minutes: 230, difficulty: "demanding", kind: "marked", gear: "Summer: čelada · Winter: cepin, dereze",
   });
   assert.ok(!JSON.stringify(r).includes("dolg opis"));
   const en = readRouteText("Starting point: Lower village (586 m)\nWalking time: 3 h 50 min\nDifficulty: easy marked way\nElevation gain: 746 m\nLength: 12,4 km");
@@ -120,7 +128,7 @@ t("the weather's verdict and the best day", () => {
   assert.equal(bestDay([{ ...day(), v: { level: "poor" as const, why: [] } }]), null);
 });
 
-const inp = (o: Partial<PackInput> = {}): PackInput => ({ ele: 1500, day: "2026-07-10", difficulty: "easy", total: 300, weather: { tMin: 10, tMax: 18, feels: 8, wind: 10, rain: 0, snow: 0, text: "Clear" }, snowCm: 0, gear: [], ...o });
+const inp = (o: Partial<PackInput> = {}): PackInput => ({ ele: 1500, day: "2026-07-10", difficulty: "easy", kind: null, total: 300, weather: { tMin: 10, tMax: 18, feels: 8, wind: 10, rain: 0, snow: 0, text: "Clear" }, snowCm: 0, gear: [], ...o });
 const texts = (p: PackInput) => packList(p).map((i) => i.text).join(" | ");
 t("packing by season, grade and snow", () => {
   const summer = texts(inp());
@@ -129,6 +137,70 @@ t("packing by season, grade and snow", () => {
   const winter = texts(inp({ day: "2026-12-26", ele: 2100, difficulty: "very", snowCm: 40, weather: { tMin: -8, tMax: -4, feels: -15, wind: 40, rain: 0, snow: 0, text: "Clear" } }));
   for (const x of ["Crampons", "Ice axe", "Avalanche", "Helmet", "ferrata", "Gaiters", "Thermos", "Headlamp", "Gloves"]) assert.ok(winter.includes(x), x);
   assert.match(texts(inp({ day: "2026-12-26", ele: 900, snowCm: null })), /Microspikes/);
+});
+t("packing by the kind of path", () => {
+  const cold = { day: "2026-12-26", ele: 900, difficulty: null, snowCm: null, weather: null } as const;
+  assert.match(texts(inp({ kind: "ferrata" })), /Helmet.*via ferrata set/);
+  assert.match(texts(inp({ ...cold, kind: "road" })), /Microspikes/);
+  assert.doesNotMatch(texts(inp({ ...cold, ele: 1700, kind: "road" })), /Crampons|Avalanche|Helmet/);
+  const ski = texts(inp({ ...cold, kind: "ski" }));
+  assert.match(ski, /Ski touring boots.*Touring skis.*Avalanche.*Trekking poles/);
+  assert.doesNotMatch(ski, /Hiking boots|Microspikes|ferrata/);
+  assert.match(texts(inp({ ...cold, kind: "winter" })), /Helmet.*Crampons.*Ice axe/);
+  assert.equal(packList(inp({ kind: "unmarked" })).find((i) => i.text === "Map or offline map")?.why, "no waymarks on this path");
+});
+t("where a trip starts, and Google Maps", () => {
+  const r = { start_name: "Spodnja vas", start_lat: 46.3131, start_lon: 14.4187 } as never;
+  const none = { start_name: null, start_lat: null, start_lon: null };
+  assert.deepEqual(tripStart(none, r), { name: "Spodnja vas", lat: 46.3131, lon: 14.4187 });
+  assert.deepEqual(tripStart({ start_name: "Drugje", start_lat: null, start_lon: null }, r), { name: "Drugje", lat: null, lon: null });
+  assert.equal(tripStart(none, null), null);
+  assert.equal(mapsPlace({ name: "x", lat: 46.3131, lon: 14.4187 }), "https://www.google.com/maps/search/?api=1&query=46.3131%2C14.4187");
+  assert.equal(mapsDrive({ name: "Spodnja vas", lat: null, lon: null }), "https://www.google.com/maps/dir/?api=1&destination=Spodnja%20vas");
+  assert.deepEqual(parsePosition("46.3131, 14.4187"), [46.3131, 14.4187]);
+  assert.deepEqual(parsePosition("46,31310°N 14,41870°E"), [46.3131, 14.4187]);
+  assert.equal(parsePosition("Mače 586"), null);
+  assert.deepEqual([[46.4, 14.4], [46.3, 14.5], [46.2, 14.4], [46.3, 14.3]].map((p) => sideOf([46.3, 14.4], p as [number, number])), ["north", "east", "south", "west"]);
+});
+t("car parks around a summit", () => {
+  const s = startsNear(46.35, 14.405); // Storžič
+  assert.ok(s.length >= 6 && s.length <= 14, String(s.length));
+  assert.ok(s.every((x, i) => x.km <= 12 && (!i || x.km >= s[i - 1].km)), "nearest first");
+  assert.ok(s.some((x) => x.name.startsWith("Mače")), s.map((x) => x.name).join());
+  assert.ok(s.every((x, i) => s.every((y, j) => i === j || x.name !== y.name || Math.abs(x.lat - y.lat) + Math.abs(x.lon - y.lon) > 0.008)), "one name, one place");
+  const m = startNamed("mače", [46.35, 14.405]);
+  assert.ok(m && Math.abs(m.lat - 46.315) < 0.02, JSON.stringify(m));
+  assert.equal(startNamed("Mače", [45.6, 13.9]), null, "not near that summit");
+  assert.equal(startsNear(48.2, 16.4).length, 0);
+});
+t("hribi.net's number for a summit", () => {
+  assert.equal(hribiNumber("Stol", 2236), 53);
+  assert.equal(hribiNumber("Stol", 1673), 750);
+  assert.equal(hribiNumber("Prisojnik", 2547), 18);
+  assert.equal(hribiNumber("Stol", null), null);
+  assert.equal(hribiNumber("Izmišljeni vrh", 2132), null);
+  for (const x of [
+    "https://www.hribi.net/gora/stol/11/53", "https://www.hribi.net/vreme_gora/stol/11/53", "https://www.hike.uno/mountain/stol/11/53", "53",
+    "https://www.hribi.net/izlet/valvasorjev_dom_pod_stolom_stol_zirovniska_pot/11/53/139",
+    '<script type="text/javascript" src="https://www.hribi.net/vreme_hribi_net/000000/250/53/5/3"></script>',
+    '<span id="vreme_hribi_net_53"><a href="https://www.hribi.net/vreme_gora/stol/11/53">Stol</a></span>',
+  ]) assert.equal(parseHribi(x), 53, x);
+  for (const x of ["https://example.com/gora/stol/11/53", "Stol", "", "0"]) assert.equal(parseHribi(x), null, x);
+});
+t("road cameras near a summit, mountain roads first", () => {
+  const f = (Title: string, Description: string, lat: number, lon: number, Image = "https://kamere.dars.si/x.jpg") => ({ properties: { Id: Title, Title, Description, Region: "Gorenjska", Image }, geometry: { type: "Point", coordinates: [lon, lat] } });
+  const cams = parseCameras([
+    f("Podtabor", "A2/E61, Karavanke - Ljubljana, priključek Podtabor II, pogled proti Kranju", 46.31, 14.3),
+    f("Ljubelj", "G2-101, Ljubelj - Tržič, pred prehodom Ljubelj", 46.4295, 14.2691),
+    f("Pavličevo sedlo", "R2-428, Pavličevo sedlo - Sestre Logar, Pavličevo sedlo, pogled proti Avstriji\r\nVir: ARSO", 46.4255, 14.5857),
+    f("Vučja vas", "R1-230, Radenci - Vučja vas, A5 jug, DRSI", 46.5912, 16.1069),
+    f("Tuja", "R1-203, Bovec - Žaga", 46.33, 13.54, "https://www.hribi.net/spletna_kamera/svinjak/312"),
+  ] as never);
+  assert.deepEqual(cams.map((c) => [c.road, c.view]), [["A2", "pogled proti Kranju"], ["G2-101", ""], ["R2-428", "pogled proti Avstriji"], ["R1-230", ""]]);
+  assert.equal(cams[3].about, "R1-230, Radenci - Vučja vas, A5 jug");
+  assert.deepEqual(cams.map(onMountainRoad), [false, true, true, false]);
+  assert.deepEqual(camerasNear(cams, [46.35, 14.333], { n: 5, within: 25, mountainFirst: true }).map((c) => c.title), ["Ljubelj", "Podtabor", "Pavličevo sedlo"]);
+  assert.deepEqual(camerasNear(cams, [46.35, 14.333], { n: 1, within: 25 }).map((c) => c.title), ["Podtabor"]);
 });
 t("gear is matched in Slovenian, and only once something is ticked", () => {
   for (const [n, k] of [["Dereze Znamka", "crampons"], ["Čelna svetilka", "lamp"], ["Gojzarji", "boots"], ["Pohodne palice", "poles"], ["Nahrbtnik 30 l", "pack"], ["Čelada", "helmet"], ["Kitara", null]] as const) assert.equal(gearKind(n), k, n);

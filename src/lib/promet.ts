@@ -219,6 +219,8 @@ export type TrafficPrefs = {
   cameras: string[];
   trips: Trip[];
 };
+/** How many cameras the Traffic page keeps on show. */
+export const MAX_CAMERAS = 12;
 export const DEFAULT_PREFS: TrafficPrefs = {
   roads: [],
   radiusKm: 15,
@@ -331,6 +333,11 @@ export type Camera = {
   region: string;
   image: string;
   at: [number, number] | null;
+  /** The road's number ("G2-101") and which way the camera looks ("pogled proti Kopru"), as promet.si writes it. */
+  road: string;
+  view: string;
+  /** The rest of the description, for searching. */
+  about: string;
 };
 
 export const CAMERA_HOSTS = new Set([
@@ -342,13 +349,64 @@ export const CAMERA_HOSTS = new Set([
 
 export function parseCamera(f: Feature): Camera {
   const p = f.properties ?? {};
+  const about = s(p.Description)
+    .replace(/[\s,]*\bvir\s*[.:][\s\S]*$/i, "")
+    .replace(/,\s*DRSI\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return {
     id: s(p.Id) || s(p.Title),
-    title: s(p.Title) || s(p.Description),
+    title: s(p.Title) || about,
     region: s(p.Region),
     image: s(p.Image),
     at: point(f.geometry),
+    road: about.match(/^[A-Z]{1,2}\d{0,2}(?:-\d{1,4})?(?=[/, ])/)?.[0] ?? "",
+    view: about.match(/pogled proti [^,]+/i)?.[0].trim() ?? "",
+    about,
   };
+}
+
+/** Passes and roads that climb to where people start walking: their cameras show the snow on the way up. */
+const MOUNTAIN_ROADS: [number, number][] = [
+  [46.4331, 13.7434], // Vršič
+  [46.4706, 13.7849], // the gates above Kranjska Gora
+  [46.4039, 13.74], // the gates in Trenta
+  [46.429, 13.6103], // Mangart
+  [46.4187, 13.5791], // Predel
+  [46.5177, 13.7516], // Korensko sedlo
+  [46.4944, 13.7207], // Rateče, towards Planica
+  [46.4529, 13.9295], // Mojstrana, towards Vrata
+  [46.4327, 14.2609], // Ljubelj
+  [46.419, 14.527], // Jezerski vrh
+  [46.3952, 14.5007], // Zgornje Jezersko
+  [46.4255, 14.5857], // Pavličevo sedlo
+  [46.4197, 14.6934], // Solčava
+  [46.2607, 14.7022], // Črnivec
+  [46.2156, 13.9996], // Petrovo Brdo
+  [46.2062, 14.1112], // Zali Log
+  [46.1924, 13.6192], // Livške Ravne
+  [46.3024, 13.4512], // Učja
+  [46.0118, 13.7918], // Lokve
+  [45.9142, 14.0322], // Mrzli Log
+  [46.645, 15.2064], // Radeljski prelaz
+];
+export const onMountainRoad = (c: Camera) =>
+  !!c.at && !/^A\d/.test(c.road) && MOUNTAIN_ROADS.some((p) => km(p, c.at!) < 1);
+
+export type NearCamera = Camera & { km: number };
+/** The cameras nearest to a point, at most `within` km away. A mountain road counts as half as far as it is. */
+export function camerasNear(
+  cams: Camera[],
+  at: [number, number],
+  o: { n: number; within: number; mountainFirst?: boolean },
+): NearCamera[] {
+  const rank = (c: NearCamera) =>
+    o.mountainFirst && onMountainRoad(c) ? c.km / 2 : c.km;
+  return cams
+    .flatMap((c) => (c.at ? [{ ...c, km: km(at, c.at) }] : []))
+    .filter((c) => c.km <= o.within)
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, o.n);
 }
 
 const knownHost = (c: Camera) => {
@@ -384,6 +442,8 @@ export type TrafficView = {
         id: string;
         title: string;
         region: string;
+        road: string;
+        view: string;
         src: string;
         at: [number, number] | null;
       }[]
@@ -461,6 +521,8 @@ export function trafficView(
             id: c.id,
             title: c.title,
             region: c.region,
+            road: c.road,
+            view: c.view,
             src: camSrc(c),
             at: c.at,
           }))
@@ -472,7 +534,7 @@ export function trafficView(
 export type TrafficOptions = {
   roads: string[];
   routes: { id: string; route: string }[];
-  cameras: { id: string; title: string; region: string }[];
+  cameras: { id: string; title: string; region: string; road: string }[];
   error: string | null;
 };
 
@@ -499,7 +561,12 @@ export function trafficOptions(
       : [],
     cameras: cams
       ? cams
-          .map((c) => ({ id: c.id, title: c.title, region: c.region }))
+          .map((c) => ({
+            id: c.id,
+            title: c.title,
+            region: c.region,
+            road: c.road,
+          }))
           .sort((a, b) =>
             (a.region + a.title).localeCompare(b.region + b.title, "sl"),
           )

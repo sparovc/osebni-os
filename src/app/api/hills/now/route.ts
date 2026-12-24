@@ -26,5 +26,6 @@ export async function GET(req: Request) {
     snow: snow.status === "fulfilled" ? snow.value.filter((s) => s.cm > 0 && s.ele >= 500).sort((a, b) => b.ele - a.ele) : [],
     closed: closed.status === "fulfilled" ? closed.value : null,
     avalanche: AVALANCHE_URL,
+    home: [u.lat, u.lon],
   });
 }

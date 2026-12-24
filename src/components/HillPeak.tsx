@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, fold, km1, metres, mins, startBy, tripMinutes, type Climb, type Closure, type Peak, type Route } from "@/lib/hills";
+import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, KIND_LABEL, km1, mapsDrive, metres, mins, startBy, tripMinutes, type Climb, type Closure, type Peak, type Route } from "@/lib/hills";
 import type { Warning } from "@/lib/arso";
 import { WarningList, WxIcon } from "./Outside";
 import { ClimbForm, RouteForm } from "./HillForms";
+import { WayFields, wayOf } from "./HillStart";
+import HribiWeather from "./HribiWeather";
+import { nearZvsp, RoadCams, ZvspLink } from "./RoadCams";
 import { Avalanche, Cam, dayName, dayShort, Look, send, SnowList, today, type Act, type CamView, type Day, type Snow } from "./hillsUi";
 
 type Wx = { area: string | null; days: Day[]; ask: string | null; snow: Snow[]; warnings: Warning[]; closed: Closure[] | null; cams: CamView[]; avalanche: string };
@@ -64,7 +67,7 @@ function RouteRow({ r, peak, act }: { r: Route; peak: Peak; act: Act }) {
   const [edit, setEdit] = useState(false);
   const total = tripMinutes(r);
   if (edit) return <li className="hl-route"><RouteForm peak={peak} route={r} act={act} onDone={() => setEdit(false)} /></li>;
-  const start = r.start_lat != null ? `${r.start_lat},${r.start_lon}` : r.start_name;
+  const { start } = wayOf(r);
   return (
     <li className="hl-route">
       <span className="st-t">
@@ -76,7 +79,7 @@ function RouteRow({ r, peak, act }: { r: Route; peak: Peak; act: Act }) {
           </small>
         )}
         <small>
-          {r.difficulty && <span className={`hl-diff ${r.difficulty}`}>{DIFF_LABEL[r.difficulty]}</span>} {routeFacts(r)}
+          {r.difficulty && <span className={`hl-diff ${r.difficulty}`}>{DIFF_LABEL[r.difficulty]}</span>} {[r.kind ? KIND_LABEL[r.kind] : "", routeFacts(r)].filter(Boolean).join(" · ")}
         </small>
         {total != null && <small className="muted">About {mins(Math.round(total / 15) * 15)} there and back, without breaks</small>}
         {r.gear && <small className="muted">{r.gear}</small>}
@@ -89,7 +92,7 @@ function RouteRow({ r, peak, act }: { r: Route; peak: Peak; act: Act }) {
           </a>
         )}
         {start && (
-          <a className="chip" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(start)}`} target="_blank" rel="noreferrer">
+          <a className="chip" href={mapsDrive(start)} target="_blank" rel="noreferrer">
             Drive there ↗
           </a>
         )}
@@ -137,9 +140,11 @@ function ClimbRow({ c, p, act }: { c: Climb; p: Peak; act: Act }) {
 
 /** Picks a day for the trip: the forecast days with their weather, or any later date. */
 function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: Act; onDone: (saved: boolean) => void }) {
-  const [route, setRoute] = useState(peak.routes[0]?.id ?? "");
-  const [day, setDay] = useState(bestDay(days)?.date ?? today());
-  const r = peak.routes.find((x) => x.id === route) ?? null;
+  const [way, setWay] = useState(() => wayOf(peak.routes[0]));
+  // The forecast may come after the form is open: until a day is picked, it's the best one known.
+  const [picked, setDay] = useState<string | null>(null);
+  const day = picked ?? bestDay(days)?.date ?? today();
+  const r = peak.routes.find((x) => x.id === way.route) ?? null;
   const d = days.find((x) => x.date === day);
   const by = startBy(d?.sunset ?? null, r ? tripMinutes(r) : null);
   // Eight o'clock is a fair start for most trips; longer ones leave as early as they must.
@@ -154,7 +159,7 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        const x = await act("POST", { type: "trip", peak_id: peak.id, route_id: route || null, day, start_time: start ?? usual, calendar: cal });
+        const x = await act("POST", { type: "trip", peak_id: peak.id, route_id: way.route || null, start_name: way.start?.name ?? "", start_lat: way.start?.lat, start_lon: way.start?.lon, kind: way.kind, day, start_time: start ?? usual, calendar: cal });
         setBusy(false);
         if (x.error) setErr(x.error);
         else onDone(true);
@@ -174,22 +179,10 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
         <input type="date" min={today()} value={day} onChange={(e) => setDay(e.target.value)} required />
       </label>
       <label>
-        Start
+        Start at
         <input type="time" value={start ?? usual} onChange={(e) => setStart(e.target.value)} />
       </label>
-      {peak.routes.length > 0 && (
-        <label>
-          Route
-          <select value={route} onChange={(e) => setRoute(e.target.value)}>
-            <option value="">Not set</option>
-            {peak.routes.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <WayFields peak={peak} value={way} onChange={setWay} />
       {d && (
         <p className="wide small">
           <Look v={d.v} /> {by && <>Start by {by} to be back an hour before sunset ({d.sunset}).</>}
@@ -212,7 +205,7 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
 }
 
 function PeakEdit({ p, act, onDone }: { p: Peak; act: Act; onDone: () => void }) {
-  const [f, setF] = useState({ name: p.name, ele: p.ele == null ? "" : String(p.ele), at: p.lat != null ? `${p.lat}, ${p.lon}` : "", before: String(p.before), note: p.note ?? "" });
+  const [f, setF] = useState({ name: p.name, ele: p.ele == null ? "" : String(p.ele), at: p.lat != null ? `${p.lat}, ${p.lon}` : "", before: String(p.before), hribi: p.hribi ? String(p.hribi) : "", note: p.note ?? "" });
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   return (
@@ -222,7 +215,7 @@ function PeakEdit({ p, act, onDone }: { p: Peak; act: Act; onDone: () => void })
         e.preventDefault();
         const at = f.at.trim() ? f.at.split(/[\s,;]+/).map(Number) : [null, null];
         if (at.length !== 2 || at.some((x) => x != null && !Number.isFinite(x))) return setErr("Position: two numbers, like 46.350, 14.405.");
-        const r = await act("PATCH", { type: "peak", id: p.id, name: f.name, ele: f.ele, lat: at[0], lon: at[1], before: f.before || 0, note: f.note });
+        const r = await act("PATCH", { type: "peak", id: p.id, name: f.name, ele: f.ele, lat: at[0], lon: at[1], before: f.before || 0, note: f.note, ...(f.hribi !== (p.hribi ? String(p.hribi) : "") ? { hribi: f.hribi } : {}) });
         if (r.error) setErr(r.error);
         else onDone();
       }}
@@ -242,6 +235,10 @@ function PeakEdit({ p, act, onDone }: { p: Peak; act: Act; onDone: () => void })
       <label>
         Climbs without a date
         <input value={f.before} onChange={set("before")} inputMode="numeric" />
+      </label>
+      <label className="wide">
+        hribi.net: the link to this summit&apos;s page, or its number
+        <input value={f.hribi} onChange={set("hribi")} maxLength={1000} placeholder="https://www.hribi.net/gora/stol/11/53" />
       </label>
       <label className="wide">
         Note
@@ -284,8 +281,6 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
       dead = true;
     };
   }, [p.id, p.lat]);
-  // hribi.net's own hourly forecast, when a route from there is saved: its address has the summit's number.
-  const hribi = p.routes.map((r) => r.link?.match(/^https:\/\/(?:www\.)?(?:hribi\.net|hike\.uno|hiking-trail\.net)\/[a-z_]+\/[^/]+\/(\d+)\/(\d+)\/\d+/i)).find(Boolean);
   const done = (saved?: boolean) => {
     if (form === "plan" && saved) onTrips();
     setForm("");
@@ -311,7 +306,7 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
           Edit
         </button>
       </div>
-      {form === "plan" && <PlanForm key={wx ? "wx" : "no"} peak={p} days={wx?.days ?? []} act={act} onDone={done} />}
+      {form === "plan" && <PlanForm peak={p} days={wx?.days ?? []} act={act} onDone={done} />}
       {form === "climb" && <ClimbForm peak={p} act={act} onDone={done} />}
       {form === "route" && <RouteForm peak={p} act={act} onDone={() => done()} />}
       {form === "edit" && <PeakEdit p={p} act={act} onDone={() => done()} />}
@@ -344,18 +339,23 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
                       ? `Vir: ARSO (${wx.area})${wx.days.some((d) => d.src !== "ARSO") ? ", later days Open-Meteo" : ""}.`
                       : "Source: Open-Meteo."} Good, fair and poor are about
                     the weather only, not snow or the path.
-                    {hribi && (
-                      <>
-                        {" "}
-                        <a href={`https://www.hike.uno/weather_mountain/${fold(p.name).replace(/[^a-z0-9]+/g, "_")}/${hribi[1]}/${hribi[2]}`} target="_blank" rel="noreferrer">
-                          Hour by hour from hribi.net ↗
-                        </a>
-                      </>
-                    )}
                   </p>
                 </>
               )}
             </>
+          )}
+          {p.hribi ? (
+            <>
+              <h3>From hribi.net</h3>
+              <HribiWeather id={p.hribi} name={p.name} />
+            </>
+          ) : (
+            <p className="small muted">
+              hribi.net has its own forecast for most summits.{" "}
+              <button className="link" onClick={() => setForm("edit")}>
+                Add this summit&apos;s link to show it →
+              </button>
+            </p>
           )}
           {wx?.closed && wx.closed.length > 0 && (
             <>
@@ -408,6 +408,11 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
                 ))}
               </div>
             </>
+          )}
+          {p.lat != null && p.lon != null && (
+            <RoadCams title="On the roads nearby" at={[p.lat, p.lon]} n={4} within={20}>
+              {nearZvsp([p.lat, p.lon]) && <ZvspLink />}
+            </RoadCams>
           )}
         </div>
       </div>

@@ -483,12 +483,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 }
 @keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(.94); } }
 
-/* The tab bar compacts and lifts off the page once it sticks to the top. */
+/* The tab bar lifts off the page once it sticks to the top. It must keep its height: a bar that got smaller made the
+   page shorter, which pulled the scroll back above the bar, which made it taller again, on every frame. */
 .views-pin { height: 1px; margin-bottom: -1px; }
-.views { transition: padding .2s ease, box-shadow .2s ease; }
-.views > button { transition: min-height .2s ease, padding .2s ease, background .15s, color .15s; }
-.views.stuck { padding-block: 5px; box-shadow: 0 12px 16px -16px color-mix(in oklab, var(--ink) 70%, transparent); }
-.views.stuck > button { min-height: 38px; }
+.views { transition: box-shadow .2s ease; }
+.views > button { transition: background .15s, color .15s; }
+.views.stuck { box-shadow: 0 12px 16px -16px color-mix(in oklab, var(--ink) 70%, transparent); }
 
 /* The clock: changed digits roll in (each look picks its own motion below). */
 .odo { display: inline-flex; }
@@ -524,8 +524,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="classic"] .card th { border-bottom: 2px solid var(--ink); }
 [data-look="classic"] :is(.mk-price, .bd-fig b) { letter-spacing: -.02em; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  [data-look="classic"] .card { transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; }
-  [data-look="classic"] .card:not(.lime):not(:has(.wk, .tmap, .radar-box, .windy, .hm-box)):hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--blue); }
+  /* A card never moves under the pointer: at its edge it would slip out, fall back and shake. */
+  [data-look="classic"] .card { transition: box-shadow .2s; }
+  [data-look="classic"] .card:not(.lime):not(:has(.wk, .tmap, .radar-box, .windy, .hm-box)):hover { box-shadow: 4px 4px 0 var(--blue); }
   [data-look="classic"] .card .list > li::before {
     content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px;
     background: var(--blue); transform: scaleY(0); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1);
@@ -637,10 +638,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="zine"] :is(.views button, .chip, .kchip, .ticker button) { transition: transform .12s, box-shadow .12s, background .12s; }
 [data-look="zine"] .views button:not(.on):hover { transform: rotate(1deg); }
 [data-look="zine"] :focus-visible { outline-style: dashed; }
-/* A strip of tape holds every third card to the page. */
+/* A strip of tape holds every third card to the page. It is placed inside the card and moved up with translate: placed
+   above the card, the tape of a card that starts a column was drawn at the foot of the column before it. */
 [data-look="zine"] :is(.grid, .single, .today-rest) > .card:nth-child(3n + 1) { position: relative; }
 [data-look="zine"] :is(.grid, .single, .today-rest) > .card:nth-child(3n + 1)::before {
-  content: ""; position: absolute; top: -8px; left: 50%; width: 86px; height: 18px; translate: -50% 0; rotate: -3deg;
+  content: ""; position: absolute; top: 0; left: 50%; width: 86px; height: 18px; translate: -50% -8px; rotate: -3deg;
   background: light-dark(#f6efc9cc, #f3eee233); border-inline: 2px dotted light-dark(#0000001a, #00000040); pointer-events: none;
 }
 [data-look="zine"] .odo .dg i { animation-name: slap; animation-timing-function: cubic-bezier(.3, 1.5, .5, 1); }
@@ -790,7 +792,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
     animation: jitter .3s steps(2) 1;
   }
 }
-@keyframes jitter { 0% { translate: 1px -1px; } 50% { translate: -1px 1px; } 100% { translate: 0 0; } }
+/* Only the inks move: a button that moved itself slipped out from under the pointer at its edge and kept shaking. */
+@keyframes jitter {
+  0% { text-shadow: 4px -1px 0 color-mix(in oklab, var(--alert) 80%, transparent), -4px 1px 0 color-mix(in oklab, var(--lime) 80%, transparent); }
+  50% { text-shadow: -1px 1px 0 color-mix(in oklab, var(--alert) 80%, transparent), 1px -1px 0 color-mix(in oklab, var(--lime) 80%, transparent); }
+}
 [data-look="grunge"] :is(.btn, .chip, .kchip, .views button, .sp-ev, .ticker button):active { transform: translate(1px, 2px) scale(.98); box-shadow: none; }
 /* Grain over the whole page, shuffled a few times a second like a copier's drum. */
 [data-look="grunge"] body::after {
@@ -844,7 +850,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="collage"] .views button {
   border: 0; border-radius: 2px; background: var(--card); box-shadow: 1px 2px 0 light-dark(#00000024, #000000a6);
   font: 500 15px var(--f-tab); text-transform: uppercase; letter-spacing: .06em; rotate: -1deg;
-  transition: rotate .2s cubic-bezier(.3, 1.4, .5, 1), translate .2s cubic-bezier(.3, 1.4, .5, 1), box-shadow .2s;
+  transition: rotate .2s cubic-bezier(.3, 1.4, .5, 1), box-shadow .2s;
 }
 [data-look="collage"] .views > button:nth-of-type(3n + 2) { background: var(--paper-2); rotate: .8deg; }
 [data-look="collage"] .views > button:nth-of-type(3n) { background: var(--paper-3); rotate: -.4deg; }
@@ -853,7 +859,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="collage"] .more-menu { border-radius: 2px; box-shadow: var(--card-sh); background: var(--card); }
 [data-look="collage"] .more-menu button { text-transform: uppercase; letter-spacing: .06em; font-weight: 500; }
 @media (hover: hover) {
-  [data-look="collage"] .views button:not(.on):hover { rotate: 0deg; translate: 0 -2px; box-shadow: 2px 5px 0 light-dark(#00000024, #000000a6); }
+  [data-look="collage"] .views button:not(.on):hover { box-shadow: 2px 5px 0 light-dark(#00000024, #000000a6); }
 }
 [data-look="collage"] .subtabs { border-radius: 2px; border: 0; box-shadow: var(--card-sh); background: var(--card); }
 [data-look="collage"] .subtabs button { font-weight: 500; text-transform: uppercase; letter-spacing: .06em; border-radius: 2px; }
@@ -915,9 +921,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="collage"] :is(.grid, .single, .today-rest) > .card:nth-child(5n + 2) { rotate: .25deg; }
 [data-look="collage"] :is(.grid, .single, .today-rest) > .card:nth-child(5n + 4) { rotate: .35deg; }
 [data-look="collage"] :is(.grid, .single, .today-rest) > .card:nth-child(5n) { rotate: -.2deg; }
-/* Masking tape, its ends torn off the roll, over the top of every third clipping. */
+/* Masking tape, its ends torn off the roll, over the top of every third clipping (moved up with translate, as in zine). */
 [data-look="collage"] :is(.grid, .single, .today-rest) > .card:nth-child(3n + 1)::after {
-  content: ""; position: absolute; top: -8px; left: 22px; width: 74px; height: 18px; rotate: -4deg; pointer-events: none;
+  content: ""; position: absolute; top: 0; left: 22px; width: 74px; height: 18px; translate: 0 -8px; rotate: -4deg; pointer-events: none;
   background: light-dark(#efe6c0c4, #e2c33a40);
   clip-path: polygon(0 12%, 5% 0, 95% 6%, 100% 0, 97% 34%, 100% 62%, 96% 100%, 4% 92%, 0 100%, 3% 64%);
 }
@@ -938,16 +944,16 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-look="collage"] .card a:not(.btn) { color: var(--ink); text-decoration-color: var(--alert); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 [data-look="collage"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-radius: 0; border-width: 0 0 1px; background: transparent; }
 [data-look="collage"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus { border-bottom-color: var(--alert); }
-/* Hover: a red pen underlines the row; clippings lift off the wall. Press: the paper gives a little. */
+/* Hover: a red pen underlines the row; a clipping's shadow deepens as if it lifted off the wall (it doesn't move, see
+   Classic). Press: the paper gives a little. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   [data-look="collage"] .card .list > li {
     background: linear-gradient(var(--alert), var(--alert)) no-repeat 0 calc(100% - 1px) / 0% 2px;
     transition: background-size .35s cubic-bezier(.3, .7, .2, 1);
   }
   [data-look="collage"] .card .list > li:hover { background-size: 100% 2px; }
-  [data-look="collage"] :is(.grid, .single, .today-rest) > .card { transition: translate .25s cubic-bezier(.2, .8, .2, 1), rotate .25s cubic-bezier(.2, .8, .2, 1), filter .25s; }
+  [data-look="collage"] :is(.grid, .single, .today-rest) > .card { transition: filter .25s; }
   [data-look="collage"] :is(.grid, .single, .today-rest) > .card:hover {
-    translate: 0 -3px; rotate: 0deg;
     filter: drop-shadow(0 2px 2px light-dark(#00000029, #000000b3)) drop-shadow(0 14px 14px light-dark(#3b2f1a38, #00000099));
   }
 }

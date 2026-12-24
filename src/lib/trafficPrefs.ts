@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { DEFAULT_PREFS, roadOf, type TrafficPrefs, type Trip } from "./promet";
+import { DEFAULT_PREFS, MAX_CAMERAS, roadOf, type TrafficPrefs, type Trip } from "./promet";
 
 export async function loadPrefs(userId: string): Promise<TrafficPrefs> {
   const sql = await db();
@@ -63,7 +63,7 @@ export function cleanPrefs(
     roads: roads ?? old.roads,
     radiusKm: radius ?? old.radiusKm,
     routes: list(b.routes, 8) ?? old.routes,
-    cameras: list(b.cameras, 6) ?? old.cameras,
+    cameras: list(b.cameras, MAX_CAMERAS) ?? old.cameras,
     trips: trips(b.trips) ?? old.trips,
   };
 }

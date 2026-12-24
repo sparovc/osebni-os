@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { DIFF_LABEL, DIFFS, metres, mins, parseGpx, parseMinutes, type Climb, type Peak, type Route, type RouteRead, type Track } from "@/lib/hills";
+import { DIFF_LABEL, DIFFS, metres, mins, parseGpx, parseMinutes, type Climb, type Kind, type Peak, type Route, type RouteRead, type StartAt, type Track } from "@/lib/hills";
+import { KindPick, StartPick, wayOf } from "./HillStart";
 import { PeakSearch, readFile, send, today, WhenPicker, type Act, type Pick } from "./hillsUi";
 
-type R = { name: string; start_name: string; start_ele: string; km: string; up: string; time: string; difficulty: string; gear: string; link: string; note: string };
-const EMPTY: R = { name: "", start_name: "", start_ele: "", km: "", up: "", time: "", difficulty: "", gear: "", link: "", note: "" };
+type R = { name: string; start_ele: string; km: string; up: string; time: string; difficulty: string; gear: string; link: string; note: string };
+const EMPTY: R = { name: "", start_ele: "", km: "", up: "", time: "", difficulty: "", gear: "", link: "", note: "" };
 const s = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 /**
@@ -15,10 +16,11 @@ const s = (n: number | null | undefined) => (n == null ? "" : String(n));
 export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; route?: Route; act: Act; onDone: (peakId?: string) => void; newPeak?: boolean }) {
   const [f, setF] = useState<R>(
     route
-      ? { name: route.name, start_name: route.start_name ?? "", start_ele: s(route.start_ele), km: s(route.km), up: s(route.up), time: mins(route.minutes), difficulty: route.difficulty ?? "", gear: route.gear ?? "", link: route.link ?? "", note: route.note ?? "" }
+      ? { name: route.name, start_ele: s(route.start_ele), km: s(route.km), up: s(route.up), time: mins(route.minutes), difficulty: route.difficulty ?? "", gear: route.gear ?? "", link: route.link ?? "", note: route.note ?? "" }
       : EMPTY,
   );
-  const [start, setStart] = useState<[number, number] | null>(route?.start_lat != null && route.start_lon != null ? [route.start_lat, route.start_lon] : null);
+  const [start, setStart] = useState<StartAt | null>(wayOf(route).start);
+  const [kind, setKind] = useState<Kind | null>(route?.kind ?? null);
   const [track, setTrack] = useState<Track | null | undefined>(undefined);
   const [pick, setPick] = useState<Pick | null>(null);
   const [src, setSrc] = useState("");
@@ -45,7 +47,6 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
         setF((x) => ({
           ...x,
           name: r.name ?? x.name,
-          start_name: r.start_name ?? x.start_name,
           start_ele: s(r.start_ele) || x.start_ele,
           km: s(r.km) || x.km,
           up: s(r.up) || x.up,
@@ -53,7 +54,8 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
           difficulty: r.difficulty ?? x.difficulty,
           gear: r.gear ?? x.gear,
         }));
-        if (r.start_lat != null && r.start_lon != null) setStart([r.start_lat, r.start_lon]);
+        if (r.start_name || r.start_lat != null) setStart({ name: r.start_name ?? "", lat: r.start_lat, lon: r.start_lon });
+        if (r.kind) setKind(r.kind);
         if (newPeak && r.peak) setPick(j.peak ?? { name: r.peak, ele: r.peak_ele, lat: null, lon: null });
         if (!j.error) {
           setSrc("");
@@ -71,7 +73,7 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
     const g = parseGpx(await readFile(file).catch(() => ""));
     if (!g) return setErr("That file has no track in it.");
     setTrack(g.track);
-    setStart(g.start);
+    setStart((x) => ({ name: x?.name ?? "", lat: g.start[0], lon: g.start[1] }));
     setF((x) => ({ ...x, km: String(g.km), up: s(g.up) || x.up, name: x.name || file.name.replace(/\.gpx$/i, "").slice(0, 120) }));
     setMsg(`Track read: ${g.km} km${g.up ? `, ${metres(g.up)} up` : ""}.`);
     if (newPeak && !pick && g.top) {
@@ -99,13 +101,15 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
     const b = {
       ...rest,
       minutes,
-      start_lat: start?.[0] ?? null,
-      start_lon: start?.[1] ?? null,
+      start_name: start?.name ?? "",
+      start_lat: start?.lat ?? null,
+      start_lon: start?.lon ?? null,
+      kind,
       ...(track !== undefined ? { track } : {}),
       // A length typed over an estimate is the user's own.
       ...(route && f.km === s(route.km) ? {} : { km_est: false }),
     };
-    const any = f.name || f.start_name || f.km || f.up || f.time || f.link;
+    const any = f.name || start?.name || f.km || f.up || f.time || f.link;
     const r = !any && newPeak ? { error: "" } : route ? await act("PATCH", { type: "route", id: route.id, ...b }) : await act("POST", { type: "route", peak_id: peakId, ...b });
     setBusy("");
     if (r.error) setErr(r.error);
@@ -140,14 +144,11 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
         </p>
       )}
       {newPeak && <PeakSearch value={pick} onPick={setPick} />}
-      <label>
+      <label className="hl-span">
         Route name
         <input value={f.name} onChange={set("name")} maxLength={120} placeholder="Over Škarjev rob" />
       </label>
-      <label>
-        Start
-        <input value={f.start_name} onChange={set("start_name")} maxLength={80} placeholder="Mače" />
-      </label>
+      <StartPick top={peak ?? pick} value={start} onChange={setStart} />
       <label>
         Start height (m)
         <input value={f.start_ele} onChange={set("start_ele")} inputMode="numeric" />
@@ -175,7 +176,8 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
           ))}
         </select>
       </label>
-      <label>
+      <KindPick value={kind} onChange={setKind} />
+      <label className="wide">
         Gear the source names
         <input value={f.gear} onChange={set("gear")} maxLength={300} />
       </label>

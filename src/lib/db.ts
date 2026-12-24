@@ -673,6 +673,15 @@ create table if not exists hill_gear (
   created_at timestamptz not null default now()
 );
 create index if not exists hill_gear_user on hill_gear (user_id, created_at);
+-- The kind of path (marked, unmarked, via ferrata …) apart from its grade; where a trip starts, when it isn't its
+-- route's start; and the summit's number on hribi.net.
+alter table hill_routes add column if not exists kind text;
+alter table hill_trips add column if not exists start_name text;
+alter table hill_trips add column if not exists start_lat double precision;
+alter table hill_trips add column if not exists start_lon double precision;
+alter table hill_trips add column if not exists kind text;
+alter table hill_peaks add column if not exists hribi int;
+update hill_routes set kind = 'unmarked', difficulty = null where difficulty = 'unmarked';
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);

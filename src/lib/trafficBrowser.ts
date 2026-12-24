@@ -11,6 +11,7 @@ import {
   parseTravels,
   trafficOptions,
   trafficView,
+  type Camera,
   type Feature,
   type TrafficEvent,
   type TrafficOptions,
@@ -46,6 +47,12 @@ function feed(name: string, ttlMs: number): Promise<Feature[]> {
   memo.set(name, { at: Date.now(), value });
   return value;
 }
+
+/** Every DARS and DRSI camera, with its position. */
+export const allCameras = (): Promise<Camera[]> =>
+  feed("agg.kamere.v2", 30 * 60e3).then(parseCameras);
+/** Pictures load straight from the camera's server in the browser; http ones are upgraded. */
+export const cameraSrc = (c: Camera) => c.image.replace(/^http:/, "https:");
 
 const settle = async <T>(p: Promise<T>) => {
   try {
@@ -158,9 +165,7 @@ export async function completeTraffic(
         : Promise.resolve([]),
     ),
     settle(
-      server.prefs.cameras.length
-        ? feed("agg.kamere.v2", 30 * 60e3).then(parseCameras)
-        : Promise.resolve([]),
+      server.prefs.cameras.length ? allCameras() : Promise.resolve([]),
     ),
   ]);
   const view = trafficView(
@@ -170,8 +175,7 @@ export async function completeTraffic(
     ev.v,
     tt.v,
     cams.v,
-    // Camera pictures load straight from DARS in the browser; http ones are upgraded.
-    (c) => c.image.replace(/^http:/, "https:"),
+    cameraSrc,
     ev.e ?? tt.e ?? cams.e,
   );
   return {
@@ -184,7 +188,7 @@ export async function browserOptions(): Promise<TrafficOptions> {
   const [ev, tt, cams] = await Promise.all([
     settle(feed("agg.dogodki.v2", 60e3).then(parseEvents)),
     settle(feed("agg.potovalnicasi.v2", 60e3).then(parseTravels)),
-    settle(feed("agg.kamere.v2", 30 * 60e3).then(parseCameras)),
+    settle(allCameras()),
   ]);
   return trafficOptions(ev.v, tt.v, cams.v, ev.e ?? tt.e ?? cams.e);
 }

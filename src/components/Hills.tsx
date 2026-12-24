@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { bestDay, climbCount, climbDate, fold, hillStats, km1, metres, type Peak } from "@/lib/hills";
+import { bestDay, climbCount, climbDate, fold, hillStats, km1, mapsDrive, metres, tripStart, type Peak } from "@/lib/hills";
 import { BestDay, routeFacts } from "./HillPeak";
 import HillPeak from "./HillPeak";
 import HillNow from "./HillNow";
@@ -363,6 +363,7 @@ export function HillsCard({ onMore }: { onMore: (part: string) => void }) {
   if (trip && tp) {
     const past = trip.day < today();
     const left = trip.pack.filter((i) => !i.done).length;
+    const start = tripStart(trip, tp.routes.find((r) => r.id === trip.route_id) ?? null);
     return (
       <section className="card hl-card">
         <h2>Hills</h2>
@@ -374,6 +375,14 @@ export function HillsCard({ onMore }: { onMore: (part: string) => void }) {
         <button className="link" onClick={() => onMore("trips")}>
           {past ? "Log it →" : "Packing list →"}
         </button>
+        {start && !past && (
+          <>
+            {" "}
+            <a className="hl-drive" href={mapsDrive(start)} target="_blank" rel="noreferrer">
+              Drive to the start ↗
+            </a>
+          </>
+        )}
       </section>
     );
   }
