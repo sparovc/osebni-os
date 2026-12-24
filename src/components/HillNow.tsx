@@ -5,8 +5,9 @@ import type { CamPlace, Frame } from "@/lib/hillsWx";
 import { metres, type Closure } from "@/lib/hills";
 import { Avalanche, Cam, send, SnowList, type CamView, type Snow } from "./hillsUi";
 import { ClosedList } from "./HillPeak";
+import { MountainRoads } from "./RoadCams";
 
-type Now = { cams: CamPlace[]; snow: Snow[]; closed: Closure[] | null; avalanche: string };
+type Now = { cams: CamPlace[]; snow: Snow[]; closed: Closure[] | null; avalanche: string; home: [number, number] };
 
 /** A camera place that loads its pictures when it scrolls into view, with a button per direction. */
 function CamPlaceCard({ c }: { c: CamPlace }) {
@@ -89,21 +90,24 @@ export default function HillNow() {
   const snow = allSnow ? d.snow : d.snow.slice(0, 8);
   return (
     <div className="hl-now">
-      <section className="card hl-cams-card">
-        <h2>Mountain cameras</h2>
-        {d.cams.length ? (
-          <>
-            <p className="small muted">Slide back over the last three hours. Vir: ARSO.</p>
-            <div className="hl-cams">
-              {d.cams.map((c) => (
-                <CamPlaceCard key={c.id} c={c} />
-              ))}
-            </div>
-          </>
-        ) : (
-          <p className="muted">ARSO&apos;s cameras aren&apos;t answering right now.</p>
-        )}
-      </section>
+      <div className="hl-col">
+        <section className="card hl-cams-card">
+          <h2>Mountain cameras</h2>
+          {d.cams.length ? (
+            <>
+              <p className="small muted">Slide back over the last three hours. Vir: ARSO.</p>
+              <div className="hl-cams">
+                {d.cams.map((c) => (
+                  <CamPlaceCard key={c.id} c={c} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="muted">ARSO&apos;s cameras aren&apos;t answering right now.</p>
+          )}
+        </section>
+        <MountainRoads home={d.home} />
+      </div>
       <div className="hl-col">
         <section className="card">
           <h2>Snow depth</h2>

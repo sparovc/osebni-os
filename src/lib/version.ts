@@ -4,4 +4,4 @@
  * The user reset it to 1.0.0 on 23 Dec 2026; count on from there.
  * package.json carries the same number (test/run.ts checks).
  */
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.2.0";

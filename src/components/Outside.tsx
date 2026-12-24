@@ -1,20 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RADAR_SHAPES, RADAR_TOWNS, radarXY } from "@/lib/radarShapes";
 import { darkNow } from "@/lib/looks";
-import type {
-  Severity,
-  TrafficEvent,
-  TrafficOptions,
-  TrafficPrefs,
-  TrafficView,
-  Trip,
-  TripInfo,
+import {
+  MAX_CAMERAS,
+  type Severity,
+  type TrafficEvent,
+  type TrafficOptions,
+  type TrafficPrefs,
+  type TrafficView,
+  type Trip,
+  type TripInfo,
 } from "@/lib/promet";
 import { browserOptions } from "@/lib/trafficBrowser";
 import { useHere } from "@/lib/useHere";
 import dynamic from "next/dynamic";
+import { CameraFinder, RoadCam, useStamp } from "./RoadCams";
 
 const TrafficMap = dynamic(() => import("./TrafficMap"), {
   ssr: false,
@@ -402,26 +404,6 @@ export function TrafficCard({
         </button>
       </p>
     </section>
-  );
-}
-
-function CamImg({ src, title }: { src: string; title: string }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  if (failed)
-    return (
-      <div className="tr-cam-off small muted">
-        Camera image unavailable right now.
-      </div>
-    );
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={`Traffic camera ${title}`}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
   );
 }
 
@@ -953,7 +935,9 @@ function TrafficSettings({
   const camList = (opts?.cameras ?? []).filter(
     (c) =>
       !camQ ||
-      `${c.title} ${c.region}`.toLowerCase().includes(camQ.toLowerCase()),
+      `${c.title} ${c.region} ${c.road}`
+        .toLowerCase()
+        .includes(camQ.toLowerCase()),
   );
   return (
     <div className="tr-set">
@@ -1090,7 +1074,7 @@ function TrafficSettings({
         </div>
       </fieldset>
       <fieldset>
-        <legend>Cameras ({cams.length}/6)</legend>
+        <legend>Cameras ({cams.length}/{MAX_CAMERAS})</legend>
         <input
           type="search"
           placeholder="Find a camera, e.g. Karavanke"
@@ -1104,10 +1088,12 @@ function TrafficSettings({
                 <input
                   type="checkbox"
                   checked={cams.includes(c.id)}
-                  onChange={() => toggle(cams, setCams, c.id, 6)}
+                  onChange={() => toggle(cams, setCams, c.id, MAX_CAMERAS)}
                 />{" "}
                 {c.title}
-                {c.region && <small> · {c.region}</small>}
+                {(c.road || c.region) && (
+                  <small> · {[c.road, c.region].filter(Boolean).join(", ")}</small>
+                )}
               </label>
             </li>
           ))}
@@ -1124,6 +1110,74 @@ function TrafficSettings({
         )}
       </div>
     </div>
+  );
+}
+
+/** The cameras the user keeps, and a way to find any other with its picture. */
+function CamerasCard({
+  traffic,
+  stamp,
+  onChange,
+}: {
+  traffic: Traffic;
+  stamp: number;
+  onChange: () => void;
+}) {
+  const [finding, setFinding] = useState(false);
+  const [kept, setKept] = useState(traffic.prefs.cameras);
+  const [err, setErr] = useState("");
+  useEffect(() => setKept(traffic.prefs.cameras), [traffic.prefs.cameras]);
+  async function toggle(id: string) {
+    const before = kept;
+    const next = kept.includes(id)
+      ? kept.filter((x) => x !== id)
+      : [...kept, id];
+    setKept(next);
+    setErr("");
+    try {
+      await getJson<Prefs>("/api/traffic/prefs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cameras: next }),
+      });
+      onChange();
+    } catch (e) {
+      setKept(before);
+      setErr((e as Error).message);
+    }
+  }
+  const shown = traffic.cameras ?? [];
+  return (
+    <section className="card ord-5">
+      <div className="head">
+        <h2>Cameras</h2>
+        <button
+          className="btn ghost"
+          onClick={() => setFinding((f) => !f)}
+          aria-expanded={finding}
+        >
+          {finding ? "Close" : "Find a camera"}
+        </button>
+      </div>
+      {shown.length > 0 ? (
+        <div className="tr-cams">
+          {shown.map((c) => (
+            <RoadCam key={c.id} c={c} stamp={stamp} />
+          ))}
+        </div>
+      ) : (
+        !finding && (
+          <p className="muted small">
+            Keep the cameras on your way here: motorways and state roads all
+            over Slovenia, passes included.
+          </p>
+        )
+      )}
+      {err && <p className="err small">{err}</p>}
+      {finding && (
+        <CameraFinder home={traffic.homeAt} chosen={kept} onToggle={toggle} />
+      )}
+    </section>
   );
 }
 
@@ -1225,18 +1279,13 @@ export default function Outside({
   const here = useHere();
   const center: [number, number] | null =
     here?.at ?? (w?.lat != null && w?.lon != null ? [w.lat, w.lon] : null);
-  const [stamp, setStamp] = useState(() => Date.now());
+  const stamp = useStamp();
   const needsSetup =
     traffic &&
     !traffic.prefs.roads.length &&
     !traffic.prefs.radiusKm &&
     !traffic.prefs.routes.length &&
     !traffic.prefs.cameras.length;
-  const refreshCams = useCallback(() => setStamp(Date.now()), []);
-  useEffect(() => {
-    const t = setInterval(refreshCams, 120_000);
-    return () => clearInterval(t);
-  }, [refreshCams]);
   const days = useMemo(() => w?.days ?? [], [w]);
   const lo = Math.min(...days.map((d) => d.min ?? 99));
   const hi = Math.max(...days.map((d) => d.max ?? -99));
@@ -1423,21 +1472,12 @@ export default function Outside({
             </p>
           </section>
 
-          {traffic?.cameras && traffic.cameras.length > 0 && (
-            <section className="card ord-5">
-              <h2>Cameras</h2>
-              <div className="tr-cams">
-                {traffic.cameras.map((c) => (
-                  <figure key={c.id}>
-                    <CamImg
-                      src={`${c.src}${c.src.includes("?") ? "&" : "?"}t=${stamp}`}
-                      title={c.title}
-                    />
-                    <figcaption className="small">{c.title}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
+          {traffic && (
+            <CamerasCard
+              traffic={traffic}
+              stamp={stamp}
+              onChange={reloadTraffic}
+            />
           )}
         </div>
       )}

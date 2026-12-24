@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { gearKind, PACK_GROUPS, PACK_LABEL, tripMinutes, mins, type Gear, type PackItem, type Peak, type Trip } from "@/lib/hills";
+import { gearKind, KIND_LABEL, mapsDrive, PACK_GROUPS, PACK_LABEL, tripMinutes, tripStart, mins, type Gear, type PackItem, type Peak, type Trip } from "@/lib/hills";
 import { ClimbForm } from "./HillForms";
 import { routeFacts } from "./HillPeak";
+import { WayFields } from "./HillStart";
+import { RoadCams } from "./RoadCams";
 import { dayName, today, type Act, type HillsData } from "./hillsUi";
 
 function Pack({ t, act, ai }: { t: Trip; act: Act; ai: boolean }) {
@@ -85,10 +87,19 @@ function TripCard({ t, peak, act, ai }: { t: Trip; peak: Peak; act: Act; ai: boo
   const past = t.day < today();
   const [logging, setLogging] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [cams, setCams] = useState(false);
+  // Another route or kind of path makes another packing list.
+  const [fresh, setFresh] = useState(0);
   const [when, setWhen] = useState({ day: t.day, start: t.start_time ?? "" });
   const [err, setErr] = useState("");
   const r = peak.routes.find((x) => x.id === t.route_id) ?? null;
   const total = r ? tripMinutes(r) : null;
+  const start = tripStart(t, r);
+  const kind = t.kind ?? r?.kind ?? null;
+  const facts = [kind ? KIND_LABEL[kind] : "", r && r.name !== `From ${start?.name}` ? r.name : "", r ? routeFacts(r) : "", total ? `about ${mins(Math.round(total / 15) * 15)} in all` : ""].filter(Boolean).join(" · ");
+  const [way, setWay] = useState({ route: t.route_id ?? "", start, kind });
+  // Roads are looked at around the start; without one, around the summit.
+  const at: [number, number] | null = start?.lat != null && start.lon != null ? [start.lat, start.lon] : peak.lat != null && peak.lon != null ? [peak.lat, peak.lon] : null;
   const done = t.pack.filter((i) => i.done).length;
   return (
     <section className="card hl-trip">
@@ -101,15 +112,31 @@ function TripCard({ t, peak, act, ai }: { t: Trip; peak: Peak; act: Act; ai: boo
         </span>
       </div>
       <p className="small muted">
-        {r ? [r.name, routeFacts(r), total ? `about ${mins(Math.round(total / 15) * 15)} in all` : ""].filter(Boolean).join(" · ") : "No route picked"}
+        {start?.name && (
+          <>
+            Start: <b className="hl-from">{start.name}</b>
+            {facts && " · "}
+          </>
+        )}
+        {facts || (!start?.name && "No route picked")}
       </p>
       <div className="row-btns">
+        {start && (
+          <a className="btn ghost" href={mapsDrive(start)} target="_blank" rel="noreferrer">
+            Drive there ↗
+          </a>
+        )}
         <button className={past || t.day === today() ? "btn" : "btn ghost"} onClick={() => setLogging(!logging)} aria-expanded={logging}>
           {past ? "How did it go?" : "Climbed it"}
         </button>
         <button className="btn ghost" onClick={() => setMoving(!moving)} aria-expanded={moving}>
-          Another day
+          Change
         </button>
+        {at && (
+          <button className="btn ghost" onClick={() => setCams(!cams)} aria-expanded={cams}>
+            Road cameras
+          </button>
+        )}
         <button className="btn ghost" onClick={() => confirm(`Delete the trip to ${peak.name}?${t.event_id && !past ? " Its calendar event goes too." : ""}`) && act("DELETE", undefined, `?type=trip&id=${t.id}`)}>
           Delete
         </button>
@@ -119,9 +146,11 @@ function TripCard({ t, peak, act, ai }: { t: Trip; peak: Peak; act: Act; ai: boo
           className="st-form hl-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            const x = await act("PATCH", { type: "trip", id: t.id, day: when.day, start_time: when.start });
+            const x = await act("PATCH", { type: "trip", id: t.id, day: when.day, start_time: when.start, route_id: way.route || null, start_name: way.start?.name ?? "", start_lat: way.start?.lat, start_lon: way.start?.lon, kind: way.kind });
             setErr(x.error);
-            if (!x.error) setMoving(false);
+            if (x.error) return;
+            setMoving(false);
+            setFresh(fresh + 1);
           }}
         >
           <label>
@@ -129,16 +158,18 @@ function TripCard({ t, peak, act, ai }: { t: Trip; peak: Peak; act: Act; ai: boo
             <input type="date" min={today()} value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} required />
           </label>
           <label>
-            Start
+            Start at
             <input type="time" value={when.start} onChange={(e) => setWhen({ ...when, start: e.target.value })} />
           </label>
+          <WayFields peak={peak} value={way} onChange={setWay} />
           {err && <p className="err wide">{err}</p>}
           <div className="row-btns wide">
-            <button className="btn">Move it</button>
+            <button className="btn">Save</button>
           </div>
         </form>
       )}
-      {logging ? <ClimbForm peak={peak} tripId={t.id} routeId={t.route_id} day={past ? t.day : today()} act={act} onDone={() => setLogging(false)} /> : <Pack t={t} act={act} ai={ai} />}
+      {cams && at && <RoadCams title={start?.lat != null ? "On the roads near the start" : `On the roads near ${peak.name}`} at={at} n={4} within={15} />}
+      {logging ? <ClimbForm peak={peak} tripId={t.id} routeId={t.route_id} day={past ? t.day : today()} act={act} onDone={() => setLogging(false)} /> : <Pack key={fresh} t={t} act={act} ai={ai} />}
     </section>
   );
 }
