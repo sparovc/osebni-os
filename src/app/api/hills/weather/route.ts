@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { bad } from "@/lib/http";
+import { bad, body } from "@/lib/http";
 import { arsoWarnings } from "@/lib/arso";
 import { closuresFor } from "@/lib/hills";
 import { ownPeak } from "@/lib/hillsDb";
@@ -40,6 +40,7 @@ export async function GET(req: Request) {
     {
       area: w.status === "fulfilled" ? w.value.area : null,
       days: w.status === "fulfilled" ? w.value.days : [],
+      ask: w.status === "fulfilled" ? w.value.ask : null,
       snow: s.status === "fulfilled" ? snowNear(s.value, p.lat, p.lon, ele) : [],
       warnings: a.status === "fulfilled" ? a.value.warnings : [],
       closed: c.status === "fulfilled" ? closuresFor(c.value, [p.name, ...starts.map((x) => x.start_name)]) : null,
@@ -48,4 +49,20 @@ export async function GET(req: Request) {
     },
     { headers: { "Cache-Control": "private, max-age=300" } },
   );
+}
+
+/** { id, om } → the week again, with Open-Meteo's answer to the browser (when it had refused the server). Nothing of it is kept. */
+export async function POST(req: Request) {
+  const u = await requireUser();
+  if (u instanceof Response) return u;
+  const b = await body(req);
+  const p = await ownPeak(await db(), u.id, b.id);
+  if (!p || p.lat == null || p.lon == null) return bad("Unknown summit.", 404);
+  if (!b.om || typeof b.om !== "object") return bad("No forecast in it.");
+  try {
+    const w = await summitWeather({ lat: p.lat, lon: p.lon, ele: p.ele ?? 1000 }, b.om);
+    return Response.json({ area: w.area, days: w.days });
+  } catch {
+    return bad("That forecast couldn't be read.");
+  }
 }

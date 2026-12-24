@@ -139,6 +139,25 @@ export function tripMinutes(r: Pick<Route, "km" | "up" | "minutes">): number | n
   return t > 0 ? Math.round(t) : null;
 }
 
+/** Sunrise and sunset in Slovenia's time, to a minute or two (NOAA's equations). */
+export function sunTimes(day: string, lat: number, lon: number): { sunrise: string; sunset: string } | null {
+  const rad = Math.PI / 180;
+  const noon = Date.parse(`${day}T12:00:00Z`);
+  if (!Number.isFinite(noon)) return null;
+  const n = noon / 864e5 + 2440587.5 - 2451545 - lon / 360;
+  const M = (357.5291 + 0.98560028 * n) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 282.9372) % 360;
+  const transit = 2451545 + n + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+  const dec = Math.asin(Math.sin(L * rad) * Math.sin(23.44 * rad));
+  const cos = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+  if (Math.abs(cos) > 1) return null;
+  const half = Math.acos(cos) / rad / 360;
+  const at = (jd: number) =>
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date((jd - 2440587.5) * 864e5));
+  return { sunrise: at(transit - half), sunset: at(transit + half) };
+}
+
 const toMin = (hhmm: string) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5);
 const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
@@ -318,6 +337,7 @@ export function plainText(html: string): string {
     .replace(/&deg;/g, "°")
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&([SsCcZz])caron;/g, (_, c) => `${c}\u030c`.normalize("NFC"))
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/[ \t\u00a0]+/g, " ")
@@ -421,12 +441,13 @@ export function parseGpx(xml: string, tz = "Europe/Ljubljana") {
   if (pts.length < 2) return null;
   let km = 0;
   for (let i = 1; i < pts.length; i++) km += dist(pts[i - 1].at, pts[i].at);
-  // GPS heights jitter: smooth over 5 points and count a climb only once it's 5 m above the last low.
+  // GPS heights jitter: smooth close points over 5 of them, and count a climb only once it's 5 m above the last low.
+  const half = (km * 1000) / pts.length < 40 ? 2 : 0;
   const eles = pts.map((p) => p.ele).filter((e): e is number => e != null);
   let up: number | null = null;
   if (eles.length > pts.length / 2) {
     const s = eles.map((_, i) => {
-      const w = eles.slice(Math.max(0, i - 2), i + 3);
+      const w = eles.slice(Math.max(0, i - half), i + half + 1);
       return w.reduce((a, b) => a + b, 0) / w.length;
     });
     let low = s[0], gain = 0;

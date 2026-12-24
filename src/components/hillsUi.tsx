@@ -7,7 +7,7 @@ import { metres, parseWhen, type Gear, type Peak, type SummitDay, type Trip, typ
 export type HillsData = { peaks: Peak[]; trips: Trip[]; gear: Gear[]; ai: boolean };
 export type Day = SummitDay & { v: Verdict };
 export type Snow = Station & { km?: number };
-export type Pick = { name: string; ele: number | null; lat: number | null; lon: number | null };
+export type Pick = { name: string; alt?: string | null; ele: number | null; lat: number | null; lon: number | null };
 /** Sends a change, shows the new data, and gives the answer or an error text. */
 export type Act = (method: string, body?: unknown, query?: string) => Promise<{ error: string; j: Record<string, unknown> }>;
 export type { CamView };
@@ -82,7 +82,10 @@ export function PeakSearch({ value, onPick, label = "Summit" }: { value: Pick | 
           {shown.map((p) => (
             <li key={`${p.name}${p.lat}`}>
               <button type="button" onClick={() => onPick(p)}>
-                <b>{p.name}</b> <small>{p.ele != null ? metres(p.ele) : ""}</small>
+                <span>
+                  <b>{p.name}</b> {p.alt && <small className="muted">{p.alt}</small>}
+                </span>
+                <small>{p.ele != null ? metres(p.ele) : ""}</small>
               </button>
             </li>
           ))}
@@ -94,6 +97,7 @@ export function PeakSearch({ value, onPick, label = "Summit" }: { value: Pick | 
                 Use
               </button>
             </span>
+            <small className="muted">Summits © OpenStreetMap contributors</small>
           </li>
         </ul>
       )}

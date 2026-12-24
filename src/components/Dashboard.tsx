@@ -131,7 +131,7 @@ const OUTSIDE_PARTS = [
 const HILLS_PARTS = [
   { id: "climbed", label: "Climbed" },
   { id: "wishlist", label: "Wishlist" },
-  { id: "trips", label: "Trips & gear" },
+  { id: "trips", label: "Trips" },
   { id: "now", label: "Conditions" },
   { id: "map", label: "Map" },
 ];
@@ -149,6 +149,12 @@ function SubTabs({
   onChange: (id: string) => void;
 }) {
   const ref = useGlide<HTMLDivElement>(value);
+  // On a narrow phone the row scrolls sideways: keep the picked part in sight.
+  useEffect(() => {
+    const box = ref.current;
+    const on = box?.querySelector<HTMLElement>("button.on");
+    if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  }, [value, ref]);
   return (
     <div ref={ref} className="subtabs" role="tablist" aria-label={`${label} parts`}>
       <i className="glide" aria-hidden="true" />

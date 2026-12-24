@@ -917,7 +917,8 @@ button.me { cursor: pointer; }
 .sp-day.compact .sp-head { margin-bottom: 4px; }
 /* Parts of a tab (Finance: Portfolio, Budget …; Outside: Weather, Traffic). */
 .subtabs { display: flex; gap: 4px; margin: 14px 0 0; padding: 4px; overflow-x: auto; scrollbar-width: none; border: var(--bd-in); border-radius: var(--r-pill); width: max-content; max-width: 100%; box-sizing: border-box; background: var(--card); }
-.subtabs button { border: 0; background: transparent; color: inherit; border-radius: var(--r-pill); padding: 7px 14px; min-height: 36px; font: 700 14px var(--f-sub); white-space: nowrap; cursor: pointer; }
+.subtabs button { flex: none; border: 0; background: transparent; color: inherit; border-radius: var(--r-pill); padding: 7px 14px; min-height: 36px; font: 700 14px var(--f-sub); white-space: nowrap; cursor: pointer; }
+@media (max-width: 560px) { .subtabs button { padding-inline: 11px; } }
 .subtabs button:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }
 .subtabs button.on { background: var(--ink); color: var(--bg); }
 .outside.part-weather, .outside.part-traffic { grid-template-columns: minmax(0, 1fr); }
@@ -1471,6 +1472,7 @@ p.rc-warn { margin: 0; }
 .hl-bestline { margin: 0 0 6px; }
 .hl-days { list-style: none; margin: 0; padding: 0; }
 .hl-days li { display: grid; grid-template-columns: 62px 32px 104px minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.hl-days .d { white-space: nowrap; }
 .hl-days li.best .d { color: var(--ok); }
 .hl-days .t { display: grid; }
 .hl-days .t b { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1538,7 +1540,7 @@ p.rc-warn { margin: 0; }
 }
 @media (max-width: 560px) {
   .hl-sum { grid-template-columns: 50px minmax(0, 1fr) auto; }
-  .hl-days li { grid-template-columns: 58px 32px minmax(0, 1fr); }
+  .hl-days li { grid-template-columns: 64px 32px minmax(0, 1fr); }
   .hl-days .hl-v { grid-column: 3; }
   .hl-days .t { display: flex; gap: 8px; align-items: baseline; }
   .hl-days .more { grid-column: 3; }

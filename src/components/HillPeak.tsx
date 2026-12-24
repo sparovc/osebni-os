@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, km1, metres, mins, startBy, tripMinutes, type Climb, type Closure, type Peak, type Route } from "@/lib/hills";
+import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, fold, km1, metres, mins, startBy, tripMinutes, type Climb, type Closure, type Peak, type Route } from "@/lib/hills";
 import type { Warning } from "@/lib/arso";
 import { WarningList, WxIcon } from "./Outside";
 import { ClimbForm, RouteForm } from "./HillForms";
 import { Avalanche, Cam, dayName, dayShort, Look, send, SnowList, today, type Act, type CamView, type Day, type Snow } from "./hillsUi";
 
-type Wx = { area: string | null; days: Day[]; snow: Snow[]; warnings: Warning[]; closed: Closure[] | null; cams: CamView[]; avalanche: string };
+type Wx = { area: string | null; days: Day[]; ask: string | null; snow: Snow[]; warnings: Warning[]; closed: Closure[] | null; cams: CamView[]; avalanche: string };
 
 /** "12.4 km · 1,546 m up · 3 h 50 min to the top". */
 export const routeFacts = (r: Route) =>
@@ -270,13 +270,22 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
     if (p.lat == null) return;
     let dead = false;
     send("GET", `/api/hills/weather?id=${p.id}`)
-      .then((j) => !dead && setWx(j))
+      .then(async (j: Wx) => {
+        if (dead) return;
+        setWx(j);
+        if (!j.ask) return;
+        // Open-Meteo counts requests per address and the server shares its own with others; this device has its own.
+        const om = await fetch(j.ask).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const more = om && (await send("POST", "/api/hills/weather", { id: p.id, om }).catch(() => null));
+        if (more && !dead) setWx({ ...j, ...more });
+      })
       .catch((e) => !dead && setWxErr(e.message));
     return () => {
       dead = true;
     };
   }, [p.id, p.lat]);
-  const hribi = p.routes.map((r) => r.link?.match(/^https:\/\/(?:www\.)?hribi\.net\/izlet\/[^/]+\/(\d+)\/(\d+)\/\d+/)).find(Boolean);
+  // hribi.net's own hourly forecast, when a route from there is saved: its address has the summit's number.
+  const hribi = p.routes.map((r) => r.link?.match(/^https:\/\/(?:www\.)?(?:hribi\.net|hike\.uno|hiking-trail\.net)\/[a-z_]+\/[^/]+\/(\d+)\/(\d+)\/\d+/i)).find(Boolean);
   const done = (saved?: boolean) => {
     if (form === "plan" && saved) onTrips();
     setForm("");
@@ -331,13 +340,15 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
                     <p className="muted">The mountain forecast isn&apos;t available right now.</p>
                   )}
                   <p className="small muted">
-                    For {p.ele != null ? metres(p.ele) : "about 1,000 m"}, between 7:00 and 17:00. {wx.area ? `Vir: ARSO (${wx.area}), later days Open-Meteo.` : "Source: Open-Meteo."} Good, fair and poor are about
+                    For {p.ele != null ? metres(p.ele) : "about 1,000 m"}, between 7:00 and 17:00. {wx.area
+                      ? `Vir: ARSO (${wx.area})${wx.days.some((d) => d.src !== "ARSO") ? ", later days Open-Meteo" : ""}.`
+                      : "Source: Open-Meteo."} Good, fair and poor are about
                     the weather only, not snow or the path.
                     {hribi && (
                       <>
                         {" "}
-                        <a href={`https://www.hribi.net/vreme_gora/gora/${hribi[1]}/${hribi[2]}`} target="_blank" rel="noreferrer">
-                          Hour by hour on hribi.net ↗
+                        <a href={`https://www.hike.uno/weather_mountain/${fold(p.name).replace(/[^a-z0-9]+/g, "_")}/${hribi[1]}/${hribi[2]}`} target="_blank" rel="noreferrer">
+                          Hour by hour from hribi.net ↗
                         </a>
                       </>
                     )}

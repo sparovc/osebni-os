@@ -37,8 +37,10 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
       const url = t.match(/^https?:\/\/\S+$/i)?.[0];
       const j = (await send("POST", "/api/hills/read", url ? { url } : { text: t })) as { read: RouteRead; error: string | null; peak: Pick | null };
       if (url) setF((x) => ({ ...x, link: url }));
+      // Even when the page can't be read, its address may name the summit and the start.
       if (j.error) setErr(j.error);
-      else {
+      if (j.error && url) setSrc("");
+      if (!j.error || j.read.start_name || j.read.peak) {
         const r = j.read;
         setF((x) => ({
           ...x,
@@ -53,8 +55,10 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
         }));
         if (r.start_lat != null && r.start_lon != null) setStart([r.start_lat, r.start_lon]);
         if (newPeak && r.peak) setPick(j.peak ?? { name: r.peak, ele: r.peak_ele, lat: null, lon: null });
-        setSrc("");
-        setMsg("Read. Check the fields, then save.");
+        if (!j.error) {
+          setSrc("");
+          setMsg("Read. Check the fields, then save.");
+        }
       }
     } catch (e) {
       setErr((e as Error).message);
@@ -112,8 +116,8 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
       {!route && (
         <div className="wide hl-read">
           <label>
-            Route link, or the text of a post
-            <textarea rows={2} value={src} onChange={(e) => setSrc(e.target.value)} placeholder="https://www.hribi.net/izlet/… or paste a hribovc.si post" />
+            Link to the route, or its text copied from hribi.net or a post
+            <textarea rows={3} value={src} onChange={(e) => setSrc(e.target.value)} placeholder="https://www.hribi.net/izlet/… or Izhodišče: Mače (586 m) …" />
           </label>
           <div className="row-btns">
             <button type="button" className="btn ghost" onClick={read} disabled={!!busy || !src.trim()}>
@@ -127,6 +131,14 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
         </div>
       )}
       {msg && <p className="wide small" role="status">{msg}</p>}
+      {err && f.link && !f.time && (
+        <p className="err wide">
+          {err}{" "}
+          <a href={f.link} target="_blank" rel="noreferrer">
+            Open the page ↗
+          </a>
+        </p>
+      )}
       {newPeak && <PeakSearch value={pick} onPick={setPick} />}
       <label>
         Route name
@@ -175,7 +187,7 @@ export function RouteForm({ peak, route, act, onDone, newPeak }: { peak?: Peak; 
         Note
         <input value={f.note} onChange={set("note")} maxLength={1000} />
       </label>
-      {err && <p className="err wide">{err}</p>}
+      {err && !(f.link && !f.time) && <p className="err wide">{err}</p>}
       <div className="row-btns wide">
         <button className="btn" disabled={!!busy}>
           {busy === "save" ? "Saving…" : newPeak ? "Add to wishlist" : "Save route"}

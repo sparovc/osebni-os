@@ -5,7 +5,7 @@
  */
 import { conditionText, feelsLike } from "./arso";
 import { distKm, weatherText, wmoIcon } from "./weather";
-import { plainText, verdict, type Closure, type SummitDay, type Verdict } from "./hills";
+import { plainText, sunTimes, verdict, type Closure, type SummitDay, type Verdict } from "./hills";
 
 const METEO = () => process.env.ARSO_METEO_URL || "https://meteo.arso.gov.si";
 const API = () => process.env.ARSO_API_URL || "https://vreme.arso.gov.si/api/1.0";
@@ -154,9 +154,9 @@ type Hourly = Record<string, (number | null)[]> & { time: never };
 export function meteoDays(j: { hourly?: unknown; daily?: unknown }, ele: number): SummitDay[] {
   const h = (j.hourly ?? {}) as Hourly;
   const times = ((h as unknown as { time?: string[] }).time ?? []) as string[];
-  const d = (j.daily ?? {}) as { time?: string[]; sunrise?: string[]; sunset?: string[] };
+  const d = (j.daily ?? {}) as { time?: string[] };
   const num = (k: string, i: number) => (typeof h[k]?.[i] === "number" ? (h[k][i] as number) : null);
-  return (d.time ?? []).flatMap((date, di) => {
+  return (d.time ?? []).flatMap((date) => {
     const idx = times.map((t, i) => [t, i] as const).filter(([t]) => t.startsWith(date) && +t.slice(11, 13) >= 7 && +t.slice(11, 13) <= 17).map(([, i]) => i);
     if (idx.length < 6) return [];
     const all = (k: string) => idx.map((i) => num(k, i)).filter((n): n is number => n != null);
@@ -191,51 +191,54 @@ export function meteoDays(j: { hourly?: unknown; daily?: unknown }, ele: number)
       icon,
       text: text ? text[0].toUpperCase() + text.slice(1) : "",
       freezing: zero.length ? Math.round(zero.reduce((a, b) => a + b, 0) / zero.length / 50) * 50 : null,
-      sunrise: d.sunrise?.[di]?.slice(11, 16) ?? null,
-      sunset: d.sunset?.[di]?.slice(11, 16) ?? null,
+      sunrise: null,
+      sunset: null,
     }];
   });
 }
 
-export type SummitWeather = { area: string | null; days: (SummitDay & { v: Verdict })[] };
+/** `ask`: Open-Meteo refused the server (a shared address over its daily limit); the browser can ask it instead. */
+export type SummitWeather = { area: string | null; days: (SummitDay & { v: Verdict })[]; ask: string | null };
 
 /** A week at the summit: ARSO's days where it has them (rain amounts and sunset from Open-Meteo), then Open-Meteo. */
-export function mergeDays(arso: Day[], om: SummitDay[], today: string): SummitWeather["days"] {
+export function mergeDays(arso: Day[], om: SummitDay[], today: string, at: { lat: number; lon: number }): SummitWeather["days"] {
   const dates = [...new Set([...arso, ...om].map((d) => d.date))].filter((d) => d >= today).sort().slice(0, 7);
   return dates.map((date) => {
     const a = arso.find((d) => d.date === date);
     const o = om.find((d) => d.date === date);
     const d: SummitDay = a
-      ? { ...a, rain: o?.rain ?? null, snow: o?.snow ?? null, chance: o?.chance ?? null, gusts: o?.gusts ?? null, sunrise: o?.sunrise ?? null, sunset: o?.sunset ?? null }
+      ? { ...a, rain: o?.rain ?? null, snow: o?.snow ?? null, chance: o?.chance ?? null, gusts: o?.gusts ?? null, sunrise: null, sunset: null }
       : o!;
-    return { ...d, v: verdict(d) };
+    return { ...d, ...sunTimes(date, at.lat, at.lon), v: verdict(d) };
   });
 }
 
-export async function summitWeather(p: { lat: number; lon: number; ele: number }): Promise<SummitWeather> {
+export async function summitWeather(p: { lat: number; lon: number; ele: number }, fromBrowser?: { hourly?: unknown; daily?: unknown }): Promise<SummitWeather> {
   const lat = +p.lat.toFixed(2), lon = +p.lon.toFixed(2), ele = Math.round(p.ele / 10) * 10;
   const area = areaFor(lat, lon, ele);
+  const url =
+    `${OM()}/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${ele}` +
+    "&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_speed_925hPa,wind_speed_850hPa,wind_speed_700hPa,freezing_level_height" +
+    "&daily=weather_code&timezone=Europe%2FLjubljana&forecast_days=7";
   const [a, o] = await Promise.allSettled([
     area
       ? cached(`area-${area.id}`, 30 * 60e3, async () =>
           parseMountain(await (await get(`${METEO()}/uploads/probase/www/fproduct/text/sl/forecast_SI_${area.id}_latest.xml`)).text()))
       : Promise.resolve([] as Slot[]),
-    cached(`om-${lat},${lon},${ele}`, 60 * 60e3, async () => {
-      const url =
-        `${OM()}/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${ele}` +
-        "&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_speed_925hPa,wind_speed_850hPa,wind_speed_700hPa,freezing_level_height" +
-        "&daily=sunrise,sunset&timezone=Europe%2FLjubljana&forecast_days=7";
-      return (await (await get(url)).json()) as { hourly?: unknown; daily?: unknown };
-    }),
+    fromBrowser
+      ? Promise.resolve(fromBrowser)
+      : cached(`om-${lat},${lon},${ele}`, 60 * 60e3, async () => (await (await get(url)).json()) as { hourly?: unknown; daily?: unknown }),
   ]);
   const days = mergeDays(
     a.status === "fulfilled" ? arsoDays(a.value, ele) : [],
     o.status === "fulfilled" ? meteoDays(o.value, ele) : [],
     // From three in the afternoon the first day to go is tomorrow.
     dayOf(Date.now() + (hourOf(Date.now()) >= 15 ? 864e5 : 0)),
+    { lat, lon },
   );
-  if (!days.length) throw new Error("The mountain forecast isn't available right now.");
-  return { area: days.some((d) => d.src === "ARSO") ? area!.label : null, days };
+  const ask = o.status === "rejected" ? url : null;
+  if (!days.length && !ask) throw new Error("The mountain forecast isn't available right now.");
+  return { area: days.some((d) => d.src === "ARSO") ? area!.label : null, days, ask };
 }
 
 // ---- snow on the ground --------------------------------------------------------------------
@@ -267,21 +270,26 @@ export const snowAt = (near: (Station & { km: number })[], ele: number) => near.
 
 // ---- closed paths ----------------------------------------------------------------------------
 
-/** The PZS page: regions as headings, a link per closed path. */
+/** The PZS page: tables with a row of regions and under it a row with their closed paths, a link each. */
 export function parseClosures(html: string): Closure[] {
-  const body = html.replace(/<(script|style|head|nav|footer)\b[\s\S]*?<\/\1>/gi, " ");
+  const body = html.replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, " ");
   const out: Closure[] = [];
-  let region = "";
-  for (const m of body.matchAll(/<(h[1-6]|b|strong)\b[^>]*>([\s\S]*?)<\/\1>|<a\b[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    if (m[1]) {
-      const t = plainText(m[2]).replace(/\s+/g, " ");
-      if (t && t.length < 60) region = t;
+  let regions: string[] = [];
+  for (const [, row] of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+    if (!/mapzs\.pzs\.si/i.test(row)) {
+      // "JULIAN ALPS (Julijske Alpe)" → "Julian Alps". Rows with blanks only sit between the tables.
+      const names = cells.map((c) => plainText(c).replace(/\s+/g, " ").replace(/\s*\(.*$/, "").trim());
+      if (names.some((n) => n.length > 2 && n.length < 60)) regions = names;
       continue;
     }
-    if (!/mapzs\.pzs\.si|poti\.pzs\.si/i.test(m[3]) || !/\d/.test(m[3])) continue;
-    const name = plainText(m[4]).replace(/\s+/g, " ").slice(0, 160);
-    if (name.length < 3) continue;
-    out.push({ region, name, url: /^https:\/\//.test(m[3]) ? m[3].replace(/&amp;/g, "&") : null });
+    cells.forEach((c, i) => {
+      const region = (regions[i] ?? "").toLowerCase().replace(/(^|[\s-])(?!and\b)\p{L}/gu, (x) => x.toUpperCase());
+      for (const m of c.matchAll(/<a\b[^>]*href=["'](https:\/\/mapzs\.pzs\.si\/(?:path|poi)\/\d+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+        const name = plainText(m[2]).replace(/\s+/g, " ").slice(0, 160);
+        if (name.length >= 3) out.push({ region, name, url: m[1] });
+      }
+    });
   }
   return out;
 }

@@ -117,7 +117,7 @@ export async function readRoute(input: { url?: string; text?: string }) {
   let error: string | null = null;
   if (input.url) {
     if (/(^|\.)facebook\.com$|(^|\.)fb\.(com|watch)$/i.test(new URL(input.url).hostname)) {
-      error = "Facebook doesn't let sites read its posts. Copy the post's text and paste it below.";
+      error = "Facebook doesn't let sites read its posts. The link is kept: copy the post's text and paste it here.";
     } else {
       try {
         const html = await fetchPublicText(input.url, { accept: "text/html,*/*;q=0.8", what: "page", timeoutMs: 8000, maxBytes: 3 * 1024 * 1024 });
@@ -127,7 +127,9 @@ export async function readRoute(input: { url?: string; text?: string }) {
         if (!readSomething(read)) error = "No route facts found on that page. Fill them in, or paste the text.";
       } catch (e) {
         const m = String((e as Error)?.message ?? e);
-        error = /HTTP (401|403|429)/.test(m) ? "The site doesn't let this server read it. Copy the page's text and paste it below." : "The page couldn't be read. Copy its text and paste it below.";
+        error = /HTTP (401|403|429)/.test(m)
+          ? "That site doesn't let other sites read its pages. The link is kept: open the page, copy all its text and paste it here."
+          : "The page couldn't be read. The link is kept: open it, copy its text and paste it here.";
       }
     }
   }

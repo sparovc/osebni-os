@@ -83,7 +83,7 @@ export default function HillsMap({ peaks, onOpen }: { peaks: Peak[]; onOpen: (p:
           fillColor: n ? cssColor("--ok", "#0a7a3a") : "#fff",
           fillOpacity: 1,
         })
-          .bindPopup(pop)
+          .bindPopup(pop, { minWidth: 150 })
           .addTo(m);
         pts.push([p.lat!, p.lon!]);
       }
