@@ -192,7 +192,7 @@ function DayExtras({ d }: { d: WxDay }) {
 }
 
 const LEVEL = ["", "Minor", "Yellow", "Orange", "Red"];
-function WarningList({
+export function WarningList({
   warnings,
   full = false,
 }: {

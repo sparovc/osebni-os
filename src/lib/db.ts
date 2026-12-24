@@ -601,6 +601,78 @@ alter table users add column if not exists quick_used_at timestamptz;
 alter table users add column if not exists quick_n int not null default 0;
 alter table users add column if not exists quick_since timestamptz;
 create unique index if not exists users_quick_key on users (quick_key) where quick_key is not null;
+-- Hills: summits (climbed or wished for), routes up, dated climbs, planned trips with a packing list, and gear.
+create table if not exists hill_peaks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  ele int,
+  lat double precision,
+  lon double precision,
+  wish boolean not null default false,
+  before int not null default 0,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists hill_peaks_user on hill_peaks (user_id);
+create table if not exists hill_routes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  peak_id uuid not null references hill_peaks(id) on delete cascade,
+  name text not null,
+  start_name text,
+  start_ele int,
+  start_lat double precision,
+  start_lon double precision,
+  km numeric(6,1),
+  km_est boolean not null default false,
+  up int,
+  minutes int,
+  difficulty text,
+  gear text,
+  link text,
+  note text,
+  track jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists hill_routes_user on hill_routes (user_id, peak_id);
+-- prec: how exactly the day is known (day, month or year), for climbs from years ago.
+create table if not exists hill_climbs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  peak_id uuid not null references hill_peaks(id) on delete cascade,
+  route_id uuid references hill_routes(id) on delete set null,
+  day date not null,
+  prec text not null default 'day',
+  km numeric(6,1),
+  up int,
+  minutes int,
+  with_who text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists hill_climbs_user on hill_climbs (user_id, day);
+create table if not exists hill_trips (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  peak_id uuid not null references hill_peaks(id) on delete cascade,
+  route_id uuid references hill_routes(id) on delete set null,
+  day date not null,
+  start_time text,
+  pack jsonb not null default '[]',
+  tip text,
+  event_id uuid references events(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists hill_trips_user on hill_trips (user_id, day);
+create table if not exists hill_gear (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  name text not null,
+  own boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists hill_gear_user on hill_gear (user_id, created_at);
 `;
 
 const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
