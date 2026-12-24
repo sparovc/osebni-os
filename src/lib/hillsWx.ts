@@ -231,7 +231,8 @@ export async function summitWeather(p: { lat: number; lon: number; ele: number }
   const days = mergeDays(
     a.status === "fulfilled" ? arsoDays(a.value, ele) : [],
     o.status === "fulfilled" ? meteoDays(o.value, ele) : [],
-    dayOf(Date.now()),
+    // From three in the afternoon the first day to go is tomorrow.
+    dayOf(Date.now() + (hourOf(Date.now()) >= 15 ? 864e5 : 0)),
   );
   if (!days.length) throw new Error("The mountain forecast isn't available right now.");
   return { area: days.some((d) => d.src === "ARSO") ? area!.label : null, days };
@@ -297,19 +298,30 @@ const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const CAM_PATH = /^\/uploads\/probase\/www\/observ\/webcam\/[A-Z0-9_-]+_dir\/siwc_\d{8}-\d{4}_[A-Z0-9_-]+_[a-z]{1,2}\.jpg$/;
 export const CAM_ID = /^METEO-\d{1,6}_$/;
 
-/** ARSO's camera places and the directions each one looks in. Heights come from the snow stations there. */
-export function parseCams(list: unknown, stations: unknown): CamPlace[] {
+/** Heights of the camera places, from ARSO's station list (the camera list has none). A new place just shows without one. */
+const CAM_ELE: Record<string, number> = {
+  "Blegoš": 1188, "Celje": 244, "Cerkniško jezero": 586, "Jeruzalem": 335, "Kanin": 2260, "Korensko sedlo": 1072, "Kredarica": 2514, "Krn": 918,
+  "Krvavec": 1740, "Kum": 1211, "Lisca": 947, "Ljubljana": 299, "Letališče Jožeta Pučnika Ljubljana": 364, "Logarska dolina": 776,
+  "Letališče Edvarda Rusjana Maribor": 264, "Maribor": 279, "Miklavž na Gorjancih": 959, "Murska Sobota": 188, "Nanos": 1242, "Novo mesto": 220,
+  "Pasja ravan": 1019, "Pavličevo sedlo": 1337, "Planina v Podbočju": 686, "Letališče Portorož": 2, "Postojna": 538, "Predel": 1155, "Ptuj": 222,
+  "Radegunda": 794, "Rogla": 1495, "Rudno polje": 1344, "Slavnik": 1020, "Šmartno pri Slovenj Gradcu": 455, "Sviščaki": 1302, "Tolmin - Volče": 187,
+  "Trojane - Limovce": 673, "Uršlja gora": 1696, "Vogel": 1515, "Vrhnika": 310, "Vršič": 1684, "Zelenica": 1534, "Zgornja Kapla": 722, "Zgornja Sorica": 846,
+};
+const LOWLAND = new Set(["Bovec", "Bilje pri Novi Gorici", "Dolenje pri Ajdovščini", "Koper Markovec"]);
+/** Up in the hills: 700 m or more, or a place without a height that isn't in a valley. */
+export const isHigh = (c: CamPlace) => (c.ele != null ? c.ele >= 700 : !LOWLAND.has(c.name));
+
+/** ARSO's camera places and the directions each one looks in. */
+export function parseCams(list: unknown): CamPlace[] {
   const all = Object.values((list && typeof list === "object" ? list : {}) as Record<string, unknown>);
   const fc = all.find((v): v is { features: unknown[] } => !!v && !Array.isArray(v) && Array.isArray((v as { features?: unknown }).features));
-  const heights = new Map((Array.isArray(stations) ? stations : []).map((s: Record<string, unknown>) => [String(s.title), Math.round(Number(s.altitude))] as const));
   return ((fc?.features ?? []) as { geometry?: { coordinates?: number[] }; properties?: Record<string, unknown> }[]).flatMap((f) => {
     const p = f.properties ?? {};
     const [lon, lat] = f.geometry?.coordinates ?? [];
     const id = String(p.id ?? ""), name = String(p.title ?? "");
     const dirs = (Array.isArray(p.directions) ? p.directions : []).map((d) => String(d).toUpperCase()).filter((d) => DIRS.includes(d));
     if (!CAM_ID.test(id) || !name || !Number.isFinite(lat) || !Number.isFinite(lon) || !dirs.length) return [];
-    const h = heights.get(name);
-    return [{ id, name, ele: h != null && Number.isFinite(h) ? h : null, lat, lon, dirs }];
+    return [{ id, name, ele: CAM_ELE[name] ?? null, lat, lon, dirs }];
   });
 }
 export function parseFrames(list: unknown): Frame[] {
@@ -319,11 +331,9 @@ export function parseFrames(list: unknown): Frame[] {
 
 export const camPlaces = () =>
   cached("cams", 6 * 3600e3, async () => {
-    const [list, stations] = await Promise.all([
-      get(`${API()}/webcam_list/`).then((r) => r.json()),
-      get(`${API()}/snow_cover/`).then((r) => r.json()).catch(() => []),
-    ]);
-    return parseCams(list, stations);
+    const places = parseCams(await (await get(`${API()}/webcam_list/`)).json());
+    if (!places.length) throw new Error("no cameras in the answer");
+    return places;
   });
 export const camFrames = (id: string, dir: string) =>
   cached(`cam-${id}${dir}`, 5 * 60e3, async () =>
@@ -338,7 +348,7 @@ export function dirTowards(c: CamPlace, lat: number, lon: number): string {
 
 /** The camera places nearest to a summit (a similar height counts too), at most 30 km away. */
 export function camsNear(cams: CamPlace[], lat: number, lon: number, ele: number | null, n = 3): (CamPlace & { km: number })[] {
-  const score = (c: CamPlace & { km: number }) => c.km + Math.abs((c.ele ?? 800) - (ele ?? 1500)) / 100;
+  const score = (c: CamPlace & { km: number }) => c.km + Math.abs((c.ele ?? (isHigh(c) ? 1100 : 300)) - (ele ?? 1500)) / 100;
   return cams
     .map((c) => ({ ...c, km: Math.round(distKm([lat, lon], [c.lat, c.lon])) }))
     .filter((c) => c.km <= 30)

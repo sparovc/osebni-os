@@ -27,12 +27,14 @@ export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 /** "Today", "Sat 26 Dec". */
 export const dayName = (d: string) => (d === today() ? "Today" : dayFmt.format(new Date(`${d}T12:00:00Z`)).replace(",", ""));
+/** "Sat 26", for a row of days. */
+export const dayShort = (d: string) => (d === today() ? "Today" : new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`)).replace(",", ""));
 export const LEVEL = { good: "Good", ok: "Fair", poor: "Poor" } as const;
 
 /** How the weather looks, as a coloured word and what's against it. */
 export function Look({ v }: { v: Verdict }) {
   return (
-    <span className={`hl-v ${v.level}`}>
+    <span className={`hl-v w-${v.level}`}>
       <b>{LEVEL[v.level]}</b>
       {v.why.length > 0 && <small> {v.why.join(", ")}</small>}
     </span>

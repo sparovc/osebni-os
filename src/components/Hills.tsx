@@ -35,7 +35,7 @@ function Row({ p, open, onToggle, act, onTrips, days, wish }: { p: Peak; open: b
             <>
               <span className="hl-strip" aria-hidden="true">
                 {days.map((d) => (
-                  <i key={d.date} className={`hl-dot ${d.v.level}`} title={`${dayName(d.date)}: ${d.v.level}`} />
+                  <i key={d.date} className={`hl-dot w-${d.v.level}`} title={`${dayName(d.date)}: ${d.v.level}`} />
                 ))}
               </span>
               <small>
@@ -280,7 +280,7 @@ function Wishlist({ data, act, open, setOpen, onTrips }: { data: HillsData; act:
             </ul>
             {wx && (
               <p className="small muted hl-key">
-                Dots are the days ahead: <i className="hl-dot good" /> good <i className="hl-dot ok" /> fair <i className="hl-dot poor" /> poor weather at the top. Snow and the path aren&apos;t rated.
+                Dots are the days ahead: <i className="hl-dot w-good" /> good <i className="hl-dot w-ok" /> fair <i className="hl-dot w-poor" /> poor weather at the top. Snow and the path aren&apos;t rated.
               </p>
             )}
           </>

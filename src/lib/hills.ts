@@ -580,7 +580,7 @@ export type PackInput = {
 
 /**
  * What to pack, by rule: the things that go along every time, and what this trip's height, season, snow, grade
- * and weather add. `have` says whether it's in the user's gear (null: the gear list is empty).
+ * and weather add. `have` says whether it's in the user's gear (null: nothing is ticked as owned yet).
  */
 export function packList(p: PackInput): PackItem[] {
   const month = +p.day.slice(5, 7);
@@ -643,7 +643,7 @@ export function packList(p: PackInput): PackItem[] {
     text,
     why,
     group,
-    have: !key || key === "spare" || key === "map" || !p.gear.length ? null : (own.get(key) ?? false),
+    have: !key || key === "spare" || key === "map" || !p.gear.some((g) => g.own) ? null : (own.get(key) ?? false),
     done: false,
     ai: false,
   }));
@@ -652,7 +652,7 @@ export function packList(p: PackInput): PackItem[] {
 /** Keeps the AI's additions usable: short, new, nothing the user avoids eating, at most six. */
 export function cleanExtras(raw: unknown, have: string[], avoid: string): { items: PackItem[]; tip: string | null } {
   const o = (raw && typeof raw === "object" ? raw : {}) as { extras?: unknown; tip?: unknown };
-  const words = (t: string) => new Set(fold(t).split(/[^a-z0-9]+/).filter((x) => x.length > 3));
+  const words = (t: string) => new Set(fold(t).split(/[^a-z0-9]+/).filter((x) => x.length > 2 && !/^(and|for|with|the|extra|spare)$/.test(x)));
   const taken = have.map(words);
   const no = avoid.split(/[,;\n]+/).map((x) => fold(x).replace(/(es|s)$/, "")).filter((x) => x.length > 2);
   const bad = (t: string) => no.some((n) => fold(t).includes(n));

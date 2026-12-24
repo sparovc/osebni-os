@@ -14,6 +14,8 @@ function CamPlaceCard({ c }: { c: CamPlace }) {
   const [dir, setDir] = useState(c.dirs[0]);
   const [seen, setSeen] = useState(false);
   const [got, setGot] = useState<{ dir: string; frames: Frame[] | null } | null>(null);
+  // Until the user picks a direction, one without pictures is skipped for the next.
+  const [picked, setPicked] = useState(false);
   useEffect(() => {
     if (!el.current) return;
     const o = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true), { rootMargin: "300px" });
@@ -31,9 +33,15 @@ function CamPlaceCard({ c }: { c: CamPlace }) {
     };
   }, [seen, c.id, dir]);
   const ready = got?.dir === dir ? got : null;
+  const empty = !!ready && !ready.frames?.length;
+  const next = empty && !picked ? c.dirs[c.dirs.indexOf(dir) + 1] : undefined;
+  useEffect(() => {
+    if (next) setDir(next);
+  }, [next]);
+  const off = empty && !picked && !next;
   const view: CamView | null = ready?.frames?.length ? { ...c, dir, km: null, frames: ready.frames } : null;
   return (
-    <div ref={el} className="hl-place">
+    <div ref={el} className={`hl-place${off ? " off" : ""}`}>
       {view ? (
         <Cam key={dir} c={view} />
       ) : (
@@ -45,10 +53,13 @@ function CamPlaceCard({ c }: { c: CamPlace }) {
           </small>
         </div>
       )}
-      {c.dirs.length > 1 && (
+      {c.dirs.length > 1 && !off && (
         <div className="hl-dirs" role="group" aria-label={`${c.name}: direction`}>
           {c.dirs.map((d) => (
-            <button key={d} className={`chip${d === dir ? " on" : ""}`} aria-pressed={d === dir} onClick={() => setDir(d)}>
+            <button key={d} className={`chip${d === dir ? " on" : ""}`} aria-pressed={d === dir} onClick={() => {
+                setPicked(true);
+                setDir(d);
+              }}>
               {d}
             </button>
           ))}

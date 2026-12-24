@@ -134,6 +134,10 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   return j as T;
 }
 
+/** ARSO names seven kinds of cloud cover but draws four: the others use the closest picture. */
+const drawn = (icon: string) =>
+  icon.replace(/^(mostClear|slightCloudy)(?=_day$|_night$|$)/, "partCloudy").replace(/^modCloudy(?=_day$|_night$|$)/, "prevCloudy");
+
 export function WxIcon({
   icon,
   text,
@@ -156,7 +160,7 @@ export function WxIcon({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className="wx-icon"
-      src={`${ICONS}${icon}.svg`}
+      src={`${ICONS}${drawn(icon)}.svg`}
       alt={text}
       title={text}
       width={size}

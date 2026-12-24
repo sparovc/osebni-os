@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, km1, metres, mins, startBy, tripMinutes, type Closure, type Peak, type Route } from "@/lib/hills";
+import { bestDay, climbCount, climbDate, climbNumbers, DIFF_LABEL, km1, metres, mins, startBy, tripMinutes, type Climb, type Closure, type Peak, type Route } from "@/lib/hills";
 import type { Warning } from "@/lib/arso";
 import { WarningList, WxIcon } from "./Outside";
 import { ClimbForm, RouteForm } from "./HillForms";
-import { Avalanche, Cam, dayName, Look, send, SnowList, today, type Act, type CamView, type Day, type Snow } from "./hillsUi";
+import { Avalanche, Cam, dayName, dayShort, Look, send, SnowList, today, type Act, type CamView, type Day, type Snow } from "./hillsUi";
 
 type Wx = { area: string | null; days: Day[]; snow: Snow[]; warnings: Warning[]; closed: Closure[] | null; cams: CamView[]; avalanche: string };
 
@@ -22,7 +22,7 @@ export function BestDay({ days, route }: { days: Day[]; route: Route | null }) {
   return (
     <span className="hl-best">
       Best day: <b>{dayName(b.date)}</b>
-      {by ? `, start by ${by}` : total && b.sunset ? ", too long for one winter day" : ""}
+      {by ? `, start by ${by}` : total && b.sunset ? ", but too long to be back before dark" : ""}
     </span>
   );
 }
@@ -33,18 +33,18 @@ function WeatherDays({ days }: { days: Day[] }) {
     <ul className="hl-days">
       {days.map((d) => (
         <li key={d.date} className={d.date === best ? "best" : ""}>
-          <b className="d">{dayName(d.date)}</b>
+          <b className="d">{dayShort(d.date)}</b>
           <WxIcon icon={d.icon} text={d.text} size={30} />
           <span className="t">
             <b>
               {d.tMin}° / {d.tMax}°
             </b>
-            <small className="muted">feels {d.feels}°</small>
+            {!d.v.why.some((x) => x.startsWith("feels")) && <small className="muted">feels {d.feels}°</small>}
           </span>
           <Look v={d.v} />
           <small className="more muted">
             {[
-              `wind ${d.wind} km/h`,
+              d.v.why.some((x) => x.startsWith("wind")) ? "" : `wind ${d.wind} km/h`,
               d.rain ? `${d.rain} mm` : "",
               d.snow ? `${d.snow} cm of new snow` : "",
               d.freezing != null ? `0° at ${metres(d.freezing)}` : "",
@@ -104,6 +104,37 @@ function RouteRow({ r, peak, act }: { r: Route; peak: Peak; act: Act }) {
   );
 }
 
+function ClimbRow({ c, p, act }: { c: Climb; p: Peak; act: Act }) {
+  const [edit, setEdit] = useState(false);
+  const n = climbNumbers(c, p.routes);
+  const r = p.routes.find((x) => x.id === c.route_id);
+  if (edit)
+    return (
+      <li className="hl-route">
+        <ClimbForm peak={p} climb={c} act={act} onDone={() => setEdit(false)} />
+      </li>
+    );
+  return (
+    <li>
+      <span className="st-t">
+        <b>{climbDate(c)}</b>
+        <small className="muted">
+          {[r?.name, c.with_who ? `with ${c.with_who}` : "", n.km != null ? km1(n.km) : "", n.up != null ? `${metres(n.up)} up` : "", n.minutes != null ? mins(n.minutes) : ""].filter(Boolean).join(" · ")}
+        </small>
+        {c.note && <small>{c.note}</small>}
+      </span>
+      <span className="row-btns hl-acts end">
+        <button className="chip" onClick={() => setEdit(true)}>
+          Edit
+        </button>
+        <button className="chip" onClick={() => confirm(`Delete the climb of ${climbDate(c)}?`) && act("DELETE", undefined, `?type=climb&id=${c.id}`)} aria-label={`Delete the climb of ${climbDate(c)}`}>
+          ✕
+        </button>
+      </span>
+    </li>
+  );
+}
+
 /** Picks a day for the trip: the forecast days with their weather, or any later date. */
 function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: Act; onDone: (saved: boolean) => void }) {
   const [route, setRoute] = useState(peak.routes[0]?.id ?? "");
@@ -111,6 +142,8 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
   const r = peak.routes.find((x) => x.id === route) ?? null;
   const d = days.find((x) => x.date === day);
   const by = startBy(d?.sunset ?? null, r ? tripMinutes(r) : null);
+  // Eight o'clock is a fair start for most trips; longer ones leave as early as they must.
+  const usual = by && by < "08:00" ? by : "08:00";
   const [start, setStart] = useState<string | null>(null);
   const [cal, setCal] = useState(true);
   const [err, setErr] = useState("");
@@ -121,7 +154,7 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        const x = await act("POST", { type: "trip", peak_id: peak.id, route_id: route || null, day, start_time: start ?? by ?? "", calendar: cal });
+        const x = await act("POST", { type: "trip", peak_id: peak.id, route_id: route || null, day, start_time: start ?? usual, calendar: cal });
         setBusy(false);
         if (x.error) setErr(x.error);
         else onDone(true);
@@ -131,7 +164,7 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
         <div className="wide hl-pickday" role="group" aria-label="Day">
           {days.map((x) => (
             <button type="button" key={x.date} className={`chip${x.date === day ? " on" : ""}`} aria-pressed={x.date === day} onClick={() => setDay(x.date)}>
-              <i className={`hl-dot ${x.v.level}`} aria-hidden="true" /> {dayName(x.date)}
+              <i className={`hl-dot w-${x.v.level}`} aria-hidden="true" /> {dayShort(x.date)}
             </button>
           ))}
         </div>
@@ -142,7 +175,7 @@ function PlanForm({ peak, days, act, onDone }: { peak: Peak; days: Day[]; act: A
       </label>
       <label>
         Start
-        <input type="time" value={start ?? by ?? ""} onChange={(e) => setStart(e.target.value)} />
+        <input type="time" value={start ?? usual} onChange={(e) => setStart(e.target.value)} />
       </label>
       {peak.routes.length > 0 && (
         <label>
@@ -233,7 +266,6 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
   const [wx, setWx] = useState<Wx | null>(null);
   const [wxErr, setWxErr] = useState("");
   const [form, setForm] = useState<"" | "climb" | "route" | "plan" | "edit">("");
-  const [editClimb, setEditClimb] = useState("");
   useEffect(() => {
     if (p.lat == null) return;
     let dead = false;
@@ -276,119 +308,98 @@ export default function HillPeak({ p, act, onTrips }: { p: Peak; act: Act; onTri
       {form === "edit" && <PeakEdit p={p} act={act} onDone={() => done()} />}
       {p.note && <p className="hl-note">{p.note}</p>}
 
-      {p.lat == null ? (
-        <p className="muted small">No position yet, so no weather, snow or cameras. Edit the summit and add it.</p>
-      ) : (
-        <>
-          <h3>Weather at the top</h3>
-          {wxErr && <p className="err">{wxErr}</p>}
-          {!wx && !wxErr && <p className="muted">Loading…</p>}
-          {wx && (
+      <div className="hl-cols">
+        <div>
+          {p.lat == null ? (
+            <p className="muted small">No position yet, so no weather, snow or cameras. Edit the summit and add it.</p>
+          ) : (
             <>
-              <WarningList warnings={wx.warnings.slice(0, 3)} />
-              {wx.days.length ? (
+              <h3>Weather at the top</h3>
+              {wxErr && <p className="err">{wxErr}</p>}
+              {!wx && !wxErr && <p className="muted">Loading…</p>}
+              {wx && (
                 <>
-                  <p className="hl-bestline">
-                    <BestDay days={wx.days} route={p.routes[0] ?? null} />
+                  <WarningList warnings={wx.warnings.slice(0, 3)} />
+                  {wx.days.length ? (
+                    <>
+                      <p className="hl-bestline">
+                        <BestDay days={wx.days} route={p.routes[0] ?? null} />
+                      </p>
+                      <WeatherDays days={wx.days} />
+                    </>
+                  ) : (
+                    <p className="muted">The mountain forecast isn&apos;t available right now.</p>
+                  )}
+                  <p className="small muted">
+                    For {p.ele != null ? metres(p.ele) : "about 1,000 m"}, between 7:00 and 17:00. {wx.area ? `Vir: ARSO (${wx.area}), later days Open-Meteo.` : "Source: Open-Meteo."} Good, fair and poor are about
+                    the weather only, not snow or the path.
+                    {hribi && (
+                      <>
+                        {" "}
+                        <a href={`https://www.hribi.net/vreme_gora/gora/${hribi[1]}/${hribi[2]}`} target="_blank" rel="noreferrer">
+                          Hour by hour on hribi.net ↗
+                        </a>
+                      </>
+                    )}
                   </p>
-                  <WeatherDays days={wx.days} />
-                </>
-              ) : (
-                <p className="muted">The mountain forecast isn&apos;t available right now.</p>
-              )}
-              <p className="small muted">
-                For {p.ele != null ? metres(p.ele) : "about 1,000 m"}, between 7:00 and 17:00. {wx.area ? `Vir: ARSO (${wx.area}), later days Open-Meteo.` : "Source: Open-Meteo."} Good, fair and poor are about the weather
-                only, not snow or the path.
-                {hribi && (
-                  <>
-                    {" "}
-                    <a href={`https://www.hribi.net/vreme_gora/gora/${hribi[1]}/${hribi[2]}`} target="_blank" rel="noreferrer">
-                      Hour by hour on hribi.net ↗
-                    </a>
-                  </>
-                )}
-              </p>
-              {wx.closed && wx.closed.length > 0 && (
-                <>
-                  <h3>Closed paths</h3>
-                  <ClosedList list={wx.closed} />
                 </>
               )}
-              {wx.cams.length > 0 && (
-                <>
-                  <h3>Cameras towards {p.name}</h3>
-                  <div className="hl-cams">
-                    {wx.cams.map((c) => (
-                      <Cam key={c.id + c.dir} c={c} />
-                    ))}
-                  </div>
-                </>
-              )}
-              {wx.snow.length > 0 && (
-                <>
-                  <h3>Snow nearby</h3>
-                  <SnowList list={wx.snow} />
-                </>
-              )}
-              {(wx.snow.some((s) => s.cm > 0) || [11, 12, 1, 2, 3, 4].includes(+today().slice(5, 7))) && <Avalanche url={wx.avalanche} />}
             </>
           )}
-        </>
-      )}
-
-      {p.routes.length > 0 && (
-        <>
-          <h3>Routes</h3>
-          <ul className="list">
-            {p.routes.map((r) => (
-              <RouteRow key={r.id} r={r} peak={p} act={act} />
-            ))}
-          </ul>
-        </>
-      )}
-      {climbCount(p) > 0 && (
-        <>
-          <h3>Climbed {climbCount(p)}×</h3>
-          <ul className="list">
-            {p.climbs.map((c) => {
-              const n = climbNumbers(c, p.routes);
-              const r = p.routes.find((x) => x.id === c.route_id);
-              if (editClimb === c.id)
-                return (
-                  <li key={c.id} className="hl-route">
-                    <ClimbForm peak={p} climb={c} act={act} onDone={() => setEditClimb("")} />
+          {wx?.closed && wx.closed.length > 0 && (
+            <>
+              <h3>Closed paths</h3>
+              <ClosedList list={wx.closed} />
+            </>
+          )}
+          {wx && wx.snow.length > 0 && (
+            <>
+              <h3>Snow nearby</h3>
+              <SnowList list={wx.snow} />
+            </>
+          )}
+          {wx && (wx.snow.some((s) => s.cm > 0) || [11, 12, 1, 2, 3, 4].includes(+today().slice(5, 7))) && <Avalanche url={wx.avalanche} />}
+        </div>
+        <div>
+          {p.routes.length > 0 && (
+            <>
+              <h3>Routes</h3>
+              <ul className="list">
+                {p.routes.map((r) => (
+                  <RouteRow key={r.id} r={r} peak={p} act={act} />
+                ))}
+              </ul>
+            </>
+          )}
+          {climbCount(p) > 0 && (
+            <>
+              <h3>Climbed {climbCount(p)}×</h3>
+              <ul className="list">
+                {p.climbs.map((c) => (
+                  <ClimbRow key={c.id} c={c} p={p} act={act} />
+                ))}
+                {p.before > 0 && (
+                  <li>
+                    <span className="muted">
+                      {p.before}× {p.climbs.length ? "more, " : ""}without a date
+                    </span>
                   </li>
-                );
-              return (
-                <li key={c.id}>
-                  <span className="st-t">
-                    <b>{climbDate(c)}</b>
-                    <small className="muted">
-                      {[r?.name, c.with_who ? `with ${c.with_who}` : "", n.km != null ? km1(n.km) : "", n.up != null ? `${metres(n.up)} up` : "", n.minutes != null ? mins(n.minutes) : ""].filter(Boolean).join(" · ")}
-                    </small>
-                    {c.note && <small>{c.note}</small>}
-                  </span>
-                  <span className="row-btns hl-acts end">
-                    <button className="chip" onClick={() => setEditClimb(c.id)}>
-                      Edit
-                    </button>
-                    <button className="chip" onClick={() => confirm(`Delete the climb of ${climbDate(c)}?`) && act("DELETE", undefined, `?type=climb&id=${c.id}`)} aria-label={`Delete the climb of ${climbDate(c)}`}>
-                      ✕
-                    </button>
-                  </span>
-                </li>
-              );
-            })}
-            {p.before > 0 && (
-              <li>
-                <span className="muted">
-                  {p.before}× {p.climbs.length ? "more, " : ""}without a date
-                </span>
-              </li>
-            )}
-          </ul>
-        </>
-      )}
+                )}
+              </ul>
+            </>
+          )}
+          {wx && wx.cams.length > 0 && (
+            <>
+              <h3>Cameras towards {p.name}</h3>
+              <div className="hl-cams">
+                {wx.cams.map((c) => (
+                  <Cam key={c.id + c.dir} c={c} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

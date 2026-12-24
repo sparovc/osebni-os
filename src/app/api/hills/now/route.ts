@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth";
 import { bad } from "@/lib/http";
-import { AVALANCHE_URL, CAM_ID, camFrames, camPlaces, closures, snowStations } from "@/lib/hillsWx";
+import { AVALANCHE_URL, CAM_ID, camFrames, camPlaces, closures, isHigh, snowStations } from "@/lib/hillsWx";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -22,8 +22,7 @@ export async function GET(req: Request) {
   }
   const [cams, snow, closed] = await Promise.allSettled([camPlaces(), snowStations(), closures()]);
   return Response.json({
-    // Ratitovec and a few other places have no height in ARSO's list; the airports and towns do.
-    cams: cams.status === "fulfilled" ? cams.value.filter((c) => (c.ele ?? 1000) >= 700).sort((a, b) => (b.ele ?? 0) - (a.ele ?? 0)) : [],
+    cams: cams.status === "fulfilled" ? cams.value.filter(isHigh).sort((a, b) => (b.ele ?? 0) - (a.ele ?? 0)) : [],
     snow: snow.status === "fulfilled" ? snow.value.filter((s) => s.cm > 0 && s.ele >= 500).sort((a, b) => b.ele - a.ele) : [],
     closed: closed.status === "fulfilled" ? closed.value : null,
     avalanche: AVALANCHE_URL,
