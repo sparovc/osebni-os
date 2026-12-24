@@ -37,6 +37,7 @@ import Meals, { MealsCard } from "./Meals";
 import Study, { StudyCard } from "./Study";
 import Music, { MusicCard } from "./Music";
 import Diy, { DiyCard } from "./Diy";
+import Hills, { HillsCard } from "./Hills";
 import WeekCalendar, { addDays, mondayOf, type Task } from "./WeekCalendar";
 import KindLegend from "./KindLegend";
 import {
@@ -64,6 +65,7 @@ type View =
   | "markets"
   | "news"
   | "outside"
+  | "hills"
   | "garage"
   | "kitchen"
   | "wardrobe"
@@ -90,6 +92,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "markets", label: "Finance" },
   { id: "news", label: "News" },
   { id: "outside", label: "Outside" },
+  { id: "hills", label: "Hills" },
   { id: "garage", label: "Garage" },
   { id: "kitchen", label: "Kitchen" },
   { id: "wardrobe", label: "Wardrobe" },
@@ -125,6 +128,14 @@ const OUTSIDE_PARTS = [
   { id: "spin", label: "Emergencies" },
 ];
 
+const HILLS_PARTS = [
+  { id: "climbed", label: "Climbed" },
+  { id: "wishlist", label: "Wishlist" },
+  { id: "trips", label: "Trips" },
+  { id: "now", label: "Conditions" },
+  { id: "map", label: "Map" },
+];
+
 /** Parts of one tab, e.g. Finance → Portfolio, Budget, Markets, Excel plan. */
 function SubTabs({
   label,
@@ -138,6 +149,12 @@ function SubTabs({
   onChange: (id: string) => void;
 }) {
   const ref = useGlide<HTMLDivElement>(value);
+  // On a narrow phone the row scrolls sideways: keep the picked part in sight.
+  useEffect(() => {
+    const box = ref.current;
+    const on = box?.querySelector<HTMLElement>("button.on");
+    if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  }, [value, ref]);
   return (
     <div ref={ref} className="subtabs" role="tablist" aria-label={`${label} parts`}>
       <i className="glide" aria-hidden="true" />
@@ -292,6 +309,7 @@ export default function Dashboard() {
   const outPart = OUTSIDE_PARTS.some((p) => p.id === sub) ? sub : "weather";
   const kitPart = KITCHEN_PARTS.some((p) => p.id === sub) ? sub : "list";
   const musPart = MUSIC_PARTS.some((p) => p.id === sub) ? sub : "listen";
+  const hillPart = HILLS_PARTS.some((p) => p.id === sub) ? sub : "climbed";
   const wrPart = sub === "wishlist" ? "wishlist" : "clothes";
   // Bumped when the command line adds to the shopping list, so the Today card reloads.
   const [shopKey, setShopKey] = useState(0);
@@ -1360,6 +1378,7 @@ export default function Dashboard() {
               />
               <MealsCard onMore={() => go("kitchen", "meals")} />
               <MusicCard onMore={(p) => go("music", p)} />
+              <HillsCard onMore={(p) => go("hills", p)} />
               <DiyCard onMore={() => go("diy")} />
               <News compact onMore={() => go("news")} />
               <Budget compact onMore={() => go("markets", "budget")} />
@@ -1499,6 +1518,13 @@ export default function Dashboard() {
               part={outPart}
             />
           )}
+        </>
+      )}
+
+      {view === "hills" && (
+        <>
+          <SubTabs label="Hills" tabs={HILLS_PARTS} value={hillPart} onChange={(p) => go("hills", p)} />
+          <Hills part={hillPart} onPart={(p) => go("hills", p)} />
         </>
       )}
 
